@@ -1,0 +1,29 @@
+import { DatabaseSync } from 'node:sqlite';
+import { describe, expect, it } from 'vitest';
+import { LATEST_SCHEMA_VERSION, runMigrations } from '~/core/database/infrastructure/migrations';
+
+describe('Миграции', () => {
+  it('Должен заполнять автора у папок результатов, созданных до появления owner_id', () => {
+    const db = new DatabaseSync(':memory:');
+    runMigrations(db, LATEST_SCHEMA_VERSION - 1);
+    db.exec(`
+      INSERT INTO photo_sets (id, name, name_key, owner_id, owner_login, storage_prefix, created_at)
+      VALUES ('set-1', 'Осень', 'осень', 'ivan-id', 'ivan', 'upload/Осень', 0);
+      INSERT INTO generation_jobs
+        (id, workflow, owner_id, owner_login, status, input, results_set_id, results_set_name, created_at)
+      VALUES ('run-1', 'gpt-covers', 'maria-id', 'maria', 'completed', '{}', 'set-1', 'Осень', 0);
+      INSERT INTO result_runs (id, set_id, folder, storage_prefix, workflow, owner_login, created_at)
+      VALUES
+        ('run-1', 'set-1', 'a', 'upload/Осень/results/a', 'gpt-covers', 'maria', 0),
+        ('run-orphan', 'set-1', 'b', 'upload/Осень/results/b', 'gpt-covers', 'olga', 0);
+    `);
+
+    runMigrations(db);
+
+    expect(db.prepare('SELECT id, owner_id FROM result_runs ORDER BY id').all()).toEqual([
+      { id: 'run-1', owner_id: 'maria-id' },
+      // генерации нет — удалить такую папку сможет только администратор
+      { id: 'run-orphan', owner_id: '' },
+    ]);
+  });
+});

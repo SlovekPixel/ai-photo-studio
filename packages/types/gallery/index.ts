@@ -1,0 +1,30 @@
+import type { z } from 'zod';
+import type {
+  copyPhotosSchema,
+  createPhotoSetSchema,
+  photoDeletionResultSchema,
+  photoSchema,
+  photoSetDetailsSchema,
+  photoSetSchema,
+  photoSetsListSchema,
+  photosUploadResultSchema,
+  rejectedPhotoSchema,
+  resultRunArchiveTicketSchema,
+  resultRunDetailsSchema,
+  resultRunSchema,
+  storageUsageSchema,
+} from './schemas';
+
+export type CreatePhotoSetType = z.infer<typeof createPhotoSetSchema>;
+export type PhotoSetType = z.infer<typeof photoSetSchema>;
+export type StorageUsageType = z.infer<typeof storageUsageSchema>;
+export type PhotoSetsListType = z.infer<typeof photoSetsListSchema>;
+export type PhotoType = z.infer<typeof photoSchema>;
+export type PhotoSetDetailsType = z.infer<typeof photoSetDetailsSchema>;
+export type RejectedPhotoType = z.infer<typeof rejectedPhotoSchema>;
+export type PhotosUploadResultType = z.infer<typeof photosUploadResultSchema>;
+export type CopyPhotosType = z.infer<typeof copyPhotosSchema>;
+export type PhotoDeletionResultType = z.infer<typeof photoDeletionResultSchema>;
+export type ResultRunType = z.infer<typeof resultRunSchema>;
+export type ResultRunDetailsType = z.infer<typeof resultRunDetailsSchema>;
+export type ResultRunArchiveTicketType = z.infer<typeof resultRunArchiveTicketSchema>;

@@ -1,0 +1,492 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { clearCache } from 'ahooks';
+import { GENERATION_WORKFLOW_TITLES, type GenerationWorkflowName } from 'constants/generations';
+import type { PhotoSetType } from 'types/gallery';
+import type {
+  GenerationItemType,
+  GenerationJobEventType,
+  GenerationJobsPageType,
+  GenerationJobSummaryType,
+  GenerationJobType,
+  GenerationsStatusType,
+} from 'types/generations';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useAuthStore } from '~/pages/(auth)/_store';
+import { createSession, renderApp } from '~/test-utils/renderApp';
+import * as generationsApi from '../_api';
+import { GENERATIONS_STATUS_CACHE_KEY } from '../_hooks/useGenerationsStatus';
+
+vi.mock('../_api', () => ({
+  getPhotoSets: vi.fn(),
+  getGenerationsStatus: vi.fn(),
+  getGenerationJobs: vi.fn(),
+  stopGenerationJob: vi.fn(),
+  startCovers: vi.fn(),
+  startFunnelAdaptive: vi.fn(),
+  startFunnel: vi.fn(),
+  startUpscale: vi.fn(),
+  watchGenerationJob: vi.fn(),
+}));
+
+const READY: GenerationsStatusType = {
+  apiKeyConfigured: true,
+  cloud: { ok: true, message: 'Comfy Cloud доступен, ключ принят' },
+  queueAvailable: true,
+};
+
+const AUTUMN: PhotoSetType = {
+  id: '0b9d6a3e-6f3c-4a59-9a8f-000000000001',
+  name: 'Осень',
+  ownerLogin: 'maria',
+  canManage: true,
+  photosCount: 2,
+  totalBytes: 2048,
+  runsCount: 0,
+  createdAt: '2026-10-29T09:00:00.000Z',
+};
+
+const summary = (overrides: Partial<GenerationJobSummaryType> = {}): GenerationJobSummaryType => ({
+  id: 'job-1',
+  workflow: 'gpt-covers',
+  status: 'running',
+  ownerLogin: 'admin',
+  queuePosition: null,
+  results: { setId: AUTUMN.id, setName: 'Осень', folder: 'gpt-covers_2026-10-29_10-00-00' },
+  createdAt: '2026-10-29T10:00:00.000Z',
+  startedAt: '2026-10-29T10:00:00.000Z',
+  finishedAt: null,
+  error: null,
+  counts: { total: 2, pending: 2, active: 0, done: 0, failed: 0, skipped: 0 },
+  prompt: 'Перекрась водолазку',
+  width: null,
+  canManage: true,
+  ...overrides,
+});
+
+/** Задача обложек: результат — под именем исходника. */
+const item = (
+  label: string,
+  status: GenerationItemType['status'],
+  error: GenerationItemType['error'] = null,
+): GenerationItemType => ({
+  label,
+  status,
+  error,
+  prompt: null,
+  sources: [{ kind: 'input', field: 'baseImage' }],
+  result: { name: label, fileId: null },
+});
+
+/** Свои последние генерации — страница истории. */
+const page = (items: GenerationJobSummaryType[]): GenerationJobsPageType => ({
+  items,
+  total: items.length,
+  page: 1,
+  pageSize: 10,
+});
+
+const job = (overrides: Partial<GenerationJobType> = {}): GenerationJobType => ({
+  ...summary(),
+  inputs: [{ field: 'baseImage', name: 'base.png', size: 1024 }],
+  items: [item('a.png', 'pending'), item('b.jpg', 'pending')],
+  ...overrides,
+});
+
+/** Поток событий: отдаёт события и висит, пока страница не закроет его. */
+const streamOf = (...events: GenerationJobEventType[]) =>
+  async function* (_id: string, signal: AbortSignal) {
+    for (const event of events) yield event;
+    await new Promise((resolve) => signal.addEventListener('abort', resolve));
+  };
+
+const renderPage = async (workflow: GenerationWorkflowName = 'gpt-covers') => {
+  renderApp(`/generations/${workflow}`);
+  await screen.findByRole('heading', { name: GENERATION_WORKFLOW_TITLES[workflow] });
+
+  return userEvent.setup();
+};
+
+const progress = () => within(screen.getByRole('region', { name: 'Ход генерации' }));
+
+/** Набор галереи в поле формы: открыть список и выбрать по названию. */
+const chooseSet = async (user: ReturnType<typeof userEvent.setup>, label: string, name: string) => {
+  await user.click(screen.getByLabelText(label));
+  await user.click(await screen.findByTitle(name));
+};
+
+describe('Генерация изображений', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    // статус кэшируется на всё приложение — каждому тесту свой
+    clearCache(GENERATIONS_STATUS_CACHE_KEY);
+    vi.mocked(generationsApi.getGenerationsStatus).mockReset().mockResolvedValue(READY);
+    vi.mocked(generationsApi.getPhotoSets)
+      .mockReset()
+      .mockResolvedValue({
+        items: [AUTUMN],
+        usage: { usedBytes: 0, limitBytes: 1024 },
+        storageConfigured: true,
+      });
+    vi.mocked(generationsApi.getGenerationJobs).mockReset().mockResolvedValue(page([]));
+    vi.mocked(generationsApi.stopGenerationJob).mockReset();
+    vi.mocked(generationsApi.startCovers).mockReset();
+    vi.mocked(generationsApi.startFunnel).mockReset();
+    vi.mocked(generationsApi.startUpscale).mockReset();
+    vi.mocked(generationsApi.watchGenerationJob).mockReset().mockImplementation(streamOf());
+    useAuthStore.getState().setSession(createSession());
+  });
+
+  describe('Доступ', () => {
+    it('Должен открывать сценарии из группы «Генерация изображений» в бургер-меню', async () => {
+      useAuthStore.getState().setSession(createSession({ login: 'maria', isAdmin: false }));
+      const router = renderApp('/');
+      const user = userEvent.setup();
+
+      await user.click(await screen.findByRole('button', { name: 'Открыть меню' }));
+      const menu = within(screen.getByRole('complementary'));
+      // группа — первый пункт меню, сценарии в ней — вкладки Python-версии по порядку
+      expect(menu.getAllByRole('menuitem')[0]).toHaveTextContent('Генерация изображений');
+      expect(
+        menu
+          .getAllByRole('menuitem')
+          .slice(1, 7)
+          .map((item) => item.textContent),
+      ).toEqual([
+        'Обложки (NBP)',
+        'Адаптив воронки (NBP)',
+        'Воронка (NBP)',
+        'Обложки (GPT)',
+        'Адаптив воронки (GPT)',
+        'Апскейл (SeedVR2)',
+      ]);
+      // а за ними — история генераций всех пользователей
+      expect(menu.getAllByRole('menuitem')[7]).toHaveTextContent('История генераций');
+
+      await user.click(menu.getByRole('menuitem', { name: 'Апскейл (SeedVR2)' }));
+
+      expect(await screen.findByRole('heading', { name: 'Апскейл (SeedVR2)' })).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/generations/seedvr2-upscale');
+      // на странице — только настройки этого сценария
+      expect(screen.getByLabelText('Минимальная ширина итогового изображения')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Базовое изображение')).not.toBeInTheDocument();
+      expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    });
+
+    it('Должен открывать первый сценарий по адресу раздела', async () => {
+      const router = renderApp('/generations');
+
+      expect(await screen.findByRole('heading', { name: 'Обложки (NBP)' })).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/generations/nbp-covers');
+    });
+
+    it('Должен отправлять гостя на вход', async () => {
+      useAuthStore.getState().clearAuth();
+      const router = renderApp('/generations');
+
+      expect(await screen.findByRole('button', { name: 'Войти' })).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe('/login');
+      expect(generationsApi.getGenerationsStatus).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Готовность Comfy Cloud', () => {
+    it('Должен проверять ключ один раз и ничего не писать, если он принят', async () => {
+      const user = await renderPage('nbp-covers');
+      await waitFor(() => expect(generationsApi.getGenerationsStatus).toHaveBeenCalledTimes(1));
+      // всё в порядке — ни надписи, ни кнопки перепроверки
+      expect(screen.queryByText('Comfy Cloud доступен, ключ принят')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Проверить ещё раз/ })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Открыть меню' }));
+      const menu = within(screen.getByRole('complementary'));
+      for (const scenario of ['Обложки (GPT)', 'Апскейл (SeedVR2)', 'Воронка (NBP)']) {
+        await user.click(menu.getByRole('menuitem', { name: scenario }));
+        expect(await screen.findByRole('heading', { name: scenario })).toBeInTheDocument();
+      }
+
+      expect(generationsApi.getGenerationsStatus).toHaveBeenCalledTimes(1);
+    });
+
+    it('Должен показывать причину отказа и давать проверить ещё раз', async () => {
+      vi.mocked(generationsApi.getGenerationsStatus)
+        .mockResolvedValueOnce({
+          apiKeyConfigured: true,
+          cloud: { ok: false, message: 'Comfy Cloud недоступен' },
+          queueAvailable: true,
+        })
+        .mockResolvedValueOnce(READY);
+      const user = await renderPage();
+
+      expect(await screen.findByText('Comfy Cloud недоступен')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /Проверить ещё раз/ }));
+
+      // ключ принят — предупреждение исчезает, ничего взамен не пишется
+      await waitFor(() =>
+        expect(screen.queryByText('Comfy Cloud недоступен')).not.toBeInTheDocument(),
+      );
+      expect(screen.queryByText('Comfy Cloud доступен, ключ принят')).not.toBeInTheDocument();
+      expect(generationsApi.getGenerationsStatus).toHaveBeenCalledTimes(2);
+    });
+
+    it('Должен объяснять, что ключ не задан, и не давать запускать', async () => {
+      vi.mocked(generationsApi.getGenerationsStatus).mockResolvedValue({
+        apiKeyConfigured: false,
+        cloud: { ok: false, message: 'Comfy Cloud: не задан COMFYUI_API_KEY' },
+        queueAvailable: true,
+      });
+      await renderPage();
+
+      expect(await screen.findByText('Не задан API-ключ Comfy')).toBeInTheDocument();
+      expect(screen.getByText(/добавьте COMFYUI_API_KEY в \.env/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Сгенерировать/ })).toBeDisabled();
+    });
+
+    it('Должен объяснять, что очередь (Redis) недоступна, и не давать запускать', async () => {
+      vi.mocked(generationsApi.getGenerationsStatus).mockResolvedValue({
+        ...READY,
+        queueAvailable: false,
+      });
+      await renderPage();
+
+      expect(await screen.findByText('Очередь генераций недоступна')).toBeInTheDocument();
+      expect(screen.getByText(/docker compose up -d/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Сгенерировать/ })).toBeDisabled();
+    });
+  });
+
+  describe('Запуск', () => {
+    it('Должен подсказывать, как назовутся результаты: NBP — как раньше, GPT — именем исходника', async () => {
+      await renderPage('nbp-covers');
+      expect(
+        screen.getByText(/results\/ этого набора: <имя фото>_00001_\.png/),
+      ).toBeInTheDocument();
+    });
+
+    it('Должен проверять форму до отправки теми же текстами, что бэкенд', async () => {
+      const user = await renderPage('gpt-covers');
+
+      await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
+
+      for (const text of [
+        'Загрузите базовое изображение',
+        'Выберите набор с фотографиями',
+        'Введите промпт',
+      ])
+        expect(await screen.findByText(text)).toBeInTheDocument();
+      expect(generationsApi.startCovers).not.toHaveBeenCalled();
+    });
+
+    it('Должен запускать обложки GPT по набору галереи и сразу показывать ход генерации', async () => {
+      const started = job();
+      vi.mocked(generationsApi.startCovers).mockResolvedValue(started);
+      vi.mocked(generationsApi.watchGenerationJob).mockImplementation(
+        streamOf(
+          { type: 'snapshot', job: started },
+          {
+            type: 'update',
+            job: summary({
+              status: 'completed',
+              counts: { total: 2, pending: 0, active: 0, done: 2, failed: 0, skipped: 0 },
+            }),
+            items: [
+              { index: 0, item: item('a.png', 'done') },
+              { index: 1, item: item('b.jpg', 'done') },
+            ],
+          },
+        ),
+      );
+      const user = await renderPage('gpt-covers');
+      const image = new File(['png'], 'base.png', { type: 'image/png' });
+
+      await user.upload(screen.getByLabelText('Базовое изображение'), image);
+      await chooseSet(user, 'Набор с фотографиями', 'Осень');
+      await user.type(screen.getByLabelText('Промпт'), 'Перекрась водолазку');
+      await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
+
+      await waitFor(() =>
+        expect(generationsApi.startCovers).toHaveBeenCalledWith('gpt-covers', {
+          baseImage: image,
+          setId: AUTUMN.id,
+          prompt: 'Перекрась водолазку',
+        }),
+      );
+      expect(await screen.findByText('Генерация запущена')).toBeInTheDocument();
+      expect(generationsApi.watchGenerationJob).toHaveBeenCalledWith(
+        'job-1',
+        expect.any(AbortSignal),
+      );
+      expect(await progress().findByText('2 из 2')).toBeInTheDocument();
+      // статус генерации и обе задачи
+      expect(progress().getAllByText('Готово', { selector: '.ant-tag' })).toHaveLength(3);
+      expect(progress().getByRole('cell', { name: 'b.jpg' })).toBeInTheDocument();
+      // результаты — ссылкой на папку генерации в галерее
+      expect(
+        progress().getByRole('link', { name: '«Осень» → results/gpt-covers_2026-10-29_10-00-00' }),
+      ).toHaveAttribute('href', `/gallery?set=${AUTUMN.id}&run=job-1`);
+    });
+
+    it('Должен сообщать место в очереди и давать снять генерацию с неё', async () => {
+      const queued = job({
+        status: 'queued',
+        queuePosition: 2,
+        startedAt: null,
+        results: { setId: AUTUMN.id, setName: 'Осень', folder: null },
+      });
+      vi.mocked(generationsApi.startCovers).mockResolvedValue(queued);
+      vi.mocked(generationsApi.watchGenerationJob).mockImplementation(
+        streamOf({ type: 'snapshot', job: queued }),
+      );
+      vi.mocked(generationsApi.stopGenerationJob).mockResolvedValue(
+        job({ status: 'stopped', queuePosition: null }),
+      );
+      const user = await renderPage('gpt-covers');
+
+      await user.upload(
+        screen.getByLabelText('Базовое изображение'),
+        new File(['png'], 'base.png', { type: 'image/png' }),
+      );
+      await chooseSet(user, 'Набор с фотографиями', 'Осень');
+      await user.type(screen.getByLabelText('Промпт'), 'Перекрась');
+      await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
+
+      expect(await screen.findByText('Генерация в очереди: место 2')).toBeInTheDocument();
+      expect(await progress().findByText('В очереди: место 2')).toBeInTheDocument();
+      expect(progress().getByText(/Перед ней ещё 1/)).toBeInTheDocument();
+      expect(
+        progress().getByText('лягут в results/ набора «Осень»', { exact: false }),
+      ).toBeInTheDocument();
+
+      await user.click(progress().getByRole('button', { name: /Снять с очереди/ }));
+      const dialog = within(
+        await screen.findByRole('dialog', { name: 'Снять генерацию с очереди?' }),
+      );
+      await user.click(dialog.getByRole('button', { name: 'Снять с очереди' }));
+
+      expect(generationsApi.stopGenerationJob).toHaveBeenCalledWith('job-1');
+    });
+
+    it('Должен считать промпты воронки так же, как бэкенд', async () => {
+      const user = await renderPage('nbp-funnel');
+
+      await user.type(
+        screen.getByLabelText('Промпты'),
+        'Первый{Enter}{Enter}Второй,{Enter}в две строки',
+      );
+
+      expect(screen.getByText(/Промптов: 2/)).toBeInTheDocument();
+    });
+
+    it('Должен запускать апскейл по набору с шириной 3000 по умолчанию', async () => {
+      vi.mocked(generationsApi.startUpscale).mockResolvedValue(
+        job({ workflow: 'seedvr2-upscale' }),
+      );
+      const user = await renderPage('seedvr2-upscale');
+
+      // одновременных задач больше не выбирают: у всех сценариев по 5
+      expect(screen.queryByText('Одновременных генераций')).not.toBeInTheDocument();
+      await chooseSet(user, 'Набор с исходными изображениями', 'Осень');
+      await user.click(screen.getByRole('button', { name: /Увеличить/ }));
+
+      await waitFor(() =>
+        expect(generationsApi.startUpscale).toHaveBeenCalledWith({ setId: AUTUMN.id, width: 3000 }),
+      );
+    });
+  });
+
+  describe('Ход генерации', () => {
+    it('Должен показывать идущую генерацию и мягко останавливать её после подтверждения', async () => {
+      vi.mocked(generationsApi.getGenerationJobs).mockResolvedValue(page([summary()]));
+      vi.mocked(generationsApi.watchGenerationJob).mockImplementation(
+        streamOf({
+          type: 'snapshot',
+          job: job({
+            counts: { total: 2, pending: 0, active: 1, done: 1, failed: 0, skipped: 0 },
+            items: [item('a.png', 'done'), item('b.jpg', 'running')],
+          }),
+        }),
+      );
+      vi.mocked(generationsApi.stopGenerationJob).mockResolvedValue(job({ status: 'stopping' }));
+      const user = await renderPage();
+
+      expect(await progress().findByText('1 из 2')).toBeInTheDocument();
+      expect(progress().getByText('Генерируется')).toBeInTheDocument();
+      expect(
+        within(screen.getByRole('region', { name: 'Мои последние генерации' })).getByText(
+          'готово 1 из 2',
+        ),
+      ).toBeInTheDocument();
+      // одна генерация за раз — форма выключена, пока эта идёт
+      expect(
+        screen.getByText('У вас уже есть генерация в очереди или в работе'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Сгенерировать/ })).toBeDisabled();
+
+      await user.click(progress().getByRole('button', { name: /Остановить/ }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'Остановить генерацию?' }));
+      expect(dialog.getByText(/уже в работе, завершатся и сохранятся/)).toBeInTheDocument();
+      await user.click(dialog.getByRole('button', { name: 'Остановить' }));
+
+      expect(generationsApi.stopGenerationJob).toHaveBeenCalledWith('job-1');
+    });
+
+    it('Должен показывать причину, прервавшую генерацию, и ошибки задач', async () => {
+      vi.mocked(generationsApi.getGenerationJobs).mockResolvedValue(
+        page([summary({ status: 'failed' })]),
+      );
+      vi.mocked(generationsApi.watchGenerationJob).mockImplementation(
+        streamOf({
+          type: 'snapshot',
+          job: job({
+            status: 'failed',
+            error: {
+              message: 'На аккаунте Comfy закончились кредиты',
+              details: 'Пополните баланс на platform.comfy.org и запустите генерацию снова',
+            },
+            counts: { total: 2, pending: 0, active: 0, done: 0, failed: 1, skipped: 1 },
+            items: [
+              item('a.png', 'failed', { message: 'На аккаунте Comfy закончились кредиты' }),
+              item('b.jpg', 'skipped'),
+            ],
+          }),
+        }),
+      );
+      await renderPage();
+
+      const alert = await progress().findByRole('alert');
+      expect(alert).toHaveTextContent('На аккаунте Comfy закончились кредиты');
+      expect(alert).toHaveTextContent('Пополните баланс на platform.comfy.org');
+      expect(
+        progress().getByText('Прервана ошибкой', { selector: '.ant-tag' }),
+      ).toBeInTheDocument();
+      expect(progress().getByText('Не запущена')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Остановить/ })).not.toBeInTheDocument();
+    });
+
+    it('Должен переключать ход на генерацию, выбранную в списке', async () => {
+      vi.mocked(generationsApi.getGenerationJobs).mockResolvedValue(
+        page([
+          summary({ id: 'job-2', workflow: 'seedvr2-upscale', status: 'completed' }),
+          summary({ id: 'job-1', status: 'completed' }),
+        ]),
+      );
+      // по умолчанию — последняя генерация открытого сценария
+      const user = await renderPage('seedvr2-upscale');
+      await waitFor(() =>
+        expect(generationsApi.watchGenerationJob).toHaveBeenCalledWith(
+          'job-2',
+          expect.any(AbortSignal),
+        ),
+      );
+
+      await user.click(await screen.findByRole('button', { name: /^Обложки \(GPT\), / }));
+
+      await waitFor(() =>
+        expect(generationsApi.watchGenerationJob).toHaveBeenLastCalledWith(
+          'job-1',
+          expect.any(AbortSignal),
+        ),
+      );
+    });
+  });
+});

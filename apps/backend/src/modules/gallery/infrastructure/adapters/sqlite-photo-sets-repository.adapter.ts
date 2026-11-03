@@ -1,0 +1,239 @@
+import { randomUUID } from 'node:crypto';
+import type { StatementSync } from 'node:sqlite';
+import { Injectable } from '@nestjs/common';
+import { IMAGE_MIME_TYPES } from 'constants/images';
+import { z } from 'zod';
+import { SqliteDatabase } from '~/core/database/infrastructure/sqlite-database';
+import type {
+  AddPhotosResultType,
+  IPhotoSetsRepositoryPort,
+  PhotoSetsLimitsType,
+} from '~/modules/gallery/application/ports/photo-sets-repository.port';
+import { toNameKey } from '~/modules/gallery/domain/rules/photo-set-storage.rule';
+import type {
+  NewPhotoSetType,
+  NewPhotoType,
+  PhotoRecordType,
+  PhotoSetRecordType,
+} from '~/modules/gallery/domain/types/photo-set.type';
+
+const photoSetRowSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  owner_id: z.string(),
+  owner_login: z.string(),
+  storage_prefix: z.string(),
+  created_at: z.number(),
+  photos_count: z.number(),
+  total_bytes: z.number(),
+  runs_count: z.number(),
+});
+
+const photoRowSchema = z.object({
+  id: z.string(),
+  set_id: z.string(),
+  name: z.string(),
+  storage_key: z.string(),
+  mime_type: z.enum(IMAGE_MIME_TYPES),
+  size: z.number(),
+  created_at: z.number(),
+});
+
+const totalRowSchema = z.object({ total: z.number() });
+
+const toPhotoSet = (row: unknown): PhotoSetRecordType => {
+  const set = photoSetRowSchema.parse(row);
+
+  return {
+    id: set.id,
+    name: set.name,
+    ownerId: set.owner_id,
+    ownerLogin: set.owner_login,
+    storagePrefix: set.storage_prefix,
+    createdAt: new Date(set.created_at),
+    photosCount: set.photos_count,
+    totalBytes: set.total_bytes,
+    runsCount: set.runs_count,
+  };
+};
+
+const toPhoto = (row: unknown): PhotoRecordType => {
+  const photo = photoRowSchema.parse(row);
+
+  return {
+    id: photo.id,
+    setId: photo.set_id,
+    name: photo.name,
+    storageKey: photo.storage_key,
+    mimeType: photo.mime_type,
+    size: photo.size,
+    createdAt: new Date(photo.created_at),
+  };
+};
+
+const toPhotoSetOrNull = (row: unknown) => (row === undefined ? null : toPhotoSet(row));
+const toPhotoOrNull = (row: unknown) => (row === undefined ? null : toPhoto(row));
+
+// число фото и объём считаются по описи, отдельно их не храним — не разойдутся
+const SELECT_SETS_WITH_TOTALS = `
+  SELECT s.*, count(p.id) AS photos_count, coalesce(sum(p.size), 0) AS total_bytes,
+    (SELECT count(*) FROM result_runs r WHERE r.set_id = s.id
+       AND EXISTS (SELECT 1 FROM result_files f WHERE f.run_id = r.id AND f.kind = 'result')) AS runs_count
+  FROM photo_sets s
+  LEFT JOIN photos p ON p.set_id = s.id
+`;
+
+// место занимают и фото наборов, и результаты генераций в них
+export const SELECT_USED_BYTES = `
+  SELECT (SELECT coalesce(sum(size), 0) FROM photos)
+    + (SELECT coalesce(sum(size), 0) FROM result_files) AS total
+`;
+
+/** Таблицы photo_sets и photos в SQLite. Фото удаляются вместе с набором (ON DELETE CASCADE). */
+@Injectable()
+export class SqlitePhotoSetsRepositoryAdapter implements IPhotoSetsRepositoryPort {
+  private readonly selectAllStatement: StatementSync;
+  private readonly selectByIdStatement: StatementSync;
+  private readonly insertSetStatement: StatementSync;
+  private readonly deleteSetStatement: StatementSync;
+  private readonly selectPhotosStatement: StatementSync;
+  private readonly selectPhotoStatement: StatementSync;
+  private readonly selectPhotoByNameStatement: StatementSync;
+  private readonly countSetPhotosStatement: StatementSync;
+  private readonly sumSizesStatement: StatementSync;
+  private readonly insertPhotoStatement: StatementSync;
+  private readonly deletePhotoStatement: StatementSync;
+
+  constructor(private readonly database: SqliteDatabase) {
+    this.selectAllStatement = database.prepare(
+      `${SELECT_SETS_WITH_TOTALS} GROUP BY s.id ORDER BY s.name_key`,
+    );
+    this.selectByIdStatement = database.prepare(
+      `${SELECT_SETS_WITH_TOTALS} WHERE s.id = :id GROUP BY s.id`,
+    );
+    // занятое название — не исключение, а пустой результат: решение принимает use-case
+    this.insertSetStatement = database.prepare(`
+      INSERT INTO photo_sets (id, name, name_key, owner_id, owner_login, storage_prefix, created_at)
+      VALUES (:id, :name, :nameKey, :ownerId, :ownerLogin, :storagePrefix, :createdAt)
+      ON CONFLICT (name_key) DO NOTHING
+      RETURNING *, 0 AS photos_count, 0 AS total_bytes, 0 AS runs_count
+    `);
+    this.deleteSetStatement = database.prepare('DELETE FROM photo_sets WHERE id = :id');
+    // BINARY-сравнение UTF-8 — порядок кодов символов, как сортировка файлов в генерациях
+    this.selectPhotosStatement = database.prepare(
+      'SELECT * FROM photos WHERE set_id = :setId ORDER BY name',
+    );
+    this.selectPhotoStatement = database.prepare(
+      'SELECT * FROM photos WHERE set_id = :setId AND id = :id',
+    );
+    this.selectPhotoByNameStatement = database.prepare(
+      'SELECT id FROM photos WHERE set_id = :setId AND name_key = :nameKey',
+    );
+    this.countSetPhotosStatement = database.prepare(
+      'SELECT count(*) AS total FROM photos WHERE set_id = :setId',
+    );
+    this.sumSizesStatement = database.prepare(SELECT_USED_BYTES);
+    this.insertPhotoStatement = database.prepare(`
+      INSERT INTO photos (id, set_id, name, name_key, storage_key, mime_type, size, created_at)
+      VALUES (:id, :setId, :name, :nameKey, :storageKey, :mimeType, :size, :createdAt)
+      RETURNING *
+    `);
+    this.deletePhotoStatement = database.prepare('DELETE FROM photos WHERE id = :id');
+  }
+
+  async findAll(): Promise<PhotoSetRecordType[]> {
+    return this.selectAllStatement.all().map(toPhotoSet);
+  }
+
+  async findById(id: string): Promise<PhotoSetRecordType | null> {
+    return toPhotoSetOrNull(this.selectByIdStatement.get({ id }));
+  }
+
+  async create({
+    name,
+    ownerId,
+    ownerLogin,
+    storagePrefix,
+  }: NewPhotoSetType): Promise<PhotoSetRecordType | null> {
+    return toPhotoSetOrNull(
+      this.insertSetStatement.get({
+        id: randomUUID(),
+        name,
+        nameKey: toNameKey(name),
+        ownerId,
+        ownerLogin,
+        storagePrefix,
+        createdAt: Date.now(),
+      }),
+    );
+  }
+
+  async delete(id: string): Promise<boolean> {
+    return Number(this.deleteSetStatement.run({ id }).changes) > 0;
+  }
+
+  async findPhotos(setId: string): Promise<PhotoRecordType[]> {
+    return this.selectPhotosStatement.all({ setId }).map(toPhoto);
+  }
+
+  async findPhoto(setId: string, photoId: string): Promise<PhotoRecordType | null> {
+    return toPhotoOrNull(this.selectPhotoStatement.get({ setId, id: photoId }));
+  }
+
+  async addPhotos(
+    setId: string,
+    photos: NewPhotoType[],
+    { maxTotalBytes, maxPhotosPerSet }: PhotoSetsLimitsType,
+  ): Promise<AddPhotosResultType> {
+    return this.database.transaction((): AddPhotosResultType => {
+      if (this.selectByIdStatement.get({ id: setId }) === undefined)
+        return { status: 'set-not-found' };
+
+      const fresh: NewPhotoType[] = [];
+      const duplicates: NewPhotoType[] = [];
+      for (const photo of photos)
+        (this.selectPhotoByNameStatement.get({ setId, nameKey: toNameKey(photo.name) })
+          ? duplicates
+          : fresh
+        ).push(photo);
+
+      const count = totalRowSchema.parse(this.countSetPhotosStatement.get({ setId })).total;
+      if (count + fresh.length > maxPhotosPerSet) return { status: 'set-full' };
+
+      const usedBytes = totalRowSchema.parse(this.sumSizesStatement.get()).total;
+      const addingBytes = fresh.reduce((sum, { size }) => sum + size, 0);
+      if (usedBytes + addingBytes > maxTotalBytes) return { status: 'storage-full' };
+
+      const createdAt = Date.now();
+
+      return {
+        status: 'added',
+        duplicates,
+        photos: fresh.map((photo) =>
+          toPhoto(
+            this.insertPhotoStatement.get({
+              id: randomUUID(),
+              setId,
+              name: photo.name,
+              nameKey: toNameKey(photo.name),
+              storageKey: photo.storageKey,
+              mimeType: photo.mimeType,
+              size: photo.size,
+              createdAt,
+            }),
+          ),
+        ),
+      };
+    });
+  }
+
+  async deletePhotos(ids: string[]): Promise<void> {
+    this.database.transaction(() => {
+      for (const id of ids) this.deletePhotoStatement.run({ id });
+    });
+  }
+
+  async getUsedBytes(): Promise<number> {
+    return totalRowSchema.parse(this.sumSizesStatement.get()).total;
+  }
+}

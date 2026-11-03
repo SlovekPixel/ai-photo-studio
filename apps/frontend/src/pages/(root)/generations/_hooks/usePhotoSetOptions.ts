@@ -1,0 +1,22 @@
+import { useRequest } from 'ahooks';
+import { useMemo } from 'react';
+import type { PhotoSetType } from 'types/gallery';
+import { getPhotoSets } from '../_api';
+
+const EMPTY: PhotoSetType[] = [];
+
+/** Наборы галереи для форм: по названию, как в галерее. */
+export const usePhotoSetOptions = () => {
+  const { data, loading } = useRequest(getPhotoSets, {
+    // набор могли загрузить в соседней вкладке, пока здесь заполняли форму
+    refreshOnWindowFocus: true,
+    // текст ошибки уже показан глобальным toast из apiInstance
+    onError: () => undefined,
+  });
+  const sets = useMemo(
+    () => (data?.items ?? EMPTY).toSorted((a, b) => a.name.localeCompare(b.name, 'ru')),
+    [data],
+  );
+
+  return { sets, loading };
+};

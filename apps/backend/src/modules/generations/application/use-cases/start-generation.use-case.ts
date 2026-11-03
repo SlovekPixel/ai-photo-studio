@@ -1,0 +1,203 @@
+import { randomUUID } from 'node:crypto';
+import { ForbiddenException, Inject, Injectable, Logger } from '@nestjs/common';
+import { GENERATION_WORKFLOW_TITLES } from 'constants/generations';
+import type { AuthUserType } from 'types/auth';
+import type { GenerationJobType, GenerationWorkflowType } from 'types/generations';
+import { CheckUserActiveUseCase } from '~/core/auth/application/use-cases/check-user-active.use-case';
+import {
+  type IValidatedConfigPort,
+  VALIDATED_CONFIG_PORT,
+} from '~/core/config/application/ports/validated-config.port';
+import {
+  FILE_STORAGE_PORT,
+  type IFileStoragePort,
+} from '~/core/storage/application/ports/file-storage.port';
+import { MAX_GENERATION_ITEMS } from '~/modules/generations/application/constants/generation-limits';
+import { GENERATIONS_MESSAGES } from '~/modules/generations/application/constants/generations-messages';
+import {
+  createApiKeyMissingError,
+  createOwnerBusyError,
+  createQueueUnavailableError,
+  createTooManyItemsError,
+} from '~/modules/generations/application/errors/generations-errors';
+import {
+  toGenerationError,
+  toGenerationJob,
+} from '~/modules/generations/application/mappers/generation-job.mapper';
+import {
+  GENERATION_JOBS_STORE_PORT,
+  type IGenerationJobsStorePort,
+} from '~/modules/generations/application/ports/generation-jobs-store.port';
+import {
+  GENERATION_QUEUE_PORT,
+  type IGenerationQueuePort,
+} from '~/modules/generations/application/ports/generation-queue.port';
+import { GenerationInputsService } from '~/modules/generations/application/services/generation-inputs.service';
+import { GenerationScenariosService } from '~/modules/generations/application/services/generation-scenarios.service';
+import {
+  toStoredImageKey,
+  toStoredInputsPrefix,
+} from '~/modules/generations/domain/rules/stored-input.rule';
+import type { ComfyImageUploadType } from '~/modules/generations/domain/types/comfy.type';
+import type {
+  GenerationRequestsType,
+  StoredGenerationInputType,
+  StoredImageType,
+} from '~/modules/generations/domain/types/generation-input.type';
+
+interface StoredUploadType {
+  stored: StoredImageType;
+  data: Buffer;
+}
+
+/**
+ * Ставит генерацию в очередь: проверяет вход, раскладывает на задачи и отвечает сразу.
+ * Выполнит её GenerationRunnerService, когда до неё дойдёт очередь; ход виден в потоке событий.
+ */
+@Injectable()
+export class StartGenerationUseCase {
+  private readonly logger = new Logger('Generations');
+
+  constructor(
+    @Inject(VALIDATED_CONFIG_PORT)
+    private readonly config: IValidatedConfigPort,
+    @Inject(GENERATION_JOBS_STORE_PORT)
+    private readonly jobs: IGenerationJobsStorePort,
+    @Inject(GENERATION_QUEUE_PORT)
+    private readonly queue: IGenerationQueuePort,
+    @Inject(FILE_STORAGE_PORT)
+    private readonly storage: IFileStoragePort,
+    private readonly inputs: GenerationInputsService,
+    private readonly scenarios: GenerationScenariosService,
+    private readonly checkUserActive: CheckUserActiveUseCase,
+  ) {}
+
+  async execute<W extends GenerationWorkflowType>(
+    owner: AuthUserType,
+    workflow: W,
+    request: GenerationRequestsType[W],
+  ): Promise<GenerationJobType> {
+    // ключ нужен всем сценариям: без него ComfyUI не пустит ни к API-узлам, ни в Cloud
+    if (!this.config.get('COMFYUI_API_KEY')) throw createApiKeyMissingError();
+
+    // дешёвые проверки — до чтения наборов и загрузки файлов; окончательно владельца сверит хранилище
+    if ((await this.jobs.findActiveByOwner(owner.id)).length > 0) throw createOwnerBusyError();
+    if (!(await this.queue.isAvailable())) throw createQueueUnavailableError();
+
+    const id = randomUUID();
+    const { input, uploads } = this.toStoredInput(id, workflow, request);
+    const plan = await this.scenarios.prepare(workflow, input);
+    if (plan.items.length > MAX_GENERATION_ITEMS) throw createTooManyItemsError(plan.items.length);
+
+    // изображения формы ждут запуска в хранилище, а потом остаются с генерацией для истории
+    await Promise.all(
+      uploads.map(({ stored, data }) => this.storage.put(stored.key, data, stored.mimeType)),
+    );
+
+    const created = await this.jobs.create({
+      id,
+      workflow,
+      ownerId: owner.id,
+      ownerLogin: owner.login,
+      input,
+      resultsSet: plan.resultsSet,
+      items: plan.items,
+      createdAt: new Date(),
+    });
+    if (created === 'owner-busy') {
+      await this.discardUploads(id, uploads);
+      throw createOwnerBusyError();
+    }
+
+    // Пока шли проверки и загрузка файлов, администратор мог заблокировать владельца: его остановка
+    // генераций прошла раньше, чем появилась эта. Перепроверяем уже после записи — позже её увидит остановка
+    if (!(await this.checkUserActive.execute(owner))) {
+      await this.jobs.closeQueued(id, { status: 'stopped', error: null, finishedAt: new Date() });
+      await this.discardUploads(id, uploads);
+      throw new ForbiddenException(GENERATIONS_MESSAGES.ownerDisabled);
+    }
+
+    try {
+      await this.queue.enqueue(id);
+    } catch (error) {
+      // в очередь не попала — генерация остаётся в истории упавшей, владелец может запустить снова
+      await this.jobs.closeQueued(id, {
+        status: 'failed',
+        error: toGenerationError(error),
+        finishedAt: new Date(),
+      });
+      await this.discardUploads(id, uploads);
+      throw error;
+    }
+
+    const job = (await this.jobs.findById(id))!;
+    this.logger.log(
+      `Генерация «${GENERATION_WORKFLOW_TITLES[workflow]}» в очереди (${owner.login}): ` +
+        `задач ${job.items.length}, место ${job.queuePosition}`,
+    );
+
+    return toGenerationJob(job, owner);
+  }
+
+  /** Файлы формы → проверенные изображения с ключами в хранилище. Остальные поля — как пришли. */
+  private toStoredInput(
+    jobId: string,
+    workflow: GenerationWorkflowType,
+    request: GenerationRequestsType[GenerationWorkflowType],
+  ): { input: StoredGenerationInputType; uploads: StoredUploadType[] } {
+    const toUpload = (image: ComfyImageUploadType, originalName: string): StoredUploadType => ({
+      stored: {
+        key: toStoredImageKey(jobId, image.fileName),
+        fileName: image.fileName,
+        originalName,
+        mimeType: image.mimeType,
+        size: image.data.length,
+      },
+      data: image.data,
+    });
+
+    switch (workflow) {
+      case 'nbp-covers':
+      case 'gpt-covers': {
+        const { baseImage, ...fields } = request as GenerationRequestsType['nbp-covers'];
+        const base = toUpload(
+          this.inputs.requireImage(baseImage, GENERATIONS_MESSAGES.baseImageRequired),
+          baseImage!.originalName,
+        );
+
+        return { input: { ...fields, baseImage: base.stored }, uploads: [base] };
+      }
+      case 'nbp-funnel': {
+        const { firstImage, secondImage, ...fields } =
+          request as GenerationRequestsType['nbp-funnel'];
+        const first = toUpload(
+          this.inputs.requireImage(firstImage, GENERATIONS_MESSAGES.firstImageRequired),
+          firstImage!.originalName,
+        );
+        const second = secondImage
+          ? toUpload(
+              this.inputs.requireImage(secondImage, GENERATIONS_MESSAGES.notAnImage),
+              secondImage.originalName,
+            )
+          : null;
+
+        return {
+          input: { ...fields, firstImage: first.stored, secondImage: second?.stored ?? null },
+          uploads: second ? [first, second] : [first],
+        };
+      }
+      default:
+        return { input: request as StoredGenerationInputType, uploads: [] };
+    }
+  }
+
+  private async discardUploads(jobId: string, uploads: StoredUploadType[]): Promise<void> {
+    if (uploads.length === 0) return;
+
+    await this.storage
+      .deleteByPrefix(toStoredInputsPrefix(jobId))
+      .catch((error: unknown) =>
+        this.logger.warn(`Не удалось удалить изображения генерации ${jobId}`, error),
+      );
+  }
+}

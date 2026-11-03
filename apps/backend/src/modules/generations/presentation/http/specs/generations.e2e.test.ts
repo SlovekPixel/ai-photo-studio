@@ -1,0 +1,506 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import type {
+  PhotoSetDetailsType,
+  PhotoSetsListType,
+  PhotoSetType,
+  ResultRunDetailsType,
+} from 'types/gallery';
+import type {
+  GenerationJobEventType,
+  GenerationJobsPageType,
+  GenerationJobType,
+} from 'types/generations';
+import type { CreatedInviteType, UsersListType } from 'types/users';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type FakeS3Type, startFakeS3 } from '~/core/storage/specs/fake-s3-server';
+import { RESULT_BYTES, startFakeComfy } from '~/modules/generations/specs/fake-comfy-server';
+import { PNG_BYTES } from '~/modules/generations/specs/generations-test-kit';
+import { createClient, createTestAppWithEnv } from '~/shared/test-utils/create-test-app';
+
+const ADMIN = { login: 'admin', password: 'admin' };
+const PASSWORD = 'secret-password';
+const MISSING_ID = '0b9d6a3e-6f3c-4a59-9a8f-2f8f7f0d1c11';
+
+type FakeComfyType = Awaited<ReturnType<typeof startFakeComfy>>;
+
+const comfyEnv = (fake: FakeComfyType, apiKey = 'e2e-key') => ({
+  COMFYUI_API_KEY: apiKey,
+  COMFYUI_CLOUD_BASE_URL: fake.url,
+  COMFYUI_POLL_INTERVAL: '10ms',
+});
+
+/** SSE-поток: data каждого события. */
+const parseEvents = (text: string): GenerationJobEventType[] =>
+  text
+    .split('\n\n')
+    .map((block) =>
+      block
+        .split('\n')
+        .filter((line) => line.startsWith('data:'))
+        .map((line) => line.slice('data:'.length).trim())
+        .join('\n'),
+    )
+    .filter(Boolean)
+    .map((data) => JSON.parse(data) as GenerationJobEventType);
+
+describe('Generations API (e2e)', () => {
+  let app: NestExpressApplication;
+  let fake: FakeComfyType;
+  let s3: FakeS3Type;
+  let adminToken: string;
+  let maria: { accessToken: string; id: string };
+  let photos: PhotoSetType;
+  const adminIp = '10.7.0.1';
+  const mariaIp = '10.7.0.2';
+
+  const as = (token: string, ip: string) => {
+    const http = createClient(app, ip);
+    const auth = `Bearer ${token}`;
+
+    return {
+      get: (url: string) => http.get(url).set('Authorization', auth),
+      post: (url: string) => http.post(url).set('Authorization', auth),
+      delete: (url: string) => http.delete(url).set('Authorization', auth),
+    };
+  };
+  const asAdmin = () => as(adminToken, adminIp);
+  const asMaria = () => as(maria.accessToken, mariaIp);
+
+  /** Ход генерации до конца потока: сервер закрывает его, когда генерация закончилась. */
+  const watch = async (token: string, ip: string, jobId: string) => {
+    const response = await as(token, ip)
+      .get(`/api/generations/jobs/${jobId}/events`)
+      .buffer(true)
+      .parse((res, callback) => {
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk: string) => {
+          text += chunk;
+        });
+        res.on('end', () => callback(null, text));
+      });
+
+    return {
+      response,
+      events: response.status === 200 ? parseEvents(response.body as string) : [],
+    };
+  };
+
+  const startGptCovers = (client: ReturnType<typeof as>, fields: Record<string, string> = {}) =>
+    client
+      .post('/api/generations/gpt-covers')
+      .field('setId', fields.setId ?? photos.id)
+      .field('prompt', fields.prompt ?? 'Перекрась водолазку')
+      .attach('baseImage', PNG_BYTES, 'водолазка.png');
+
+  const jobOf = async (id: string) =>
+    (await asAdmin().get(`/api/generations/jobs/${id}`)).body as GenerationJobType;
+
+  /** Файл ответом — как буфер. */
+  const download = (request: ReturnType<ReturnType<typeof as>['get']>) =>
+    request.buffer(true).parse((res, callback) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => chunks.push(chunk));
+      res.on('end', () => callback(null, Buffer.concat(chunks)));
+    });
+
+  /** ID генерации обложек администратора — её смотрят и удаляют тесты истории. */
+  let coversJobId: string;
+
+  beforeAll(async () => {
+    fake = await startFakeComfy();
+    s3 = await startFakeS3();
+    app = await createTestAppWithEnv({ ...comfyEnv(fake), ...s3.env });
+    adminToken = (await createClient(app, adminIp).post('/api/auth/login').send(ADMIN)).body
+      .accessToken;
+
+    const { token } = (
+      await asAdmin().post('/api/invites').send({ login: 'maria', description: 'Мария' })
+    ).body as CreatedInviteType;
+    await createClient(app)
+      .post('/api/registration')
+      .send({ token, password: PASSWORD, passwordConfirm: PASSWORD });
+    const accessToken: string = (
+      await createClient(app, mariaIp)
+        .post('/api/auth/login')
+        .send({ login: 'maria', password: PASSWORD })
+    ).body.accessToken;
+    const users = (await asAdmin().get('/api/users')).body as UsersListType;
+    maria = { accessToken, id: users.items.find(({ login }) => login === 'maria')!.id };
+
+    // набор галереи — исходники генераций
+    photos = (await asAdmin().post('/api/photo-sets').send({ name: 'Осень' })).body as PhotoSetType;
+    await asAdmin()
+      .post(`/api/photo-sets/${photos.id}/photos`)
+      .attach('files', PNG_BYTES, 'a.png')
+      .attach('files', PNG_BYTES, 'b.jpg')
+      .expect(201);
+  });
+
+  afterAll(async () => {
+    await app.close();
+    await fake.close();
+    await s3.close();
+  });
+
+  it('Должен пускать к генерациям только вошедших', async () => {
+    const requests = [
+      createClient(app).get('/api/generations/status'),
+      createClient(app).get('/api/generations/jobs'),
+      createClient(app).get(`/api/generations/jobs/${MISSING_ID}/events`),
+      createClient(app)
+        .post('/api/generations/gpt-covers')
+        .attach('baseImage', PNG_BYTES, 'base.png'),
+    ];
+
+    for (const response of await Promise.all(requests)) expect(response.status).toBe(401);
+  });
+
+  it('Должен показывать готовность Comfy Cloud и очереди', async () => {
+    const response = await asMaria().get('/api/generations/status');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      apiKeyConfigured: true,
+      cloud: { ok: true, message: 'Comfy Cloud доступен, ключ принят' },
+      queueAvailable: true,
+    });
+  });
+
+  it('Должен генерировать обложки из набора и класть результаты в его results/', async () => {
+    const started = await startGptCovers(asAdmin());
+
+    expect(started.status).toBe(201);
+    const job = started.body as GenerationJobType;
+    expect(job).toMatchObject({
+      workflow: 'gpt-covers',
+      ownerLogin: 'admin',
+      results: { setId: photos.id, setName: 'Осень' },
+      counts: { total: 2 },
+      items: [{ label: 'a.png' }, { label: 'b.jpg' }],
+    });
+
+    const { response, events } = await watch(adminToken, adminIp, job.id);
+    expect(response.headers['content-type']).toContain('text/event-stream');
+    expect(events[0]).toMatchObject({ type: 'snapshot', job: { id: job.id } });
+    const finished = events.at(-1)!;
+    expect(finished).toMatchObject({
+      type: 'update',
+      job: { status: 'completed', counts: { done: 2, failed: 0 } },
+    });
+    const folder = finished.job.results.folder!;
+    expect(folder).toMatch(/^gpt-covers_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$/);
+
+    // результаты — рядом с исходниками, в папке генерации
+    expect(s3.objects.get(`upload/Осень/results/${folder}/a.png`)?.body).toEqual(RESULT_BYTES);
+    expect(s3.objects.get(`upload/Осень/results/${folder}/b.jpg`)?.body).toEqual(RESULT_BYTES);
+    // базовое изображение осталось с генерацией — для истории
+    expect(
+      [...s3.objects.keys()].filter((key) => key.startsWith(`generations/${job.id}/`)),
+    ).toHaveLength(1);
+
+    // и видны в галерее у этого набора
+    const set = (await asMaria().get(`/api/photo-sets/${photos.id}`)).body as PhotoSetDetailsType;
+    expect(set.runs[0]).toMatchObject({
+      id: job.id,
+      folder,
+      workflow: 'gpt-covers',
+      ownerLogin: 'admin',
+      // запустил администратор: удалить генерацию из галереи Мария не может
+      canDelete: false,
+      filesCount: 2,
+    });
+    expect(
+      ((await asAdmin().get(`/api/photo-sets/${photos.id}`)).body as PhotoSetDetailsType).runs[0]
+        ?.canDelete,
+    ).toBe(true);
+    const run = (await asMaria().get(`/api/photo-sets/${photos.id}/runs/${job.id}`))
+      .body as ResultRunDetailsType;
+    expect(run.files.map(({ name }) => name)).toEqual(['a.png', 'b.jpg']);
+    const file = await download(
+      asMaria().get(`/api/photo-sets/${photos.id}/runs/${job.id}/files/${run.files[0]!.id}`),
+    );
+    expect(file.headers['content-type']).toBe('image/png');
+    expect(file.body).toEqual(RESULT_BYTES);
+    coversJobId = job.id;
+
+    // ключ уходит в Cloud, но не на хост с подписанной ссылкой
+    expect(fake.received('POST', '/api/prompt')[0]!.headers['x-api-key']).toBe('e2e-key');
+    expect(fake.received('GET', '/storage/out.png')[0]!.headers['x-api-key']).toBeUndefined();
+  });
+
+  it('Должен выполнять воронку NBP и называть результаты как раньше — funnel_00001_.png…', async () => {
+    const before = fake.received('POST', '/api/prompt').length;
+
+    const started = await asMaria()
+      .post('/api/generations/nbp-funnel')
+      .field('prompts', 'один\n\nдва\n\nтри\n\nчетыре\n\nпять')
+      .field('setId', photos.id)
+      .attach('image1', PNG_BYTES, 'face.png');
+
+    expect(started.status).toBe(201);
+    const { events } = await watch(maria.accessToken, mariaIp, started.body.id);
+    const finished = events.at(-1)!;
+    expect(finished).toMatchObject({ job: { status: 'completed', counts: { done: 5 } } });
+
+    const submitted = fake
+      .received('POST', '/api/prompt')
+      .slice(before)
+      .map(({ body }) => JSON.parse(body.toString()));
+    expect(submitted).toHaveLength(5);
+    expect(submitted[0].extra_data).toEqual({ api_key_comfy_org: 'e2e-key' });
+    expect(submitted.map(({ prompt }) => Object.keys(prompt).length)).toEqual(Array(5).fill(3));
+
+    const prefix = `upload/Осень/results/${finished.job.results.folder}/`;
+    // задачи идут параллельно — файлы появляются в порядке готовности
+    expect(
+      [...s3.objects.keys()]
+        .filter((key) => key.startsWith(prefix))
+        .map((key) => key.slice(prefix.length))
+        .sort(),
+    ).toEqual([1, 2, 3, 4, 5].map((n) => `funnel_0000${n}_.png`));
+  });
+
+  describe('Проверка формы до постановки в очередь', () => {
+    it('Должен называть, что набора нет', async () => {
+      const response = await startGptCovers(asMaria(), { setId: MISSING_ID });
+
+      expect(response.status).toBe(400);
+      expect(response.body.message).toBe('Набор не найден');
+    });
+
+    it('Должен проверять поля схемой, как на фронте', async () => {
+      const response = await startGptCovers(asMaria(), { setId: 'не-uuid' });
+
+      expect(response.status).toBe(400);
+      expect(response.body.details).toBe('setId: Выберите набор с фотографиями');
+    });
+
+    it('Должен требовать изображение и проверять, что это изображение', async () => {
+      const withoutImage = await asMaria()
+        .post('/api/generations/gpt-covers')
+        .field('setId', photos.id)
+        .field('prompt', 'Перекрась');
+      expect(withoutImage.body).toMatchObject({
+        statusCode: 400,
+        message: 'Загрузите базовое изображение',
+      });
+
+      const notImage = await asMaria()
+        .post('/api/generations/gpt-covers')
+        .field('setId', photos.id)
+        .field('prompt', 'Перекрась')
+        .attach('baseImage', Buffer.from('<svg onload="alert(1)"/>'), 'base.png');
+      expect(notImage.body).toMatchObject({
+        statusCode: 400,
+        message: 'Файл не похож на изображение PNG, JPEG или WebP',
+      });
+    });
+
+    it('Должен не принимать изображение больше 20 МБ', async () => {
+      const response = await asMaria()
+        .post('/api/generations/nbp-covers')
+        .field('setId', photos.id)
+        .attach('baseImage', Buffer.alloc(21 * 1024 * 1024), 'huge.png');
+
+      expect(response.status).toBe(413);
+      expect(response.body).toMatchObject({
+        message: 'Изображение слишком большое',
+        details: 'Не больше 20 МБ',
+      });
+    });
+  });
+
+  describe('История', () => {
+    it('Должен показывать генерации всех пользователей постранично, mine — только свои', async () => {
+      const all = (await asMaria().get('/api/generations/jobs?pageSize=1'))
+        .body as GenerationJobsPageType;
+      expect(all).toMatchObject({ page: 1, pageSize: 1, total: 2, items: { length: 1 } });
+
+      const mine = (await asMaria().get('/api/generations/jobs?mine=true'))
+        .body as GenerationJobsPageType;
+      expect(mine.items.map(({ ownerLogin, canManage }) => [ownerLogin, canManage])).toEqual([
+        ['maria', true],
+      ]);
+
+      const covers = (await asMaria().get('/api/generations/jobs?workflow=gpt-covers'))
+        .body as GenerationJobsPageType;
+      expect(covers.items).toMatchObject([
+        { id: coversJobId, ownerLogin: 'admin', canManage: false, prompt: 'Перекрась водолазку' },
+      ]);
+      expect((await asMaria().get('/api/generations/jobs?status=nope')).status).toBe(400);
+    });
+
+    it('Должен показывать, что было на входе каждой задачи и что получилось', async () => {
+      const job = (await asMaria().get(`/api/generations/jobs/${coversJobId}`))
+        .body as GenerationJobType;
+      const photoIds = (
+        (await asMaria().get(`/api/photo-sets/${photos.id}`)).body as PhotoSetDetailsType
+      ).photos.map(({ id }) => id);
+      const run = (await asMaria().get(`/api/photo-sets/${photos.id}/runs/${coversJobId}`))
+        .body as ResultRunDetailsType;
+
+      expect(job).toMatchObject({
+        canManage: false,
+        prompt: 'Перекрась водолазку',
+        // имя файла у пользователя — с кириллицей, как прислал браузер
+        inputs: [{ field: 'baseImage', name: 'водолазка.png', size: PNG_BYTES.length }],
+      });
+      expect(job.items).toEqual(
+        ['a.png', 'b.jpg'].map((name, index) => ({
+          label: name,
+          status: 'done',
+          error: null,
+          prompt: null,
+          sources: [
+            { kind: 'input', field: 'baseImage' },
+            { kind: 'photo', setId: photos.id, setName: 'Осень', photoId: photoIds[index], name },
+          ],
+          result: { name, fileId: run.files.find((file) => file.name === name)!.id },
+        })),
+      );
+
+      const input = await download(
+        asMaria().get(`/api/generations/jobs/${coversJobId}/inputs/baseImage`),
+      );
+      expect(input.status).toBe(200);
+      expect(input.headers['content-type']).toBe('image/png');
+      expect(input.body).toEqual(PNG_BYTES);
+      // у обложек нет изображений воронки
+      expect(
+        (await asMaria().get(`/api/generations/jobs/${coversJobId}/inputs/firstImage`)).status,
+      ).toBe(404);
+      expect((await asMaria().get(`/api/generations/jobs/${coversJobId}/inputs/nope`)).status).toBe(
+        400,
+      );
+    });
+
+    it('Должен давать останавливать и удалять генерацию только автору и администратору', async () => {
+      expect((await asMaria().post(`/api/generations/jobs/${coversJobId}/stop`)).status).toBe(403);
+      const forbidden = await asMaria().delete(`/api/generations/jobs/${coversJobId}`);
+      expect(forbidden.status).toBe(403);
+      expect(forbidden.body.message).toBe(
+        'Остановить и удалить генерацию может её автор или администратор',
+      );
+      expect((await asMaria().get(`/api/generations/jobs/${coversJobId}/events`)).status).toBe(200);
+    });
+
+    it('Должен удалять генерацию вместе с её результатами и изображениями формы', async () => {
+      const usage = async () =>
+        ((await asAdmin().get('/api/photo-sets')).body as PhotoSetsListType).usage.usedBytes;
+      const usedBefore = await usage();
+      const run = (await asAdmin().get(`/api/photo-sets/${photos.id}/runs/${coversJobId}`))
+        .body as ResultRunDetailsType;
+
+      expect((await asAdmin().delete(`/api/generations/jobs/${coversJobId}`)).status).toBe(204);
+
+      expect((await asAdmin().get(`/api/generations/jobs/${coversJobId}`)).status).toBe(404);
+      expect((await asAdmin().get(`/api/photo-sets/${photos.id}/runs/${coversJobId}`)).status).toBe(
+        404,
+      );
+      expect(
+        [...s3.objects.keys()].filter(
+          (key) =>
+            key.startsWith(`generations/${coversJobId}/`) ||
+            key.startsWith(`upload/Осень/results/${run.folder}/`),
+        ),
+      ).toEqual([]);
+      // освободилось место результатов и базового изображения
+      expect(await usage()).toBe(usedBefore - 2 * RESULT_BYTES.length - PNG_BYTES.length);
+      // фото набора не тронуты
+      expect(
+        ((await asAdmin().get(`/api/photo-sets/${photos.id}`)).body as PhotoSetDetailsType).photos,
+      ).toHaveLength(2);
+    });
+  });
+
+  it('Должен ставить генерации в очередь друг за другом, снимать с неё и мягко останавливать идущую', async () => {
+    fake.state.hold = true;
+    const running = (await startGptCovers(asAdmin()).expect(201)).body as GenerationJobType;
+    await expect.poll(async () => (await jobOf(running.id)).status).toBe('running');
+
+    const queued = await startGptCovers(asMaria());
+    expect(queued.status).toBe(201);
+    expect(queued.body).toMatchObject({ status: 'queued', queuePosition: 1 });
+
+    const busy = await startGptCovers(asAdmin());
+    expect(busy.status).toBe(409);
+    expect(busy.body.message).toBe('У вас уже есть генерация в очереди или в работе');
+
+    const cancelled = await asMaria().post(`/api/generations/jobs/${queued.body.id}/stop`);
+    expect(cancelled.body).toMatchObject({
+      status: 'stopped',
+      queuePosition: null,
+      counts: { skipped: 2 },
+    });
+    // генерация так и не началась — её базовое изображение больше не нужно
+    expect(
+      [...s3.objects.keys()].some((key) => key.startsWith(`generations/${queued.body.id}/`)),
+    ).toBe(false);
+    // удалить идущую нельзя — сначала остановить
+    expect((await asAdmin().delete(`/api/generations/jobs/${running.id}`)).status).toBe(409);
+
+    const stopping = await asAdmin().post(`/api/generations/jobs/${running.id}/stop`);
+    expect(stopping.status).toBe(200);
+    expect(stopping.body.status).toBe('stopping');
+
+    fake.state.hold = false;
+    const { events } = await watch(adminToken, adminIp, running.id);
+    // запущенные задачи доработали — результат сохранён, но генерация помечена остановленной
+    expect(events.at(-1)).toMatchObject({ job: { status: 'stopped', counts: { done: 2 } } });
+  });
+
+  it('Должен останавливать генерации пользователя, которого заблокировали', async () => {
+    fake.state.hold = true;
+    const started = await startGptCovers(asMaria());
+    expect(started.status).toBe(201);
+    await expect.poll(async () => (await jobOf(started.body.id)).status).toBe('running');
+
+    expect((await asAdmin().post(`/api/users/${maria.id}/disable`)).status).toBe(200);
+    expect((await jobOf(started.body.id)).status).toBe('stopping');
+
+    fake.state.hold = false;
+    const { events } = await watch(adminToken, adminIp, started.body.id);
+    expect(events.at(-1)).toMatchObject({ job: { status: 'stopped' } });
+  });
+});
+
+describe('Generations API без ключа Comfy (e2e)', () => {
+  let app: NestExpressApplication;
+  let fake: FakeComfyType;
+  let token: string;
+  const ip = '10.7.1.1';
+
+  beforeAll(async () => {
+    fake = await startFakeComfy();
+    app = await createTestAppWithEnv(comfyEnv(fake, ''));
+    token = (await createClient(app, ip).post('/api/auth/login').send(ADMIN)).body.accessToken;
+  });
+
+  afterAll(async () => {
+    await app.close();
+    await fake.close();
+  });
+
+  it('Должен сразу объяснять, что ключ не задан, и не ходить в Comfy', async () => {
+    const status = await createClient(app, ip)
+      .get('/api/generations/status')
+      .set('Authorization', `Bearer ${token}`);
+    expect(status.body).toMatchObject({
+      apiKeyConfigured: false,
+      cloud: { ok: false, message: 'Comfy Cloud: не задан COMFYUI_API_KEY' },
+    });
+
+    const started = await createClient(app, ip)
+      .post('/api/generations/nbp-funnel-adaptive')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ firstSetId: MISSING_ID, secondSetId: MISSING_ID, prompt: 'Адаптив' });
+
+    expect(started.status).toBe(503);
+    expect(started.body).toMatchObject({
+      message: 'Не задан API-ключ Comfy',
+      details: expect.stringContaining('COMFYUI_API_KEY'),
+    });
+    expect(fake.received('POST', '/api/prompt')).toHaveLength(0);
+  });
+});

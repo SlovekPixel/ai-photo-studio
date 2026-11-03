@@ -1,0 +1,152 @@
+import type { DatabaseSync } from 'node:sqlite';
+
+/**
+ * Миграции по порядку: номер версии = индекс + 1, текущая версия хранится в PRAGMA user_version.
+ * Уже применённые не меняются — новые только дописываются в конец.
+ */
+const MIGRATIONS: readonly string[] = [
+  `
+  CREATE TABLE logs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at  INTEGER NOT NULL,
+    level       TEXT    NOT NULL,
+    context     TEXT,
+    message     TEXT    NOT NULL,
+    method      TEXT,
+    path        TEXT,
+    status_code INTEGER,
+    ip          TEXT,
+    comment     TEXT,
+    duration_ms INTEGER
+  );
+  CREATE INDEX idx_logs_created_at ON logs (created_at);
+  CREATE INDEX idx_logs_ip ON logs (ip);
+  `,
+  // учётные записи пользователей; администратор живёт в env и сюда не попадает
+  `
+  CREATE TABLE users (
+    id            TEXT    PRIMARY KEY,
+    login         TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    description   TEXT    NOT NULL,
+    password_hash TEXT    NOT NULL,
+    created_at    INTEGER NOT NULL,
+    last_login_at INTEGER,
+    disabled_at   INTEGER
+  );
+  `,
+  // наборы фото галереи: файлы — в хранилище (core/storage), здесь — их опись и объёмы
+  `
+  CREATE TABLE photo_sets (
+    id             TEXT    PRIMARY KEY,
+    name           TEXT    NOT NULL,
+    -- название в нижнем регистре: COLLATE NOCASE не знает кириллицы
+    name_key       TEXT    NOT NULL UNIQUE,
+    owner_id       TEXT    NOT NULL,
+    owner_login    TEXT    NOT NULL,
+    storage_prefix TEXT    NOT NULL,
+    created_at     INTEGER NOT NULL
+  );
+  CREATE TABLE photos (
+    id          TEXT    PRIMARY KEY,
+    set_id      TEXT    NOT NULL REFERENCES photo_sets (id) ON DELETE CASCADE,
+    name        TEXT    NOT NULL,
+    name_key    TEXT    NOT NULL,
+    storage_key TEXT    NOT NULL,
+    mime_type   TEXT    NOT NULL,
+    size        INTEGER NOT NULL,
+    created_at  INTEGER NOT NULL,
+    UNIQUE (set_id, name_key)
+  );
+  `,
+  // Генерации: в очереди Redis (BullMQ) — только их ID, всё остальное — здесь, чтобы пережить рестарт.
+  // Результаты ложатся в наборы галереи: upload/<набор>/results/<folder>/…
+  `
+  CREATE TABLE generation_jobs (
+    id               TEXT    PRIMARY KEY,
+    workflow         TEXT    NOT NULL,
+    owner_id         TEXT    NOT NULL,
+    owner_login      TEXT    NOT NULL,
+    status           TEXT    NOT NULL,
+    input            TEXT    NOT NULL,
+    -- без внешнего ключа: набор могут удалить, а история генерации останется
+    results_set_id   TEXT    NOT NULL,
+    results_set_name TEXT    NOT NULL,
+    results_folder   TEXT,
+    error            TEXT,
+    created_at       INTEGER NOT NULL,
+    started_at       INTEGER,
+    finished_at      INTEGER,
+    version          INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX idx_generation_jobs_status ON generation_jobs (status);
+  CREATE INDEX idx_generation_jobs_owner ON generation_jobs (owner_id);
+  CREATE TABLE generation_job_items (
+    job_id TEXT    NOT NULL REFERENCES generation_jobs (id) ON DELETE CASCADE,
+    idx    INTEGER NOT NULL,
+    label  TEXT    NOT NULL,
+    status TEXT    NOT NULL,
+    error  TEXT,
+    PRIMARY KEY (job_id, idx)
+  );
+  CREATE TABLE result_runs (
+    id             TEXT    PRIMARY KEY,
+    set_id         TEXT    NOT NULL REFERENCES photo_sets (id) ON DELETE CASCADE,
+    folder         TEXT    NOT NULL,
+    storage_prefix TEXT    NOT NULL,
+    workflow       TEXT    NOT NULL,
+    owner_login    TEXT    NOT NULL,
+    created_at     INTEGER NOT NULL,
+    UNIQUE (set_id, folder)
+  );
+  CREATE TABLE result_files (
+    id          TEXT    PRIMARY KEY,
+    run_id      TEXT    NOT NULL REFERENCES result_runs (id) ON DELETE CASCADE,
+    name        TEXT    NOT NULL,
+    name_key    TEXT    NOT NULL,
+    storage_key TEXT    NOT NULL,
+    mime_type   TEXT    NOT NULL,
+    size        INTEGER NOT NULL,
+    created_at  INTEGER NOT NULL,
+    UNIQUE (run_id, name_key)
+  );
+  `,
+  // история генераций: что ушло на вход каждой задачи и какой файл получился;
+  // изображения формы запуска — файлами папки генерации (kind = 'input'), в общем лимите места
+  `
+  ALTER TABLE generation_job_items ADD COLUMN prompt TEXT;
+  ALTER TABLE generation_job_items ADD COLUMN sources TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE generation_job_items ADD COLUMN result_name TEXT;
+  ALTER TABLE generation_job_items ADD COLUMN result_file_id TEXT;
+  ALTER TABLE result_files ADD COLUMN kind TEXT NOT NULL DEFAULT 'result'
+    CHECK (kind IN ('result', 'input'));
+  CREATE INDEX idx_generation_jobs_created ON generation_jobs (created_at);
+  `,
+  // кто запустил генерацию — по ID, а не по нику: ник удалённого пользователя может занять другой.
+  // По нему галерея решает, показывать ли удаление генерации; у папки и генерации один ID
+  `
+  ALTER TABLE result_runs ADD COLUMN owner_id TEXT NOT NULL DEFAULT '';
+  UPDATE result_runs
+  SET owner_id = coalesce((SELECT owner_id FROM generation_jobs WHERE id = result_runs.id), '');
+  `,
+];
+
+export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;
+
+const getSchemaVersion = (db: DatabaseSync): number =>
+  Number(db.prepare('PRAGMA user_version').get()?.user_version ?? 0);
+
+/** targetVersion — до какой версии дойти; меньше последней нужно только тестам миграций с данными. */
+export const runMigrations = (db: DatabaseSync, targetVersion = MIGRATIONS.length): void => {
+  for (let version = getSchemaVersion(db) + 1; version <= targetVersion; version++) {
+    db.exec('BEGIN');
+
+    try {
+      db.exec(MIGRATIONS[version - 1]!);
+      db.exec(`PRAGMA user_version = ${version}`);
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+};

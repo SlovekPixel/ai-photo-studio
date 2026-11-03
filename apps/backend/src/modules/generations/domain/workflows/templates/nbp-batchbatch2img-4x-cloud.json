@@ -1,0 +1,260 @@
+{
+  "22": {
+    "inputs": {
+      "image": "example.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Image [1]"
+    }
+  },
+  "24": {
+    "inputs": {
+      "filename_prefix": "nbp",
+      "images": [
+        "83",
+        0
+      ]
+    },
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "Save image [1]"
+    }
+  },
+  "27": {
+    "inputs": {
+      "image": "example.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Image [2]"
+    }
+  },
+  "28": {
+    "inputs": {
+      "filename_prefix": "nbp",
+      "images": [
+        "85",
+        0
+      ]
+    },
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "Save image [2]"
+    }
+  },
+  "30": {
+    "inputs": {
+      "image": "example.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Image [3]"
+    }
+  },
+  "31": {
+    "inputs": {
+      "filename_prefix": "nbp",
+      "images": [
+        "87",
+        0
+      ]
+    },
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "Save image [3]"
+    }
+  },
+  "33": {
+    "inputs": {
+      "image": "example.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Image [4]"
+    }
+  },
+  "34": {
+    "inputs": {
+      "filename_prefix": "nbp",
+      "images": [
+        "89",
+        0
+      ]
+    },
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "Save image [4]"
+    }
+  },
+  "47": {
+    "inputs": {
+      "value": "1111prompt"
+    },
+    "class_type": "PrimitiveStringMultiline",
+    "_meta": {
+      "title": "Prompt"
+    }
+  },
+  "80": {
+    "inputs": {
+      "image": "example.png"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "Load Image [first]"
+    }
+  },
+  "82": {
+    "inputs": {
+      "images.image0": [
+        "80",
+        0
+      ],
+      "images.image1": [
+        "22",
+        0
+      ]
+    },
+    "class_type": "BatchImagesNode",
+    "_meta": {
+      "title": "Batch Images [1]"
+    }
+  },
+  "83": {
+    "inputs": {
+      "prompt": [
+        "47",
+        0
+      ],
+      "model": "Nano Banana 2 (Gemini 3.1 Flash Image)",
+      "seed": 42,
+      "aspect_ratio": "3:4",
+      "resolution": "2K",
+      "response_modalities": "IMAGE",
+      "system_prompt": "",
+      "images": [
+        "82",
+        0
+      ]
+    },
+    "class_type": "GeminiImage2Node",
+    "_meta": {
+      "title": "Nano Banana Pro (Google Gemini Image) [1]"
+    }
+  },
+  "84": {
+    "inputs": {
+      "images.image0": [
+        "80",
+        0
+      ],
+      "images.image1": [
+        "27",
+        0
+      ]
+    },
+    "class_type": "BatchImagesNode",
+    "_meta": {
+      "title": "Batch Images [2]"
+    }
+  },
+  "85": {
+    "inputs": {
+      "prompt": [
+        "47",
+        0
+      ],
+      "model": "Nano Banana 2 (Gemini 3.1 Flash Image)",
+      "seed": 42,
+      "aspect_ratio": "3:4",
+      "resolution": "2K",
+      "response_modalities": "IMAGE",
+      "system_prompt": "",
+      "images": [
+        "84",
+        0
+      ]
+    },
+    "class_type": "GeminiImage2Node",
+    "_meta": {
+      "title": "Nano Banana Pro (Google Gemini Image) [2]"
+    }
+  },
+  "86": {
+    "inputs": {
+      "images.image0": [
+        "80",
+        0
+      ],
+      "images.image1": [
+        "30",
+        0
+      ]
+    },
+    "class_type": "BatchImagesNode",
+    "_meta": {
+      "title": "Batch Images [3]"
+    }
+  },
+  "87": {
+    "inputs": {
+      "prompt": [
+        "47",
+        0
+      ],
+      "model": "Nano Banana 2 (Gemini 3.1 Flash Image)",
+      "seed": 42,
+      "aspect_ratio": "3:4",
+      "resolution": "2K",
+      "response_modalities": "IMAGE",
+      "system_prompt": "",
+      "images": [
+        "86",
+        0
+      ]
+    },
+    "class_type": "GeminiImage2Node",
+    "_meta": {
+      "title": "Nano Banana Pro (Google Gemini Image) [3]"
+    }
+  },
+  "88": {
+    "inputs": {
+      "images.image0": [
+        "80",
+        0
+      ],
+      "images.image1": [
+        "33",
+        0
+      ]
+    },
+    "class_type": "BatchImagesNode",
+    "_meta": {
+      "title": "Batch Images [4]"
+    }
+  },
+  "89": {
+    "inputs": {
+      "prompt": [
+        "47",
+        0
+      ],
+      "model": "Nano Banana 2 (Gemini 3.1 Flash Image)",
+      "seed": 42,
+      "aspect_ratio": "3:4",
+      "resolution": "2K",
+      "response_modalities": "IMAGE",
+      "system_prompt": "",
+      "images": [
+        "88",
+        0
+      ]
+    },
+    "class_type": "GeminiImage2Node",
+    "_meta": {
+      "title": "Nano Banana Pro (Google Gemini Image) [4]"
+    }
+  }
+}

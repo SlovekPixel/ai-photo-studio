@@ -1,0 +1,17 @@
+# Redis в разработке — сессии, ссылки-приглашения и очередь генераций (BullMQ): docker compose up -d
+# В production — свой Redis или Managed Redis в Selectel, адрес — в REDIS_URL.
+services:
+  redis:
+    image: redis:8-alpine
+    # только с этой машины: Redis без пароля наружу не открываем
+    ports:
+      - '127.0.0.1:6379:6379'
+    # noeviction — требование BullMQ: при нехватке памяти Redis не должен выбрасывать задачи;
+    # appendonly — очередь и сессии переживают и перезапуск самого Redis
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+
+volumes:
+  redis-data:

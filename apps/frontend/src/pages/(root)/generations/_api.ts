@@ -1,0 +1,85 @@
+import type { PhotoSetsListType } from 'types/gallery';
+import type {
+  CoversGenerationType,
+  FunnelAdaptiveGenerationType,
+  FunnelGenerationType,
+  GenerationJobEventType,
+  GenerationJobsPageType,
+  GenerationJobsQueryType,
+  GenerationJobType,
+  GenerationsStatusType,
+  UpscaleGenerationType,
+} from 'types/generations';
+import { api, type ApiContext } from '~/apiInstance';
+import { openEventStream } from '~/eventStream';
+
+/** Поля формы и файлы → multipart. Пустые необязательные файлы не отправляются. */
+const toFormData = (fields: Record<string, string>, files: Record<string, File | undefined>) => {
+  const formData = new FormData();
+
+  for (const [name, value] of Object.entries(fields)) formData.append(name, value);
+  for (const [name, file] of Object.entries(files)) if (file) formData.append(name, file);
+
+  return formData;
+};
+
+/** Наборы галереи — исходники и место для результатов. */
+export const getPhotoSets = async () => api.get('photo-sets').json<PhotoSetsListType>();
+
+export const getGenerationsStatus = async () =>
+  api.get('generations/status').json<GenerationsStatusType>();
+
+// изображения до 20–30 МБ по медленной сети идут дольше стандартных 10 секунд ky
+const FILE_TIMEOUT_MS = 2 * 60_000;
+
+/** История генераций постранично; mine — только свои. */
+export const getGenerationJobs = async (query: GenerationJobsQueryType) =>
+  api.get('generations/jobs', { searchParams: query }).json<GenerationJobsPageType>();
+
+export const stopGenerationJob = async (id: string) =>
+  api.post(`generations/jobs/${id}/stop`).json<GenerationJobType>();
+
+export const deleteGenerationJob = async (id: string) => {
+  await api.delete(`generations/jobs/${id}`);
+};
+
+/**
+ * Файл для просмотра: фото набора, изображение формы или результат. <img> не умеет слать access-токен,
+ * поэтому fetch; ответ кэширует сам браузер.
+ */
+export const getFileBlob = async (path: string, signal: AbortSignal, context: ApiContext = {}) =>
+  api.get(path, { signal, timeout: FILE_TIMEOUT_MS, context }).blob();
+
+export const startCovers = async (
+  workflow: 'nbp-covers' | 'gpt-covers',
+  { baseImage, ...fields }: CoversGenerationType & { baseImage: File },
+) =>
+  api
+    .post(`generations/${workflow}`, { body: toFormData(fields, { baseImage }) })
+    .json<GenerationJobType>();
+
+export const startFunnelAdaptive = async (
+  workflow: 'nbp-funnel-adaptive' | 'gpt-funnel-adaptive',
+  values: FunnelAdaptiveGenerationType,
+) => api.post(`generations/${workflow}`, { json: values }).json<GenerationJobType>();
+
+export const startFunnel = async ({
+  image1,
+  image2,
+  ...fields
+}: FunnelGenerationType & { image1: File; image2?: File }) =>
+  api
+    .post('generations/nbp-funnel', { body: toFormData(fields, { image1, image2 }) })
+    .json<GenerationJobType>();
+
+export const startUpscale = async (values: UpscaleGenerationType) =>
+  api.post('generations/seedvr2-upscale', { json: values }).json<GenerationJobType>();
+
+/** Ход генерации: снимок, затем изменения. Поток закрывает сервер — по окончании или по сроку токена. */
+export async function* watchGenerationJob(
+  id: string,
+  signal: AbortSignal,
+): AsyncGenerator<GenerationJobEventType> {
+  for await (const { data } of await openEventStream(`generations/jobs/${id}/events`, signal))
+    yield JSON.parse(data) as GenerationJobEventType;
+}

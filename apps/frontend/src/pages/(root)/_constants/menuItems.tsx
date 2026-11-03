@@ -1,0 +1,60 @@
+import CameraOutlined from '@ant-design/icons/es/icons/CameraOutlined';
+import FileSearchOutlined from '@ant-design/icons/es/icons/FileSearchOutlined';
+import PictureOutlined from '@ant-design/icons/es/icons/PictureOutlined';
+import TeamOutlined from '@ant-design/icons/es/icons/TeamOutlined';
+import { GENERATION_WORKFLOW_TITLES, GENERATION_WORKFLOWS } from 'constants/generations';
+import type { ReactNode } from 'react';
+import type { Path } from '~/router/router';
+
+interface MenuItemBase {
+  label: string;
+  icon?: ReactNode;
+  /** Пункт видит только администратор. Группа без видимых пунктов скрывается целиком. */
+  adminOnly?: boolean;
+}
+
+export interface MenuLinkConfig extends MenuItemBase {
+  path: Path;
+}
+
+export interface MenuGroupConfig extends MenuItemBase {
+  key: string;
+  children: MenuItemConfig[];
+}
+
+export type MenuItemConfig = MenuLinkConfig | MenuGroupConfig;
+
+export const MENU_ITEMS: MenuItemConfig[] = [
+  {
+    // у каждого сценария своя страница с его настройками
+    key: 'generations',
+    label: 'Генерация изображений',
+    icon: <PictureOutlined />,
+    children: [
+      ...GENERATION_WORKFLOWS.map((workflow): MenuLinkConfig => ({
+        path: `/generations/${workflow}`,
+        label: GENERATION_WORKFLOW_TITLES[workflow],
+      })),
+      // все генерации всех пользователей: что было на входе и что получилось
+      { path: '/generations/history', label: 'История генераций' },
+    ],
+  },
+  {
+    // наборы фото с компьютера пользователя, общие для всех
+    path: '/gallery',
+    label: 'Галерея',
+    icon: <CameraOutlined />,
+  },
+  {
+    path: '/logs',
+    label: 'Журналирование',
+    icon: <FileSearchOutlined />,
+    adminOnly: true,
+  },
+  {
+    path: '/users',
+    label: 'Пользователи',
+    icon: <TeamOutlined />,
+    adminOnly: true,
+  },
+];

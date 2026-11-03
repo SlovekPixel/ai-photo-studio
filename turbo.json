@@ -1,0 +1,63 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": [
+        "FRONTEND_PORT",
+        "BACKEND_PORT",
+        "BACKEND_HOST",
+        "TRUST_PROXY",
+        "ADMIN_*",
+        "JWT_*",
+        "SESSION_*",
+        "AUTH_*",
+        "RATE_LIMIT_*",
+        "DATABASE_PATH",
+        "STORAGE_*",
+        "REDIS_URL",
+        "INVITE_TTL",
+        "COMFYUI_*",
+        "GENERATION_*",
+        "LOG_*",
+        "ENABLE_SWAGGER"
+      ]
+    },
+    "start": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": [
+        "BACKEND_PORT",
+        "BACKEND_HOST",
+        "TRUST_PROXY",
+        "ADMIN_*",
+        "JWT_*",
+        "SESSION_*",
+        "AUTH_*",
+        "RATE_LIMIT_*",
+        "DATABASE_PATH",
+        "STORAGE_*",
+        "REDIS_URL",
+        "INVITE_TTL",
+        "COMFYUI_*",
+        "GENERATION_*",
+        "LOG_*",
+        "ENABLE_SWAGGER"
+      ]
+    },
+    "test": {
+      "dependsOn": ["^build"],
+      "outputs": []
+    },
+    "lint:ts": {
+      "dependsOn": ["^build"],
+      "outputs": []
+    }
+  }
+}

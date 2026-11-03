@@ -1,0 +1,33 @@
+node_modules/
+dist/
+coverage/
+.turbo/
+# временный бандл конфига, если Vite упал при его загрузке
+*.timestamp-*.mjs
+
+# yarn 4
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+.pnp.*
+
+# sqlite: пользователи, опись наборов, история генераций, журнал — данные, а не код
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.sqlite-journal
+
+# env
+.env
+.env.*
+!.env.example
+
+# ide / os
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
