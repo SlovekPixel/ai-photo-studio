@@ -1,0 +1,43 @@
+# AI Photo Studio — снимок базы SQLite в /var/lib/ai-photo-studio/backups. Запускается таймером раз в сутки,
+# вручную: sudo systemctl start ai-photo-studio-backup. install.sh подставляет путь к node вместо __NODE__
+
+[Unit]
+Description=AI Photo Studio database snapshot
+
+[Service]
+Type=oneshot
+User=ai-photo-studio
+Group=ai-photo-studio
+Environment=DATABASE_PATH=/var/lib/ai-photo-studio/ai-photo-studio.sqlite
+Environment=BACKUP_KEEP=14
+ExecStart=__NODE__ --disable-warning=ExperimentalWarning /opt/ai-photo-studio/deploy/scripts/backup-db.mjs
+
+StateDirectory=ai-photo-studio
+StateDirectoryMode=0700
+UMask=0077
+
+# та же песочница, что у бэкенда, плюс никакой сети
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM

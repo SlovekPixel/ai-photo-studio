@@ -23,7 +23,7 @@ export const configSchema = z.object({
   ADMIN_PASSWORD: z.string().min(1).default('admin'),
 
   JWT_ACCESS_SECRET: createJwtSecretSchema(),
-  JWT_REFRESH_SECRET: createJwtSecretSchema(),
+  JWT_REFRESH_SECRET: createJwtSecr etSchema(),
 
   // prefault, а не default: значение по умолчанию тоже проходит transform в миллисекунды
   JWT_ACCESS_EXPIRES_IN: durationSchema.prefault('5m'),

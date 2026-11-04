@@ -48,7 +48,7 @@ export default defineConfig(
   },
 
   {
-    files: ['**/*.config.{js,ts}'],
+    files: ['**/*.config.{js,ts}', 'deploy/**/*.mjs'],
     languageOptions: { globals: globals.node },
   },
 
