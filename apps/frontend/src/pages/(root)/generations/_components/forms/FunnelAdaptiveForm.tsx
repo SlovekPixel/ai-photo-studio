@@ -15,19 +15,6 @@ interface FunnelAdaptiveFormProps {
   onStarted: (job: GenerationJobType) => void;
 }
 
-/** Где оказываются результаты: так устроены шаблоны Python-версии. */
-const RESULTS_HINT: Record<
-  FunnelAdaptiveFormProps['workflow'],
-  { first?: string; second?: string }
-> = {
-  'nbp-funnel-adaptive': {
-    second: 'Результаты — в results/ этого набора, в подпапках по именам фото набора 1',
-  },
-  'gpt-funnel-adaptive': {
-    first: 'Результаты — в results/ этого набора, в подпапках по именам его фото',
-  },
-};
-
 /** Адаптив воронки: каждое фото набора 1 с каждым фото набора 2. */
 export const FunnelAdaptiveForm = ({
   workflow,
@@ -50,20 +37,10 @@ export const FunnelAdaptiveForm = ({
       disabled={disabled}
       onFinish={run}
     >
-      <Form.Item
-        name="firstSetId"
-        label="Набор 1"
-        rules={photoSetRules('Выберите первый набор')}
-        extra={RESULTS_HINT[workflow].first}
-      >
+      <Form.Item name="firstSetId" label="Набор 1" rules={photoSetRules('Выберите первый набор')}>
         <PhotoSetSelect sets={photoSets} loading={photoSetsLoading} />
       </Form.Item>
-      <Form.Item
-        name="secondSetId"
-        label="Набор 2"
-        rules={photoSetRules('Выберите второй набор')}
-        extra={RESULTS_HINT[workflow].second}
-      >
+      <Form.Item name="secondSetId" label="Набор 2" rules={photoSetRules('Выберите второй набор')}>
         <PhotoSetSelect sets={photoSets} loading={photoSetsLoading} />
       </Form.Item>
       <Form.Item name="prompt" label="Промпт" rules={promptRules('Введите промпт')}>

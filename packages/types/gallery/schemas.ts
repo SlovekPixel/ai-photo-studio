@@ -72,9 +72,10 @@ export const resultRunSchema = z.object({
   workflow: z.enum(GENERATION_WORKFLOWS).meta({ title: 'Сценарий' }),
   ownerLogin: z.string().meta({ title: 'Кто запустил', example: 'maria' }),
   canDelete: z.boolean().meta({
-    title: 'Может ли тот, кто спрашивает, удалить генерацию',
+    title: 'Может ли тот, кто спрашивает, удалить генерацию или её результаты',
     description:
-      'Автор генерации и администратор. Удаляется она целиком, как из истории: DELETE /api/generations/jobs/{id}',
+      'Автор генерации и администратор. Целиком она удаляется, как из истории: DELETE /api/generations/jobs/{id}; ' +
+      'один результат — DELETE /api/photo-sets/{id}/runs/{runId}/files/{fileId}',
   }),
   filesCount: z.number().int().meta({ title: 'Сколько результатов' }),
   totalBytes: z.number().int().meta({ title: 'Объём результатов, байт' }),
@@ -125,6 +126,16 @@ export const rejectedPhotoSchema = z.object({
 
 /** После удаления фото: набор с новыми числом фото и объёмом и освободившееся место. */
 export const photoDeletionResultSchema = z.object({
+  set: photoSetSchema,
+  usage: storageUsageSchema,
+});
+
+/**
+ * После удаления результата: генерация и набор с новыми числами и освободившееся место.
+ * У генерации не осталось результатов (filesCount = 0) — в галерее её больше нет, в истории она остаётся.
+ */
+export const resultFileDeletionResultSchema = z.object({
+  run: resultRunSchema,
   set: photoSetSchema,
   usage: storageUsageSchema,
 });

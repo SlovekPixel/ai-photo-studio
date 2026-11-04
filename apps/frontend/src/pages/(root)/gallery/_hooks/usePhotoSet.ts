@@ -1,5 +1,5 @@
 import { useMemoizedFn, useRequest } from 'ahooks';
-import type { PhotoSetType } from 'types/gallery';
+import type { PhotoSetType, ResultRunType } from 'types/gallery';
 import { getPhotoSet } from '../_api';
 
 /** Выбранный набор со списком фото. */
@@ -23,6 +23,21 @@ export const usePhotoSet = (id: string | null) => {
     ),
   );
 
+  /** Удалён результат генерации: у неё новые числа, а без результатов её в галерее больше нет. */
+  const updateRun = useMemoizedFn((run: ResultRunType, set: PhotoSetType) =>
+    mutate(
+      (current) =>
+        current && {
+          ...current,
+          ...set,
+          runs:
+            run.filesCount === 0
+              ? current.runs.filter(({ id }) => id !== run.id)
+              : current.runs.map((known) => (known.id === run.id ? run : known)),
+        },
+    ),
+  );
+
   // пока грузится другой набор, фото предыдущего не показываем
-  return { photoSet: data?.id === id ? data : undefined, loading, refresh, forgetPhoto };
+  return { photoSet: data?.id === id ? data : undefined, loading, refresh, forgetPhoto, updateRun };
 };

@@ -15,6 +15,7 @@ import { CreateResultRunArchiveTicketUseCase } from '~/modules/gallery/applicati
 import { CreateResultRunUseCase } from '~/modules/gallery/application/use-cases/create-result-run.use-case';
 import { DeletePhotoSetUseCase } from '~/modules/gallery/application/use-cases/delete-photo-set.use-case';
 import { DeletePhotoUseCase } from '~/modules/gallery/application/use-cases/delete-photo.use-case';
+import { DeleteResultFileUseCase } from '~/modules/gallery/application/use-cases/delete-result-file.use-case';
 import { DeleteResultRunUseCase } from '~/modules/gallery/application/use-cases/delete-result-run.use-case';
 import { DiscardEmptyResultRunUseCase } from '~/modules/gallery/application/use-cases/discard-empty-result-run.use-case';
 import { GetPhotoFileUseCase } from '~/modules/gallery/application/use-cases/get-photo-file.use-case';
@@ -54,6 +55,7 @@ import { PhotoSetsController } from '~/modules/gallery/presentation/http/photo-s
     DeletePhotoSetUseCase,
     GetResultRunUseCase,
     GetResultFileUseCase,
+    DeleteResultFileUseCase,
     CreateResultRunArchiveTicketUseCase,
     GetResultRunArchiveUseCase,
     GetPhotoSetSourcesUseCase,

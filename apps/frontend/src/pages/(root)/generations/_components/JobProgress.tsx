@@ -119,7 +119,7 @@ export const JobProgress = ({ jobId, onChange }: JobProgressProps) => {
     onError: () => undefined,
   });
 
-  if (!jobId) return <Empty description="Запустите генерацию — здесь будет видно, как она идёт" />;
+  if (!jobId) return <Empty description="Запустите генерацию" />;
   if (missing) return <Empty description="Генерация не найдена: её удалили из истории" />;
   if (!job)
     return (

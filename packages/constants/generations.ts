@@ -11,12 +11,49 @@ export const GENERATION_WORKFLOWS = [
 export type GenerationWorkflowName = (typeof GENERATION_WORKFLOWS)[number];
 
 export const GENERATION_WORKFLOW_TITLES: Record<GenerationWorkflowName, string> = {
-  'nbp-covers': 'Обложки (NBP)',
-  'nbp-funnel-adaptive': 'Адаптив воронки (NBP)',
-  'nbp-funnel': 'Воронка (NBP)',
+  'nbp-covers': 'Обложки (Nano Banana 2)',
+  'nbp-funnel-adaptive': 'Адаптив воронки (Nano Banana 2)',
+  'nbp-funnel': 'Воронка (Nano Banana 2)',
   'gpt-covers': 'Обложки (GPT)',
   'gpt-funnel-adaptive': 'Адаптив воронки (GPT)',
   'seedvr2-upscale': 'Апскейл (SeedVR2)',
+};
+
+/** Чем генерирует сценарий: модель и разрешение результата, если оно у неё настраивается. */
+export interface GenerationModelType {
+  /** Как модель показывается пользователю. */
+  title: string;
+  /** Значение model в узле шаблона ComfyUI — по нему тест сверяет, что на странице правда. */
+  nodeModel: string;
+  /** Разрешение результата — у Nano Banana. */
+  resolution?: string;
+}
+
+const NANO_BANANA_2: GenerationModelType = {
+  title: 'Nano Banana 2 (Gemini 3.1 Flash Image)',
+  nodeModel: 'Nano Banana 2 (Gemini 3.1 Flash Image)',
+  resolution: '2K',
+};
+
+const GPT_IMAGE_2: GenerationModelType = {
+  title: 'GPT Image 2',
+  nodeModel: 'gpt-image-2',
+};
+
+/**
+ * Модели сценариев — как в их шаблонах (modules/generations/domain/workflows/templates).
+ * Тест workflows.test.ts сверяет их с шаблонами: поменяли шаблон — поменяйте и здесь.
+ */
+export const GENERATION_WORKFLOW_MODELS: Record<GenerationWorkflowName, GenerationModelType> = {
+  'nbp-covers': NANO_BANANA_2,
+  'nbp-funnel-adaptive': NANO_BANANA_2,
+  'nbp-funnel': NANO_BANANA_2,
+  'gpt-covers': GPT_IMAGE_2,
+  'gpt-funnel-adaptive': GPT_IMAGE_2,
+  'seedvr2-upscale': {
+    title: 'SeedVR2 7B (fp8)',
+    nodeModel: 'seedvr2_ema_7b_fp8_e4m3fn_mixed_block35_fp16.safetensors',
+  },
 };
 
 /** Изображения из формы запуска — под этими полями они лежат во входе генерации и хранятся вместе с ней. */

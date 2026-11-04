@@ -1,9 +1,8 @@
 import { useLatest } from 'ahooks';
 import { Alert, App, Card, Col, Empty, Flex, Row, Spin, Typography } from 'antd';
-import { PHOTO_MAX_SIZE_MB, PHOTO_STORAGE_LIMIT_GB } from 'constants/gallery';
 import { useSearchParams } from 'react-router';
 import type { PhotoSetType, PhotoType } from 'types/gallery';
-import { deleteGeneration, deletePhoto } from './_api';
+import { deleteGeneration, deletePhoto, deleteResultFile } from './_api';
 import { NewPhotoSetForm } from './_components/NewPhotoSetForm';
 import { PhotoSelectionBar } from './_components/PhotoSelectionBar';
 import { PhotoSetPicker } from './_components/PhotoSetPicker';
@@ -78,6 +77,17 @@ export const GalleryPage = () => {
     void message.success(`Фото «${photo.name}» удалено`);
   };
 
+  const handleDeleteResult = async (setId: string, runId: string, file: PhotoType) => {
+    const { run, set, usage } = await deleteResultFile(setId, runId, file.id);
+
+    photoSets.upsert(set, usage);
+    details.updateRun(run, set);
+    resultRun.forgetFile(file.id, run);
+    // результатов не осталось — генерации в галерее больше нет, листаем фото набора
+    if (run.filesCount === 0) select(setId);
+    void message.success(`Результат «${file.name}» удалён`);
+  };
+
   const handleDeleteRun = async (setId: string, runId: string) => {
     await deleteGeneration(runId);
 
@@ -120,6 +130,11 @@ export const GalleryPage = () => {
               filesPath={toFilesPath(selected.id, selectedRun.id)}
               photos={resultRun.run.files}
               emptyText="Эта генерация ничего не сохранила"
+              onDelete={
+                selectedRun.canDelete
+                  ? (file) => handleDeleteResult(selected.id, selectedRun.id, file)
+                  : undefined
+              }
             />
           ) : (
             <Loading />
@@ -156,14 +171,6 @@ export const GalleryPage = () => {
   return (
     <>
       <Typography.Title level={2}>Галерея</Typography.Title>
-      <Typography.Paragraph type="secondary">
-        Наборы фотографий — общие для всех пользователей. Загрузите папку с компьютера: из неё
-        возьмутся PNG, JPEG и WebP до {PHOTO_MAX_SIZE_MB} МБ, на все наборы — до{' '}
-        {PHOTO_STORAGE_LIMIT_GB} ГБ. Из отобранных фото набора можно собрать новый — компактную
-        копию в своей папке. Результаты генераций ложатся в results/ набора и видны здесь же — их
-        можно скачать одним ZIP. Удалять фото и набор может его автор или администратор, генерацию —
-        тот, кто её запустил, или администратор.
-      </Typography.Paragraph>
 
       {photoSets.storageConfigured ? null : (
         <Alert

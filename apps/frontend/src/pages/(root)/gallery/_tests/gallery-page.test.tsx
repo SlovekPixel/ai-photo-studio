@@ -27,6 +27,7 @@ vi.mock('../_api', () => ({
   deletePhoto: vi.fn(),
   copyPhotos: vi.fn(),
   deleteGeneration: vi.fn(),
+  deleteResultFile: vi.fn(),
 }));
 
 // своя сверка шкалы в шапке не отвечает: её число приходит из ответов галереи
@@ -126,6 +127,7 @@ describe('Галерея', () => {
     vi.mocked(galleryApi.deletePhoto).mockReset();
     vi.mocked(galleryApi.copyPhotos).mockReset();
     vi.mocked(galleryApi.deleteGeneration).mockReset().mockResolvedValue(undefined);
+    vi.mocked(galleryApi.deleteResultFile).mockReset();
     // имя blob'а — последний кусок пути: по нему тест видит, какой файл показан
     vi.mocked(galleryApi.getFileBlob)
       .mockReset()
@@ -541,7 +543,7 @@ describe('Галерея', () => {
       expect(await screen.findByRole('img', { name: '1.jpg' })).toBeInTheDocument();
     });
 
-    it('Должен прятать удаление чужой генерации', async () => {
+    it('Должен прятать удаление чужой генерации и её результатов', async () => {
       const run = resultRun('run-id', 'gpt-covers_2026-11-01_14-05-07');
       vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(winter, [photo('1.jpg')], [run]));
       vi.mocked(galleryApi.getResultRun).mockResolvedValue({ ...run, files: [photo('a.png')] });
@@ -550,7 +552,62 @@ describe('Галерея', () => {
       await screen.findByRole('img', { name: 'a.png' });
 
       expect(screen.queryByRole('button', { name: /Удалить генерацию/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Удалить фото/ })).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Скачать ZIP/ })).toBeInTheDocument();
+    });
+
+    it('Должен удалять один результат генерации её автору и показывать следующий', async () => {
+      // набор Ивана, но генерацию запускала Мария — её результаты ей и удалять
+      const run = resultRun('run-id', 'gpt-covers_2026-11-01_14-05-07', true);
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(winter, [photo('1.jpg')], [run]));
+      vi.mocked(galleryApi.getResultRun).mockResolvedValue({
+        ...run,
+        files: [photo('a.png'), photo('b.png')],
+      });
+      vi.mocked(galleryApi.deleteResultFile).mockResolvedValue({
+        run: { ...run, filesCount: 1, totalBytes: 1024 },
+        set: { ...winter, runsCount: 1 },
+        usage: { usedBytes: GB / 2, limitBytes: 10 * GB },
+      });
+      const user = userEvent.setup();
+
+      renderApp(`/gallery?set=${winter.id}&run=${run.id}`);
+      await screen.findByRole('img', { name: 'a.png' });
+      await user.click(screen.getByRole('button', { name: /Удалить фото/ }));
+      expect(await screen.findByText('Удалить «a.png»?')).toBeInTheDocument();
+      await user.click((await screen.findAllByRole('button', { name: 'Удалить' })).at(-1)!);
+
+      expect(galleryApi.deleteResultFile).toHaveBeenCalledWith(winter.id, run.id, 'a.png-id');
+      expect(await screen.findByRole('img', { name: 'b.png' })).toBeInTheDocument();
+      expect(await screen.findByText('Результат «a.png» удалён')).toBeInTheDocument();
+      // генерация остаётся открытой: ZIP скачается уже без удалённого
+      expect(screen.getByRole('button', { name: /Скачать ZIP/ })).toBeInTheDocument();
+      expect(
+        screen.getByRole('link', { name: 'Место в хранилище: занято 512 МБ из 10 ГБ' }),
+      ).toBeInTheDocument();
+      // результаты не перезапрашиваются: удалённый убран на месте
+      expect(galleryApi.getResultRun).toHaveBeenCalledOnce();
+    });
+
+    it('Должен возвращать к фото набора, когда удалён последний результат генерации', async () => {
+      const run = resultRun('run-id', 'gpt-covers_2026-11-01_14-05-07', true);
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(winter, [photo('1.jpg')], [run]));
+      vi.mocked(galleryApi.getResultRun).mockResolvedValue({ ...run, files: [photo('a.png')] });
+      vi.mocked(galleryApi.deleteResultFile).mockResolvedValue({
+        run: { ...run, filesCount: 0, totalBytes: 0 },
+        set: { ...winter, runsCount: 0 },
+        usage: { usedBytes: GB / 2, limitBytes: 10 * GB },
+      });
+      const user = userEvent.setup();
+
+      renderApp(`/gallery?set=${winter.id}&run=${run.id}`);
+      await screen.findByRole('img', { name: 'a.png' });
+      await user.click(screen.getByRole('button', { name: /Удалить фото/ }));
+      await user.click((await screen.findAllByRole('button', { name: 'Удалить' })).at(-1)!);
+
+      expect(await screen.findByRole('img', { name: '1.jpg' })).toBeInTheDocument();
+      expect(screen.getByText('Результаты (0)')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Скачать ZIP/ })).not.toBeInTheDocument();
     });
 
     it('Должен показывать пустой набор', async () => {

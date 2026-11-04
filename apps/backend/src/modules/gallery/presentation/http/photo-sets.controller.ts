@@ -22,6 +22,7 @@ import type {
   PhotoSetsListType,
   PhotoSetType,
   PhotosUploadResultType,
+  ResultFileDeletionResultType,
   ResultRunArchiveTicketType,
   ResultRunDetailsType,
   StorageUsageType,
@@ -38,6 +39,7 @@ import { CreatePhotoSetUseCase } from '~/modules/gallery/application/use-cases/c
 import { CreateResultRunArchiveTicketUseCase } from '~/modules/gallery/application/use-cases/create-result-run-archive-ticket.use-case';
 import { DeletePhotoSetUseCase } from '~/modules/gallery/application/use-cases/delete-photo-set.use-case';
 import { DeletePhotoUseCase } from '~/modules/gallery/application/use-cases/delete-photo.use-case';
+import { DeleteResultFileUseCase } from '~/modules/gallery/application/use-cases/delete-result-file.use-case';
 import { GetPhotoFileUseCase } from '~/modules/gallery/application/use-cases/get-photo-file.use-case';
 import { GetPhotoSetUseCase } from '~/modules/gallery/application/use-cases/get-photo-set.use-case';
 import { GetPhotoSetsUseCase } from '~/modules/gallery/application/use-cases/get-photo-sets.use-case';
@@ -56,6 +58,7 @@ import { PhotoSetIdParamDto } from '~/modules/gallery/presentation/http/dto/phot
 import { PhotoSetDto } from '~/modules/gallery/presentation/http/dto/photo-set.dto';
 import { PhotoSetsListDto } from '~/modules/gallery/presentation/http/dto/photo-sets-list.dto';
 import { PhotosUploadResultDto } from '~/modules/gallery/presentation/http/dto/photos-upload-result.dto';
+import { ResultFileDeletionResultDto } from '~/modules/gallery/presentation/http/dto/result-file-deletion-result.dto';
 import { ResultFileParamDto } from '~/modules/gallery/presentation/http/dto/result-file-param.dto';
 import { ResultRunArchiveQueryDto } from '~/modules/gallery/presentation/http/dto/result-run-archive-query.dto';
 import { ResultRunArchiveTicketDto } from '~/modules/gallery/presentation/http/dto/result-run-archive-ticket.dto';
@@ -68,6 +71,7 @@ import { CreatePhotoSetSwagger } from '~/modules/gallery/presentation/http/swagg
 import { CreateResultRunArchiveTicketSwagger } from '~/modules/gallery/presentation/http/swagger/create-result-run-archive-ticket.swagger';
 import { DeletePhotoSetSwagger } from '~/modules/gallery/presentation/http/swagger/delete-photo-set.swagger';
 import { DeletePhotoSwagger } from '~/modules/gallery/presentation/http/swagger/delete-photo.swagger';
+import { DeleteResultFileSwagger } from '~/modules/gallery/presentation/http/swagger/delete-result-file.swagger';
 import { GetPhotoFileSwagger } from '~/modules/gallery/presentation/http/swagger/get-photo-file.swagger';
 import { GetPhotoSetSwagger } from '~/modules/gallery/presentation/http/swagger/get-photo-set.swagger';
 import { GetPhotoSetsSwagger } from '~/modules/gallery/presentation/http/swagger/get-photo-sets.swagger';
@@ -80,7 +84,7 @@ import { toDownloadResponse, toFileResponse } from '~/shared/http/file-response'
 
 /**
  * Наборы фото галереи и результаты генераций в них. Смотрят все вошедшие;
- * догружают и удаляют — автор набора и администратор.
+ * догружают и удаляют — автор набора и администратор, результаты генерации — её автор и администратор.
  */
 @ApiTags('Gallery')
 @Controller('photo-sets')
@@ -97,6 +101,7 @@ export class PhotoSetsController implements IPhotoSetsControllerPort {
     private readonly copyPhotosUseCase: CopyPhotosUseCase,
     private readonly getResultRunUseCase: GetResultRunUseCase,
     private readonly getResultFileUseCase: GetResultFileUseCase,
+    private readonly deleteResultFileUseCase: DeleteResultFileUseCase,
     private readonly createResultRunArchiveTicketUseCase: CreateResultRunArchiveTicketUseCase,
     private readonly getResultRunArchiveUseCase: GetResultRunArchiveUseCase,
   ) {}
@@ -207,6 +212,29 @@ export class PhotoSetsController implements IPhotoSetsControllerPort {
     @Res({ passthrough: true }) response: Response,
   ): Promise<StreamableFile> {
     return toFileResponse(response, await this.getResultFileUseCase.execute(id, runId, fileId));
+  }
+
+  @Delete(':id/runs/:runId/files/:fileId')
+  @DeleteResultFileSwagger()
+  @ZodResponse({ status: HttpStatus.OK, type: ResultFileDeletionResultDto })
+  async deleteResultFile(
+    @Param() { id, runId, fileId }: ResultFileParamDto,
+    @CurrentUser() user: AuthUserType,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<ResultFileDeletionResultType> {
+    const { file, run, setName, result } = await this.deleteResultFileUseCase.execute(
+      id,
+      runId,
+      fileId,
+      user,
+    );
+
+    setLogComment(
+      response,
+      `Результат «${file.name}» удалён из генерации «${run.folder}» набора «${setName}»`,
+    );
+
+    return result;
   }
 
   @Post(':id/runs/:runId/archive-ticket')

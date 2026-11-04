@@ -9,7 +9,7 @@ import { JobProgress } from './_components/JobProgress';
 import { JobsList } from './_components/JobsList';
 import { ServiceStatus } from './_components/ServiceStatus';
 import { WorkflowForm } from './_components/WorkflowForm';
-import { WORKFLOW_DESCRIPTIONS } from './_constants';
+import { WorkflowModel } from './_components/WorkflowModel';
 import { isJobActive } from './_helpers/applyJobEvent';
 import { useGenerationJobs } from './_hooks/useGenerationJobs';
 import { useGenerationsStatus } from './_hooks/useGenerationsStatus';
@@ -51,9 +51,7 @@ export const GenerationPage = ({ workflow }: { workflow: GenerationWorkflowName 
         ]}
       />
       <Typography.Title level={2}>{GENERATION_WORKFLOW_TITLES[workflow]}</Typography.Title>
-      <Typography.Paragraph type="secondary">
-        {WORKFLOW_DESCRIPTIONS[workflow]}
-      </Typography.Paragraph>
+      <WorkflowModel workflow={workflow} />
 
       <Flex vertical gap="large">
         <ServiceStatus status={status.status} loading={status.loading} onRefresh={status.refresh} />
@@ -70,10 +68,6 @@ export const GenerationPage = ({ workflow }: { workflow: GenerationWorkflowName 
                   style={{ marginBottom: 16 }}
                 />
               ) : null}
-              <Typography.Paragraph type="secondary">
-                Фото берутся из наборов <Link to="/gallery">Галереи</Link>, результаты ложатся в
-                results/ набора — в папку генерации. Генерации выполняются по очереди.
-              </Typography.Paragraph>
               <WorkflowForm
                 workflow={workflow}
                 photoSets={photoSets.sets}

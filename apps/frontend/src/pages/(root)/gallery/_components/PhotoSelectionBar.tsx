@@ -108,12 +108,7 @@ export const PhotoSelectionBar = ({
           initialValues={{ name: toDefaultName(sourceName) }}
           onFinish={create}
         >
-          <Form.Item
-            name="name"
-            label="Название набора"
-            rules={SET_NAME_RULES}
-            extra="Оно же имя папки набора на сервере"
-          >
+          <Form.Item name="name" label="Название набора" rules={SET_NAME_RULES}>
             <Input maxLength={PHOTO_SET_NAME_MAX_LENGTH} autoComplete="off" />
           </Form.Item>
         </Form>

@@ -1,11 +1,5 @@
 import type { FormRule } from 'antd';
-import {
-  GENERATION_CONCURRENCY,
-  type GenerationWorkflowName,
-  IMAGE_MAX_SIZE_BYTES,
-  IMAGE_MAX_SIZE_MB,
-  PROMPT_MAX_LENGTH,
-} from 'constants/generations';
+import { IMAGE_MAX_SIZE_BYTES, IMAGE_MAX_SIZE_MB, PROMPT_MAX_LENGTH } from 'constants/generations';
 import { IMAGE_MIME_TYPES } from 'constants/images';
 import type { GenerationItemStatusType, GenerationJobStatusType } from 'types/generations';
 
@@ -13,21 +7,6 @@ export const DATE_TIME_FORMAT = 'DD.MM.YYYY HH:mm';
 /** Сколько своих генераций видно на странице сценария — остальные в истории. */
 export const RECENT_JOBS_COUNT = 10;
 export const IMAGE_ACCEPT = IMAGE_MIME_TYPES.join(',');
-
-const CONCURRENCY_NOTE = `по ${GENERATION_CONCURRENCY} задач в Comfy Cloud сразу`;
-
-export const WORKFLOW_DESCRIPTIONS: Record<GenerationWorkflowName, string> = {
-  'nbp-covers': `Базовое изображение с каждым фото набора, Nano Banana, ${CONCURRENCY_NOTE}.`,
-  'nbp-funnel-adaptive':
-    `Каждое фото набора 1 со всеми фото набора 2, Nano Banana, ${CONCURRENCY_NOTE}. ` +
-    'Результаты — в наборе 2, в подпапках по именам фото набора 1.',
-  'nbp-funnel': `Одно-два изображения и несколько промптов — по картинке на промпт, Nano Banana, ${CONCURRENCY_NOTE}.`,
-  'gpt-covers': `Базовое изображение с каждым фото набора, GPT Image, ${CONCURRENCY_NOTE}.`,
-  'gpt-funnel-adaptive':
-    `Каждое фото набора 1 с каждым фото набора 2, GPT Image, ${CONCURRENCY_NOTE}. ` +
-    'Результаты — в наборе 1, в подпапках по именам его фото.',
-  'seedvr2-upscale': `Увеличение каждого фото набора до минимальной ширины, SeedVR2, ${CONCURRENCY_NOTE}.`,
-};
 
 export const JOB_STATUS_META: Record<GenerationJobStatusType, { label: string; color: string }> = {
   queued: { label: 'В очереди', color: 'gold' },

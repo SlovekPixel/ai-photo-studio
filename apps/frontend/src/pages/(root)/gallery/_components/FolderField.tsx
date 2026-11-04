@@ -63,7 +63,7 @@ export const FolderField = ({ id, value, onChange }: FolderFieldProps) => {
         <FolderSummary folder={value} />
       ) : (
         <Typography.Text type="secondary">
-          Возьмутся PNG, JPEG и WebP до {PHOTO_MAX_SIZE_MB} МБ из самой папки, без вложенных
+          Возьмутся PNG, JPEG и WebP до {PHOTO_MAX_SIZE_MB} МБ из самой папки, без вложенных папок
         </Typography.Text>
       )}
     </Flex>

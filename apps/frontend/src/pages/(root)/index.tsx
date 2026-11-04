@@ -7,9 +7,7 @@ const HomePage = () => {
   return (
     <>
       <Typography.Title level={2}>Главная</Typography.Title>
-      <Typography.Paragraph>
-        Добро пожаловать, {login}! Галерея и генерация изображений — в бургер-меню.
-      </Typography.Paragraph>
+      <Typography.Paragraph>Добро пожаловать, {login}!</Typography.Paragraph>
     </>
   );
 };

@@ -144,7 +144,7 @@ export const ItemViewer = ({ job, item }: ItemViewerProps) => {
                 path={toResultPath(job, fileId)}
                 alt={item.result!.name}
                 height={STAGE_HEIGHT}
-                missingText="Результат удалён вместе с набором"
+                missingText="Результат удалён"
               />
               <Typography.Text strong ellipsis={{ tooltip: item.result!.name }}>
                 {item.result!.name}

@@ -58,7 +58,7 @@ export const NewPhotoSetForm = ({ freeBytes, disabled, onSubmit }: NewPhotoSetFo
         name="name"
         label="Название набора"
         rules={SET_NAME_RULES}
-        extra="Оно же имя папки набора на сервере. Буквы, цифры, пробел, дефис и подчёркивание"
+        extra="Буквы, цифры, пробел, дефис и подчёркивание"
       >
         <Input
           maxLength={PHOTO_SET_NAME_MAX_LENGTH}

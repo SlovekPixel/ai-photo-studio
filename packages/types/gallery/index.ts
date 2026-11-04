@@ -9,6 +9,7 @@ import type {
   photoSetsListSchema,
   photosUploadResultSchema,
   rejectedPhotoSchema,
+  resultFileDeletionResultSchema,
   resultRunArchiveTicketSchema,
   resultRunDetailsSchema,
   resultRunSchema,
@@ -28,3 +29,4 @@ export type PhotoDeletionResultType = z.infer<typeof photoDeletionResultSchema>;
 export type ResultRunType = z.infer<typeof resultRunSchema>;
 export type ResultRunDetailsType = z.infer<typeof resultRunDetailsSchema>;
 export type ResultRunArchiveTicketType = z.infer<typeof resultRunArchiveTicketSchema>;
+export type ResultFileDeletionResultType = z.infer<typeof resultFileDeletionResultSchema>;

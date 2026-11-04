@@ -48,7 +48,6 @@ export const UpscaleForm = ({
         name="setId"
         label="Набор с исходными изображениями"
         rules={photoSetRules('Выберите набор с фотографиями')}
-        extra="Результаты — в results/ этого набора под теми же именами"
       >
         <PhotoSetSelect sets={photoSets} loading={photoSetsLoading} />
       </Form.Item>

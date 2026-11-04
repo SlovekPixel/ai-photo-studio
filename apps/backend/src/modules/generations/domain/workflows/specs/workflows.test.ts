@@ -1,3 +1,8 @@
+import {
+  GENERATION_WORKFLOW_MODELS,
+  GENERATION_WORKFLOWS,
+  type GenerationWorkflowName,
+} from 'constants/generations';
 import { describe, expect, it } from 'vitest';
 import { nbpBranchOf } from '~/modules/generations/domain/rules/comfy-workflow.rule';
 import type { ComfyWorkflowType } from '~/modules/generations/domain/types/comfy.type';
@@ -19,9 +24,35 @@ import gptTemplate from '~/modules/generations/domain/workflows/templates/gpt-2i
 import nbpAdaptiveTemplate from '~/modules/generations/domain/workflows/templates/nbp-batchbatch2img-4x-cloud.json';
 import nbpCoversTemplate from '~/modules/generations/domain/workflows/templates/nbp-imgbatch2img-4x-cloud.json';
 import nbpFunnelTemplate from '~/modules/generations/domain/workflows/templates/nbp-imgprompts2img-4x-cloud.json';
+import upscaleTemplate from '~/modules/generations/domain/workflows/templates/seedvr2-upscaler-fast-cloud.json';
 
 const classTypes = (workflow: ComfyWorkflowType) =>
   new Set(Object.values(workflow).map(({ class_type }) => class_type));
+
+/** Где у сценария модель: шаблон и тип её узлов. Record — новый сценарий без проверки не останется. */
+const MODEL_NODES: Record<GenerationWorkflowName, [ComfyWorkflowType, string]> = {
+  'nbp-covers': [nbpCoversTemplate, 'GeminiImage2Node'],
+  'nbp-funnel-adaptive': [nbpAdaptiveTemplate, 'GeminiImage2Node'],
+  'nbp-funnel': [nbpFunnelTemplate, 'GeminiImage2Node'],
+  'gpt-covers': [gptTemplate, 'OpenAIGPTImageNodeV2'],
+  'gpt-funnel-adaptive': [gptTemplate, 'OpenAIGPTImageNodeV2'],
+  'seedvr2-upscale': [upscaleTemplate, 'SeedVR2LoadDiTModel'],
+};
+
+describe('Модель на странице сценария', () => {
+  // сборщики модель и качество не трогают — что в шаблоне, то и уходит в Comfy Cloud
+  it.each(GENERATION_WORKFLOWS)('Должна совпадать с шаблоном сценария %s', (workflow) => {
+    const [template, classType] = MODEL_NODES[workflow];
+    const { nodeModel, resolution } = GENERATION_WORKFLOW_MODELS[workflow];
+    const nodes = Object.values(template).filter(({ class_type }) => class_type === classType);
+
+    expect(nodes.length).toBeGreaterThan(0);
+    for (const { inputs } of nodes) {
+      expect(inputs.model).toBe(nodeModel);
+      expect(inputs.resolution).toBe(resolution);
+    }
+  });
+});
 
 // Настройки узлов сверены с Python-версией (web/api_json, web/workflows/*.py)
 describe('Сборка workflow из шаблонов', () => {

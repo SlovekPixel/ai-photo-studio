@@ -153,9 +153,9 @@ describe('Генерация изображений', () => {
           .slice(1, 7)
           .map((item) => item.textContent),
       ).toEqual([
-        'Обложки (NBP)',
-        'Адаптив воронки (NBP)',
-        'Воронка (NBP)',
+        'Обложки (Nano Banana 2)',
+        'Адаптив воронки (Nano Banana 2)',
+        'Воронка (Nano Banana 2)',
         'Обложки (GPT)',
         'Адаптив воронки (GPT)',
         'Апскейл (SeedVR2)',
@@ -176,8 +176,25 @@ describe('Генерация изображений', () => {
     it('Должен открывать первый сценарий по адресу раздела', async () => {
       const router = renderApp('/generations');
 
-      expect(await screen.findByRole('heading', { name: 'Обложки (NBP)' })).toBeInTheDocument();
+      expect(
+        await screen.findByRole('heading', { name: 'Обложки (Nano Banana 2)' }),
+      ).toBeInTheDocument();
       expect(router.state.location.pathname).toBe('/generations/nbp-covers');
+    });
+
+    it.each([
+      ['nbp-funnel', ['Модель: Nano Banana 2 (Gemini 3.1 Flash Image)', 'Разрешение: 2K']],
+      ['gpt-covers', ['Модель: GPT Image 2']],
+      ['seedvr2-upscale', ['Модель: SeedVR2 7B (fp8)']],
+    ] as const)('Должен показывать в шапке %s модель и разрешение', async (workflow, tags) => {
+      await renderPage(workflow);
+
+      const shown = Array.from(document.querySelectorAll('.ant-tag'), (tag) => tag.textContent);
+      for (const tag of tags) expect(shown).toContain(tag);
+      // чего у модели нет, того и не пишем; качество не показываем вовсе
+      expect(shown.filter((text) => /^(Разрешение|Качество):/.test(text ?? ''))).toHaveLength(
+        tags.length - 1,
+      );
     });
 
     it('Должен отправлять гостя на вход', async () => {
@@ -200,7 +217,7 @@ describe('Генерация изображений', () => {
 
       await user.click(screen.getByRole('button', { name: 'Открыть меню' }));
       const menu = within(screen.getByRole('complementary'));
-      for (const scenario of ['Обложки (GPT)', 'Апскейл (SeedVR2)', 'Воронка (NBP)']) {
+      for (const scenario of ['Обложки (GPT)', 'Апскейл (SeedVR2)', 'Воронка (Nano Banana 2)']) {
         await user.click(menu.getByRole('menuitem', { name: scenario }));
         expect(await screen.findByRole('heading', { name: scenario })).toBeInTheDocument();
       }
@@ -256,13 +273,6 @@ describe('Генерация изображений', () => {
   });
 
   describe('Запуск', () => {
-    it('Должен подсказывать, как назовутся результаты: NBP — как раньше, GPT — именем исходника', async () => {
-      await renderPage('nbp-covers');
-      expect(
-        screen.getByText(/results\/ этого набора: <имя фото>_00001_\.png/),
-      ).toBeInTheDocument();
-    });
-
     it('Должен проверять форму до отправки теми же текстами, что бэкенд', async () => {
       const user = await renderPage('gpt-covers');
 

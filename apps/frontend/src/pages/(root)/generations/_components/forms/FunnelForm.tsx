@@ -70,7 +70,6 @@ export const FunnelForm = ({
         name="setId"
         label="Набор для результатов"
         rules={photoSetRules('Выберите набор для результатов')}
-        extra="Результаты — в results/ этого набора: funnel_00001_.png, funnel_00002_.png…"
       >
         <PhotoSetSelect sets={photoSets} loading={photoSetsLoading} />
       </Form.Item>

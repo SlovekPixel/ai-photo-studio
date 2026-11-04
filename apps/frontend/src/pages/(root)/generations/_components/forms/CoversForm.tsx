@@ -10,12 +10,6 @@ import { StartButton } from './StartButton';
 
 type CoversFormValues = CoversGenerationType & { baseImage: File };
 
-/** Как называются результаты: NBP — как SaveImageKJ в Python-версии, GPT — именем исходника. */
-const RESULT_NAMES_HINT: Record<CoversFormProps['workflow'], string> = {
-  'nbp-covers': 'Результаты — в results/ этого набора: <имя фото>_00001_.png',
-  'gpt-covers': 'Результаты — в results/ этого набора под теми же именами',
-};
-
 interface CoversFormProps {
   workflow: 'nbp-covers' | 'gpt-covers';
   photoSets: PhotoSetType[];
@@ -57,7 +51,6 @@ export const CoversForm = ({
         name="setId"
         label="Набор с фотографиями"
         rules={photoSetRules('Выберите набор с фотографиями')}
-        extra={RESULT_NAMES_HINT[workflow]}
       >
         <PhotoSetSelect sets={photoSets} loading={photoSetsLoading} />
       </Form.Item>

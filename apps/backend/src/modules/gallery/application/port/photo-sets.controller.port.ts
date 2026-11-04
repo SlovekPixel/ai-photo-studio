@@ -9,6 +9,7 @@ import type {
   PhotoSetsListType,
   PhotoSetType,
   PhotosUploadResultType,
+  ResultFileDeletionResultType,
   ResultRunArchiveTicketType,
   ResultRunDetailsType,
   StorageUsageType,
@@ -50,6 +51,11 @@ export interface IPhotoSetsControllerPort {
   ): Promise<PhotosUploadResultType>;
   getResultRun(params: ResultRunParamType, user: AuthUserType): Promise<ResultRunDetailsType>;
   getResultFile(params: ResultFileParamType, response: Response): Promise<StreamableFile>;
+  deleteResultFile(
+    params: ResultFileParamType,
+    user: AuthUserType,
+    response: Response,
+  ): Promise<ResultFileDeletionResultType>;
   createResultRunArchiveTicket(
     params: ResultRunParamType,
     user: AuthUserType,

@@ -6,6 +6,7 @@ import type {
   PhotoSetsListType,
   PhotoSetType,
   PhotosUploadResultType,
+  ResultFileDeletionResultType,
   ResultRunArchiveTicketType,
   ResultRunDetailsType,
 } from 'types/gallery';
@@ -50,6 +51,12 @@ export const copyPhotos = async (setId: string, payload: CopyPhotosType, signal:
 
 export const deletePhoto = async (setId: string, photoId: string) =>
   api.delete(`photo-sets/${setId}/photos/${photoId}`).json<PhotoDeletionResultType>();
+
+/** Один результат генерации: архив дальше собирается без него. */
+export const deleteResultFile = async (setId: string, runId: string, fileId: string) =>
+  api
+    .delete(`photo-sets/${setId}/runs/${runId}/files/${fileId}`)
+    .json<ResultFileDeletionResultType>();
 
 /**
  * Генерация удаляется целиком, как со страницы истории: результаты в наборе, изображения формы

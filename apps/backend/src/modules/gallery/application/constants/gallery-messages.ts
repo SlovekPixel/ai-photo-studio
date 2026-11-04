@@ -47,6 +47,7 @@ export const GALLERY_MESSAGES = {
 
   // результаты генераций
   runNotFound: 'Генерация не найдена в наборе',
+  notRunManager: 'Удалять результаты генерации может её автор или администратор',
   resultFileNotFound: 'Результат не найден',
   runEmpty: 'В этой генерации нет результатов',
   archiveTicketInvalid: 'Ссылка на скачивание недействительна',

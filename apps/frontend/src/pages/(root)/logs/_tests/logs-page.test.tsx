@@ -60,9 +60,9 @@ describe('Журналирование', () => {
       expect(sider).toHaveClass('ant-layout-sider-light');
       expect(sideMenu.getAllByRole('menuitem').map((item) => item.textContent?.trim())).toEqual([
         'Генерация изображений',
-        'Обложки (NBP)',
-        'Адаптив воронки (NBP)',
-        'Воронка (NBP)',
+        'Обложки (Nano Banana 2)',
+        'Адаптив воронки (Nano Banana 2)',
+        'Воронка (Nano Banana 2)',
         'Обложки (GPT)',
         'Адаптив воронки (GPT)',
         'Апскейл (SeedVR2)',
@@ -88,9 +88,9 @@ describe('Журналирование', () => {
 
       expect(sideMenu.getAllByRole('menuitem').map((item) => item.textContent?.trim())).toEqual([
         'Генерация изображений',
-        'Обложки (NBP)',
-        'Адаптив воронки (NBP)',
-        'Воронка (NBP)',
+        'Обложки (Nano Banana 2)',
+        'Адаптив воронки (Nano Banana 2)',
+        'Воронка (Nano Banana 2)',
         'Обложки (GPT)',
         'Адаптив воронки (GPT)',
         'Апскейл (SeedVR2)',
