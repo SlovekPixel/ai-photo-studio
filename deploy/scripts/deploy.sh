@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Обновление AI Photo Studio на сервере: git pull → yarn install → сборка → статика фронта → рестарт бэкенда.
-# Запуск — от владельца /opt/ai-photo-studio, не от root: yarn install выполняет скрипты npm-пакетов.
 #
 #   bash deploy/scripts/deploy.sh             обычное обновление
 #   bash deploy/scripts/deploy.sh --no-pull   собрать то, что в рабочей копии (откат: git checkout <коммит>)
 #   bash deploy/scripts/deploy.sh --force     перезапустить, даже если идут генерации, — они прервутся
 #
-# Root нужен трём шагам — копированию статики, проверке базы и рестарту, их выполняет sudo.
+# Запуск — от root или от владельца /opt/ai-photo-studio с sudo. Сборка всегда идёт от владельца репозитория,
+# не от root: yarn install и сборка выполняют код npm-пакетов. Приоритет сборки низкий (nice) —
+# работающий бэкенд и соседние сервисы на сервере её не замечают.
 set -Eeuo pipefail
 
 APP_DIR=/opt/ai-photo-studio
@@ -37,33 +38,42 @@ for arg in "$@"; do
     --no-pull) PULL=0 ;;
     --force) FORCE=1 ;;
     -h | --help)
-      sed -n '2,9s/^# \{0,1\}//p' "$0"
+      sed -n '2,10s/^# \{0,1\}//p' "$0"
       exit 0
       ;;
     *) die "неизвестный аргумент: $arg (--help — справка)" ;;
   esac
 done
 
-[ "$(id -u)" -ne 0 ] || die "запускайте от владельца $APP_DIR, а не от root: yarn install выполняет скрипты npm-пакетов"
 OWNER=$(stat -c %U "$APP_DIR")
-[ "$OWNER" = "$(id -un)" ] || die "запускайте от владельца $APP_DIR — $OWNER"
+[ "$OWNER" != root ] ||
+  die "владелец $APP_DIR — root, а сборку от root не запускаем: заведите для неё пользователя (deploy/README.md, «Первый запуск»)"
+if [ "$(id -u)" -eq 0 ]; then
+  # runuser оставляет окружение (телеметрия выключена) и ставит HOME владельца — там кэши corepack и Yarn
+  as_owner() { runuser -u "$OWNER" -- "$@"; }
+  as_root() { "$@"; }
+else
+  [ "$OWNER" = "$(id -un)" ] || die "запускайте от root или от владельца $APP_DIR — $OWNER"
+  as_owner() { "$@"; }
+  as_root() { sudo "$@"; }
+fi
 [ -f "/etc/systemd/system/$SERVICE.service" ] || die "сервис $SERVICE не установлен — сначала sudo bash deploy/scripts/install.sh"
 cd "$APP_DIR"
 
 if [ "$PULL" -eq 1 ]; then
   log "git pull"
-  git symbolic-ref -q HEAD >/dev/null ||
+  as_owner git symbolic-ref -q HEAD >/dev/null ||
     die "рабочая копия не на ветке (откат?): соберите её с --no-pull или вернитесь на ветку — git checkout main"
-  git pull --ff-only
+  as_owner git pull --ff-only
 fi
 
-REVISION=$(git rev-parse --short HEAD)
+REVISION=$(as_owner git rev-parse --short HEAD)
 log "Сборка $REVISION"
-corepack yarn install --immutable
-corepack yarn build
+as_owner nice -n 19 corepack yarn install --immutable
+as_owner nice -n 19 corepack yarn build
 
 log "Идущие генерации"
-ACTIVE=$(sudo -u "$APP_USER" env DATABASE_PATH="$DATABASE_PATH" \
+ACTIVE=$(as_root runuser -u "$APP_USER" -- env DATABASE_PATH="$DATABASE_PATH" \
   node --disable-warning=ExperimentalWarning deploy/scripts/active-generations.mjs)
 if [ "$ACTIVE" -gt 0 ] && [ "$FORCE" -eq 0 ]; then
   die "идут генерации: $ACTIVE. Рестарт их прервёт, а потраченные кредиты не вернутся. Сборка готова — повторите позже с --no-pull или сейчас с --force"
@@ -71,16 +81,16 @@ fi
 echo "идёт: $ACTIVE"
 
 log "Статика фронта → $STATIC_DIR"
-sudo install -d -m 0755 "$STATIC_DIR"
+as_root install -d -m 0755 "$STATIC_DIR"
 # Сначала всё, кроме index.html: когда браузер получит новый index.html, его файлы уже на месте
-sudo find "$DIST_DIR" -mindepth 1 -maxdepth 1 ! -name index.html -exec cp -R -t "$STATIC_DIR" {} +
-sudo install -m 0644 "$DIST_DIR/index.html" "$STATIC_DIR/.index.html.new"
-sudo mv -f "$STATIC_DIR/.index.html.new" "$STATIC_DIR/index.html"
+as_root find "$DIST_DIR" -mindepth 1 -maxdepth 1 ! -name index.html -exec cp -R -t "$STATIC_DIR" {} +
+as_root install -m 0644 "$DIST_DIR/index.html" "$STATIC_DIR/.index.html.new"
+as_root mv -f "$STATIC_DIR/.index.html.new" "$STATIC_DIR/index.html"
 # файлы текущей сборки только что перезаписаны, старше срока — только файлы прошлых сборок
-sudo find "$STATIC_DIR/assets" -type f -mtime +"$ASSETS_KEEP_DAYS" -delete
+as_root find "$STATIC_DIR/assets" -type f -mtime +"$ASSETS_KEEP_DAYS" -delete
 
 log "Рестарт бэкенда"
-sudo systemctl restart "$SERVICE"
+as_root systemctl restart "$SERVICE"
 for ((second = 0; second < STARTUP_TIMEOUT_S; second++)); do
   if ss -Hltn "sport = :$BACKEND_PORT" | grep -q .; then
     log "Готово: работает $REVISION"
@@ -89,5 +99,5 @@ for ((second = 0; second < STARTUP_TIMEOUT_S; second++)); do
   sleep 1
 done
 
-sudo journalctl -u "$SERVICE" -n 40 --no-pager >&2
+as_root journalctl -u "$SERVICE" -n 40 --no-pager >&2
 die "бэкенд не начал слушать порт $BACKEND_PORT за $STARTUP_TIMEOUT_S с — журнал выше"

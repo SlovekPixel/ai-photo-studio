@@ -3,6 +3,7 @@
 # systemd, nginx с сертификатом Let's Encrypt и файрвол. Подробности — deploy/README.md.
 #
 #   sudo bash deploy/scripts/install.sh --domain studio.example.com --email admin@example.com [--ssh-port 22]
+#   sudo bash deploy/scripts/install.sh --no-web    80 и 443 уже занимает свой прокси: без nginx, сертификата и файрвола
 #
 # Повторный запуск безопасен: секреты не перезаписываются, конфиги nginx, systemd и Redis обновляются из репозитория.
 set -Eeuo pipefail
@@ -65,8 +66,13 @@ install_nginx_conf() {
 DOMAIN=""
 EMAIL=""
 SSH_PORTS=""
+WEB=1
 while [ $# -gt 0 ]; do
   case "$1" in
+    --no-web)
+      WEB=0
+      shift
+      ;;
     --domain | --email | --ssh-port)
       [ $# -ge 2 ] || die "$1 без значения"
       case "$1" in
@@ -77,7 +83,7 @@ while [ $# -gt 0 ]; do
       shift 2
       ;;
     -h | --help)
-      sed -n '2,7s/^# \{0,1\}//p' "$0"
+      sed -n '2,8s/^# \{0,1\}//p' "$0"
       exit 0
       ;;
     *) die "неизвестный аргумент: $1 (--help — справка)" ;;
@@ -92,9 +98,10 @@ log "Проверки"
 . /etc/os-release
 [ "${ID:-}" = ubuntu ] || die "скрипт рассчитан на Ubuntu, а здесь ${PRETTY_NAME:-неизвестная ОС}"
 
-[ -n "$DOMAIN" ] || die "укажите домен: --domain studio.example.com (его A-запись должна указывать на этот сервер)"
+[ "$WEB" -eq 0 ] || [ -n "$DOMAIN" ] ||
+  die "укажите домен: --domain studio.example.com (его A-запись должна указывать на этот сервер) — или --no-web, если 80 и 443 занимает свой прокси"
 # Только буквы, цифры, дефисы и точки: домен подставляется в конфиг nginx и в пути сертификата
-[[ $DOMAIN =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$ ]] ||
+[ -z "$DOMAIN" ] || [[ $DOMAIN =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$ ]] ||
   die "«$DOMAIN» не похож на доменное имя вида studio.example.com"
 [ -z "$EMAIL" ] || [[ $EMAIL =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]] || die "«$EMAIL» не похож на e-mail"
 for port in $SSH_PORTS; do
@@ -129,12 +136,14 @@ systemctl enable --now docker >/dev/null 2>&1 || warn "не удалось вк�
 echo "Ubuntu ${VERSION_ID:-?}, Node $NODE_VERSION ($NODE_BIN), Docker $DOCKER_VERSION, репозиторий — $REPO_OWNER"
 
 # ---------------------------------------------------------------------------------------------------------
-log "Пакеты: nginx, certbot, ufw"
+if [ "$WEB" -eq 1 ]; then
+  log "Пакеты: nginx, certbot, ufw"
 
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -q
-apt-get install -y -q nginx certbot ufw
-NGINX_VERSION=$(nginx -v 2>&1 | sed -n 's|^nginx version: nginx/\([0-9.]*\).*|\1|p')
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -q
+  apt-get install -y -q nginx certbot ufw
+  NGINX_VERSION=$(nginx -v 2>&1 | sed -n 's|^nginx version: nginx/\([0-9.]*\).*|\1|p')
+fi
 
 # ---------------------------------------------------------------------------------------------------------
 log "Пользователь сервиса $APP_USER"
@@ -247,6 +256,15 @@ if [ -f "$APP_DIR/apps/backend/dist/main.js" ]; then
   echo "бэкенд перезапущен"
 else
   echo "бэкенд ещё не собран — запустится при первом deploy.sh"
+fi
+
+if [ "$WEB" -eq 0 ]; then
+  log "Готово — без nginx, сертификата и файрвола (--no-web)"
+  echo "1. Настройки бэкенда: sudoedit $BACKEND_ENV"
+  echo "2. Свой прокси: /api/ → бэкенд на порту 5500, остальное — статика из $STATIC_DIR, неизвестные пути — index.html."
+  echo "   Прокси в Docker: в $BACKEND_ENV задайте BACKEND_HOST и TRUST_PROXY — deploy/README.md, «Если 80 и 443 уже заняты»"
+  echo "3. Сборка и запуск: bash deploy/scripts/deploy.sh"
+  exit 0
 fi
 
 # ---------------------------------------------------------------------------------------------------------

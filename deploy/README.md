@@ -32,7 +32,7 @@ nginx стоит из apt, а не в Docker. Бэкенд верит `X-Forward
 
 ## Что нужно заранее
 
-- **Ubuntu 24.04 LTS** или новее и пользователь с sudo (не root), вход по SSH-ключу.
+- **Ubuntu 24.04 LTS** или новее, вход по SSH-ключу — от root или от пользователя с sudo.
 - **Домен**: A-запись (и AAAA, если у сервера есть IPv6) указывает на сервер. Порт 80 должен быть открыт из интернета: по нему Let's Encrypt проверяет домен при выдаче и продлении сертификата.
 - **Node.js ≥ 22.13, установленный в систему**: Node 24 LTS из [NodeSource](https://github.com/nodesource/distributions). Node через nvm или snap не подойдёт: сервис не видит домашние папки.
 - **Docker Engine ≥ 28** с плагином compose: [docs.docker.com](https://docs.docker.com/engine/install/ubuntu/) или пакеты `docker.io` и `docker-compose-v2` из Ubuntu. В версиях до 28 порт, опубликованный на `127.0.0.1`, достижим для соседей по сети.
@@ -60,6 +60,16 @@ bash deploy/scripts/deploy.sh
 
 Откройте `https://<домен>`. Логин — `admin`, пароль: `sudo grep ADMIN_PASSWORD /etc/ai-photo-studio/backend.env`.
 
+Если входите на сервер как root, коду и сборке нужен свой пользователь без прав — вместо шага 1:
+
+```bash
+useradd --system --create-home --home-dir /var/lib/ai-photo-studio-build --shell /usr/sbin/nologin ai-photo-studio-build
+install -d -o ai-photo-studio-build -g ai-photo-studio-build /opt/ai-photo-studio
+runuser -u ai-photo-studio-build -- git clone <адрес репозитория> /opt/ai-photo-studio
+```
+
+Остальные шаги те же, только без `sudo`: `deploy.sh` от root сам запускает сборку от этого пользователя.
+
 Что делает [install.sh](scripts/install.sh):
 
 - проверяет Node, Docker и где лежит репозиторий;
@@ -80,9 +90,9 @@ bash deploy/scripts/deploy.sh
 cd /opt/ai-photo-studio && bash deploy/scripts/deploy.sh
 ```
 
-[deploy.sh](scripts/deploy.sh) запускается от вашего пользователя, а не от root: `yarn install` выполняет скрипты npm-пакетов. По шагам:
+[deploy.sh](scripts/deploy.sh) запускают от root или от владельца репозитория с sudo. Сборка в обоих случаях идёт от владельца, а не от root: `yarn install` и сборка выполняют код npm-пакетов. По шагам:
 
-1. `git pull`, `yarn install --immutable` и сборка. Телеметрия Yarn и Turbo при этом выключена.
+1. `git pull`, `yarn install --immutable` и сборка. Приоритет у сборки низкий (`nice`), чтобы работающий бэкенд и соседние сервисы её не замечали. Телеметрия Yarn и Turbo выключена.
 2. Проверка идущих генераций: рестарт прерывает их, а потраченные кредиты не вернутся. Если генерации идут, скрипт останавливается. Позже повторите с `--no-pull`, сборка уже готова. Прервать генерации сразу — `--force`. Ждущие в очереди переживают рестарт, их скрипт не считает.
 3. Статика копируется в `/var/www/ai-photo-studio`, `index.html` — последним. Вкладкам, открытым до деплоя, файлы прошлых сборок доступны ещё неделю.
 4. Рестарт бэкенда и ожидание, пока он начнёт слушать порт.
@@ -92,6 +102,29 @@ cd /opt/ai-photo-studio && bash deploy/scripts/deploy.sh
 `deploy.sh` не трогает конфиги из `deploy/` (nginx, systemd, Redis). Если они изменились, после него запустите ещё раз `sudo bash deploy/scripts/install.sh --domain <домен>`.
 
 **Откат:** `git checkout <коммит> && bash deploy/scripts/deploy.sh --no-pull`, вернуться на ветку — `git checkout main`. Миграции базы идут только вперёд. Если между версиями была миграция, откатывать нужно вместе со снимком базы (см. ниже).
+
+## Если 80 и 443 уже заняты
+
+Если на сервере уже работает свой прокси (например, nginx в Docker с другими сайтами), ставьте с `--no-web`. Скрипт пропустит nginx, сертификат и UFW, остальное сделает так же:
+
+```bash
+sudo bash deploy/scripts/install.sh --no-web
+```
+
+Что должен делать ваш прокси (образец — `server` для 443 в [ai-photo-studio.conf](nginx/ai-photo-studio.conf)):
+
+- `/api/` — на бэкенд, порт 5500, с настройками из [ai-photo-studio-proxy.conf](nginx/snippets/ai-photo-studio-proxy.conf). Главное в них — `X-Forwarded-For $remote_addr`.
+- Остальное — статика из `/var/www/ai-photo-studio`, неизвестные пути — на `index.html`, с заголовками из [ai-photo-studio-headers.conf](nginx/snippets/ai-photo-studio-headers.conf).
+- Запросы до 70 МБ.
+
+Прокси в Docker не видит `127.0.0.1` хоста. Поэтому бэкенд нужно повесить на шлюз сети контейнера прокси и разрешить ему верить `X-Forwarded-For` только из этой сети. В `backend.env`:
+
+```bash
+BACKEND_HOST=172.18.0.1     # шлюз сети контейнера прокси: docker network inspect <сеть>
+TRUST_PROXY=172.18.0.0/16   # подсеть этой сети
+```
+
+Затем `sudo systemctl restart ai-photo-studio-backend`. Бэкенд станет доступен контейнерам на этом сервере, но не из интернета. Статику смонтируйте в контейнер прокси только на чтение.
 
 ## Управление
 
