@@ -300,6 +300,7 @@ describe('StartGenerationUseCase', () => {
           ],
           resultName: name,
           resultFileId: kit.saved.find((saved) => saved.name === name)!.id,
+          resultDeleted: false,
         })),
       );
       expect(new Set(job.items.map(({ resultFileId }) => resultFileId)).size).toBe(2);

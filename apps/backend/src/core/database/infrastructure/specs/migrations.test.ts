@@ -1,11 +1,14 @@
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { LATEST_SCHEMA_VERSION, runMigrations } from '~/core/database/infrastructure/migrations';
+import { runMigrations } from '~/core/database/infrastructure/migrations';
+
+/** Версия схемы до появления owner_id у папок результатов. */
+const BEFORE_RUN_OWNER_ID = 5;
 
 describe('Миграции', () => {
   it('Должен заполнять автора у папок результатов, созданных до появления owner_id', () => {
     const db = new DatabaseSync(':memory:');
-    runMigrations(db, LATEST_SCHEMA_VERSION - 1);
+    runMigrations(db, BEFORE_RUN_OWNER_ID);
     db.exec(`
       INSERT INTO photo_sets (id, name, name_key, owner_id, owner_login, storage_prefix, created_at)
       VALUES ('set-1', 'Осень', 'осень', 'ivan-id', 'ivan', 'upload/Осень', 0);

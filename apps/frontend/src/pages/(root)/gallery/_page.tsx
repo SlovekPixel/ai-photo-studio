@@ -78,7 +78,7 @@ export const GalleryPage = () => {
   };
 
   const handleDeleteResult = async (setId: string, runId: string, file: PhotoType) => {
-    const { run, set, usage } = await deleteResultFile(setId, runId, file.id);
+    const { run, set, usage } = await deleteResultFile(runId, file.id);
 
     photoSets.upsert(set, usage);
     details.updateRun(run, set);

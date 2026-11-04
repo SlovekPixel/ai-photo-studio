@@ -52,11 +52,12 @@ export const copyPhotos = async (setId: string, payload: CopyPhotosType, signal:
 export const deletePhoto = async (setId: string, photoId: string) =>
   api.delete(`photo-sets/${setId}/photos/${photoId}`).json<PhotoDeletionResultType>();
 
-/** Один результат генерации: архив дальше собирается без него. */
-export const deleteResultFile = async (setId: string, runId: string, fileId: string) =>
-  api
-    .delete(`photo-sets/${setId}/runs/${runId}/files/${fileId}`)
-    .json<ResultFileDeletionResultType>();
+/**
+ * Один результат генерации: архив дальше собирается без него. Удаляется через генерации, как и папка целиком:
+ * в истории задача остаётся с пометкой «удалён». У папки результатов и генерации один ID.
+ */
+export const deleteResultFile = async (runId: string, fileId: string) =>
+  api.delete(`generations/jobs/${runId}/results/${fileId}`).json<ResultFileDeletionResultType>();
 
 /**
  * Генерация удаляется целиком, как со страницы истории: результаты в наборе, изображения формы

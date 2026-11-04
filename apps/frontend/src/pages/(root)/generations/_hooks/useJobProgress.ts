@@ -1,4 +1,4 @@
-import { useLatest } from 'ahooks';
+import { useLatest, useMemoizedFn } from 'ahooks';
 import { useEffect, useState } from 'react';
 import type { GenerationJobSummaryType, GenerationJobType } from 'types/generations';
 import { EventStreamError } from '~/eventStream';
@@ -75,6 +75,26 @@ export const useJobProgress = (
     return () => controller.abort();
   }, [jobId, onChangeRef]);
 
+  /**
+   * Результат удалён: задача остаётся, но без файла — так же её отдаст и сервер.
+   * Поток закончившейся генерации уже закрыт, поэтому правим на месте.
+   */
+  const forgetResult = useMemoizedFn((fileId: string) =>
+    setState((current) => {
+      if (!current.job) return current;
+
+      const items = current.job.items.map((item) =>
+        item.result?.fileId === fileId
+          ? { ...item, result: { ...item.result, fileId: null, deleted: true } }
+          : item,
+      );
+
+      return { ...current, job: { ...current.job, items } };
+    }),
+  );
+
   // пока поток новой генерации не прислал снимок, старую не показываем
-  return state.jobId === jobId ? state : { jobId, job: null, missing: false };
+  return state.jobId === jobId
+    ? { ...state, forgetResult }
+    : { jobId, job: null, missing: false, forgetResult };
 };

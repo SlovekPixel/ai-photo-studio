@@ -75,7 +75,7 @@ const item = (
   error,
   prompt: null,
   sources: [{ kind: 'input', field: 'baseImage' }],
-  result: { name: label, fileId: null },
+  result: { name: label, fileId: null, deleted: false },
 });
 
 /** Свои последние генерации — страница истории. */
@@ -160,8 +160,10 @@ describe('Генерация изображений', () => {
         'Адаптив воронки (GPT)',
         'Апскейл (SeedVR2)',
       ]);
-      // а за ними — история генераций всех пользователей
-      expect(menu.getAllByRole('menuitem')[7]).toHaveTextContent('История генераций');
+      // за группой — история генераций всех пользователей, отдельным пунктом
+      const history = menu.getAllByRole('menuitem')[7]!;
+      expect(history).toHaveTextContent('История генераций');
+      expect(history.closest('.ant-menu-sub')).toBeNull();
 
       await user.click(menu.getByRole('menuitem', { name: 'Апскейл (SeedVR2)' }));
 

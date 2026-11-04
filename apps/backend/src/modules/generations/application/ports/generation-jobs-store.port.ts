@@ -45,6 +45,11 @@ export interface IGenerationJobsStorePort {
   update(id: string, patch: GenerationJobPatchType): Promise<GenerationJobSummaryRecordType | null>;
   /** Задача сохранила результат: его ID в описи галереи. Подписчики узнают о нём со статусом «готово». */
   setItemResult(id: string, index: number, resultFileId: string): Promise<void>;
+  /**
+   * Результат удалили по одному: задача остаётся, но без файла и с пометкой «удалён».
+   * Подписчики узнают об этом сразу. false — у генерации нет задачи с таким результатом.
+   */
+  markResultDeleted(id: string, resultFileId: string): Promise<boolean>;
   /** Удаляет генерацию вместе с задачами; false — её нет. */
   delete(id: string): Promise<boolean>;
   /** Подписка на изменения генерации, в том числе на сдвиг очереди. Возвращает отписку. */

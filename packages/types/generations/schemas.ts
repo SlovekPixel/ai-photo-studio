@@ -126,7 +126,12 @@ export const generationItemResultSchema = z.object({
   fileId: z.uuid().nullable().meta({
     title: 'ID сохранённого результата',
     description:
-      'Файл — GET /photo-sets/{results.setId}/runs/{id генерации}/files/{fileId}; null — ещё не сохранён или не получился',
+      'Файл — GET /photo-sets/{results.setId}/runs/{id генерации}/files/{fileId}; null — ещё не сохранён, не получился или удалён',
+  }),
+  deleted: z.boolean().meta({
+    title: 'Результат удалён',
+    description:
+      'Удалили один этот результат: DELETE /generations/jobs/{id}/results/{fileId}. Задача в истории остаётся',
   }),
 });
 

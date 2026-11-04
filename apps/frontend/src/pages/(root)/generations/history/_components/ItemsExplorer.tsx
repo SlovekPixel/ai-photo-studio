@@ -28,7 +28,8 @@ const COLUMNS: TableColumnsType<NumberedItemType> = [
     title: 'Результат',
     key: 'result',
     ellipsis: { showTitle: true },
-    render: (_, { result }) => result?.name ?? '—',
+    render: (_, { result }) =>
+      result ? `${result.name}${result.deleted ? ' — удалён' : ''}` : '—',
   },
   {
     title: 'Статус',
@@ -46,7 +47,13 @@ const pageOf = (position: number) => Math.floor(position / ITEMS_PAGE_SIZE) + 1;
  * Задачи генерации по одной: вход → результат, стрелки на экране и ← → на клавиатуре.
  * Поиск — по именам файлов задачи; фильтр — готовые или с ошибкой. Список ниже — для быстрого перехода.
  */
-export const ItemsExplorer = ({ job }: { job: GenerationJobType }) => {
+interface ItemsExplorerProps {
+  job: GenerationJobType;
+  /** Удалить результат задачи — автору генерации и администратору. */
+  onDeleteResult?: (item: NumberedItemType) => Promise<void>;
+}
+
+export const ItemsExplorer = ({ job, onDeleteResult }: ItemsExplorerProps) => {
   const { token } = theme.useToken();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<ItemsFilterType>('all');
@@ -139,7 +146,7 @@ export const ItemsExplorer = ({ job }: { job: GenerationJobType }) => {
           <Typography.Text type="secondary">
             Задача {current.number}: {current.label}
           </Typography.Text>
-          <ItemViewer job={job} item={current} />
+          <ItemViewer job={job} item={current} onDeleteResult={onDeleteResult} />
         </>
       ) : (
         <Empty description="Нет задач под фильтром" />

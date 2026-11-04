@@ -78,6 +78,8 @@ import { PhotoSetsController } from '~/modules/gallery/presentation/http/photo-s
     SaveResultFileUseCase,
     DiscardEmptyResultRunUseCase,
     DeleteResultRunUseCase,
+    // результат по одному удаляют через генерации: так и история знает, что файла больше нет
+    DeleteResultFileUseCase,
   ],
 })
 export class GalleryModule {}

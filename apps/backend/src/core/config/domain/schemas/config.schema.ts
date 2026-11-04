@@ -70,7 +70,7 @@ export const configSchema = z.object({
 
   // Минимальный уровень вывода в консоль; журнал в БД пишется независимо от него
   LOG_LEVEL: z.enum(['verbose', 'debug', 'log', 'warn', 'error', 'fatal', 'silent']).default('log'),
-  LOG_RETENTION: durationSchema.prefault('36h'),
+  LOG_RETENTION: durationSchema.prefault('24h'),
   LOG_CLEANUP_INTERVAL: durationSchema.prefault('1h'),
 
   ENABLE_SWAGGER: z.stringbool().default(false),

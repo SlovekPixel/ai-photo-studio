@@ -86,7 +86,7 @@ export const JobHeader = ({ job, onDeleted }: JobHeaderProps) => {
             </Button>
           ) : (
             <Button danger icon={<DeleteOutlined />} onClick={confirmDelete}>
-              Удалить
+              Удалить генерацию
             </Button>
           )
         ) : null}

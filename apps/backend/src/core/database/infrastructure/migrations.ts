@@ -128,6 +128,10 @@ const MIGRATIONS: readonly string[] = [
   UPDATE result_runs
   SET owner_id = coalesce((SELECT owner_id FROM generation_jobs WHERE id = result_runs.id), '');
   `,
+  // результат задачи удалили по одному: файла больше нет, а задача остаётся в истории
+  `
+  ALTER TABLE generation_job_items ADD COLUMN result_deleted INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

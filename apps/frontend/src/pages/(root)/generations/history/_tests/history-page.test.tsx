@@ -9,6 +9,7 @@ import type {
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventStreamError } from '~/eventStream';
 import { useAuthStore } from '~/pages/(auth)/_store';
+import { useStorageUsageStore } from '~/stores/storageUsageStore';
 import { createSession, renderApp } from '~/test-utils/renderApp';
 import * as generationsApi from '../../_api';
 
@@ -16,8 +17,14 @@ vi.mock('../../_api', () => ({
   getGenerationJobs: vi.fn(),
   stopGenerationJob: vi.fn(),
   deleteGenerationJob: vi.fn(),
+  deleteGenerationResult: vi.fn(),
   getFileBlob: vi.fn(),
   watchGenerationJob: vi.fn(),
+}));
+
+// своя сверка шкалы в шапке не отвечает: её число приходит из ответов на удаление
+vi.mock('~/stores/storageUsageApi', () => ({
+  getStorageUsage: vi.fn(() => new Promise(() => {})),
 }));
 
 const SET_ID = '0b9d6a3e-6f3c-4a59-9a8f-000000000001';
@@ -55,7 +62,7 @@ const item = (
     { kind: 'input', field: 'baseImage' },
     { kind: 'photo', setId: SET_ID, setName: 'Осень', photoId: `photo-${name}`, name },
   ],
-  result: { name, fileId: status === 'done' ? `result-${name}` : null },
+  result: { name, fileId: status === 'done' ? `result-${name}` : null, deleted: false },
   ...extra,
 });
 
@@ -115,6 +122,8 @@ describe('История генераций', () => {
       .mockResolvedValue({ items: [summary()], total: 1, page: 1, pageSize: 20 });
     vi.mocked(generationsApi.stopGenerationJob).mockReset();
     vi.mocked(generationsApi.deleteGenerationJob).mockReset().mockResolvedValue(undefined);
+    vi.mocked(generationsApi.deleteGenerationResult).mockReset();
+    useStorageUsageStore.setState({ usage: null });
     vi.mocked(generationsApi.getFileBlob)
       .mockReset()
       .mockImplementation(async (path) => new File(['png'], path, { type: 'image/png' }));
@@ -165,14 +174,15 @@ describe('История генераций', () => {
       expect(router.state.location.pathname).toBe(`/generations/history/${JOB_ID}`);
     });
 
-    it('Должен быть в бургер-меню в группе генерации', async () => {
+    it('Должен быть отдельным пунктом бургер-меню', async () => {
       const user = userEvent.setup();
       const router = renderApp('/');
 
       await user.click(await screen.findByRole('button', { name: 'Открыть меню' }));
       await user.click(
         within(screen.getByRole('complementary')).getByRole('menuitem', {
-          name: 'История генераций',
+          // у отдельного пункта есть иконка — её подпись тоже в имени
+          name: /История генераций/,
         }),
       );
 
@@ -276,7 +286,7 @@ describe('История генераций', () => {
     it('Должен удалять закончившуюся генерацию после подтверждения', async () => {
       const { router, user } = await openJob();
 
-      await user.click(screen.getByRole('button', { name: /Удалить/ }));
+      await user.click(screen.getByRole('button', { name: /Удалить генерацию/ }));
       const dialog = within(await screen.findByRole('dialog', { name: 'Удалить генерацию?' }));
       expect(
         dialog.getByText(/результаты \(2\) в папке results\/ набора «Осень»/),
@@ -287,9 +297,74 @@ describe('История генераций', () => {
       await waitFor(() => expect(router.state.location.pathname).toBe('/generations/history'));
     });
 
+    it('Должен удалять результат задачи после подтверждения — задача остаётся в истории', async () => {
+      vi.mocked(generationsApi.deleteGenerationResult).mockResolvedValue({
+        run: {
+          id: JOB_ID,
+          folder: 'gpt-covers_2026-11-01_14-05-07',
+          workflow: 'gpt-covers',
+          ownerLogin: 'maria',
+          canDelete: true,
+          filesCount: 1,
+          totalBytes: 1024,
+          createdAt: '2026-11-01T14:05:07.000Z',
+        },
+        set: {
+          id: SET_ID,
+          name: 'Осень',
+          ownerLogin: 'maria',
+          canManage: true,
+          photosCount: 3,
+          totalBytes: 3072,
+          runsCount: 1,
+          createdAt: '2026-10-30T10:00:00.000Z',
+        },
+        usage: { usedBytes: 512 * 1024 ** 2, limitBytes: 10 * 1024 ** 3 },
+      });
+      const { user } = await openJob();
+
+      expect(await result().findByRole('img', { name: 'a.png' })).toBeInTheDocument();
+      await user.click(result().getByRole('button', { name: /Удалить фото/ }));
+      expect(await screen.findByText('Удалить «a.png»?')).toBeInTheDocument();
+      await user.click((await screen.findAllByRole('button', { name: 'Удалить' })).at(-1)!);
+
+      expect(generationsApi.deleteGenerationResult).toHaveBeenCalledWith(JOB_ID, 'result-a.png');
+      // задача на месте, вместо картинки — пометка, кнопки больше нет
+      expect(await result().findByText('Результат «a.png» удалён')).toBeInTheDocument();
+      // и то же всплывающим сообщением
+      expect(screen.getAllByText('Результат «a.png» удалён')).toHaveLength(2);
+      expect(result().queryByRole('img')).not.toBeInTheDocument();
+      expect(result().queryByRole('button', { name: /Удалить фото/ })).not.toBeInTheDocument();
+      expect(viewer().getByText('1 из 3')).toBeInTheDocument();
+      expect(viewer().getByRole('cell', { name: 'a.png — удалён' })).toBeInTheDocument();
+      // шкала в шапке видит освободившееся место сразу
+      expect(
+        screen.getByRole('link', { name: 'Место в хранилище: занято 512 МБ из 10 ГБ' }),
+      ).toBeInTheDocument();
+    });
+
+    it('Должен показывать удалённый результат без запроса файла', async () => {
+      await openJob(
+        job({
+          items: [
+            item('a.png', 'done', { result: { name: 'a.png', fileId: null, deleted: true } }),
+          ],
+        }),
+      );
+
+      expect(result().getByText('Результат «a.png» удалён')).toBeInTheDocument();
+      expect(generationsApi.getFileBlob).not.toHaveBeenCalledWith(
+        expect.stringContaining('/runs/'),
+        expect.anything(),
+        expect.anything(),
+      );
+    });
+
     it('Должен не давать управлять чужой генерацией', async () => {
       await openJob(job({ canManage: false }));
 
+      // ни генерацию, ни её результаты по одному
+      expect(await result().findByRole('img', { name: 'a.png' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Удалить/ })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Остановить/ })).not.toBeInTheDocument();
     });
@@ -298,7 +373,8 @@ describe('История генераций', () => {
       vi.mocked(generationsApi.stopGenerationJob).mockResolvedValue(job({ status: 'stopping' }));
       const { user } = await openJob(job({ status: 'running', finishedAt: null }));
 
-      expect(screen.queryByRole('button', { name: /Удалить/ })).not.toBeInTheDocument();
+      // идущую генерацию целиком не удалить, а готовые результаты по одному — можно
+      expect(screen.queryByRole('button', { name: /Удалить генерацию/ })).not.toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: /Остановить/ }));
       await user.click(
         within(await screen.findByRole('dialog')).getByRole('button', { name: 'Остановить' }),

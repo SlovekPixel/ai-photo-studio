@@ -10,7 +10,7 @@ export const LogsPage = () => {
     <>
       <Typography.Title level={2}>Журналирование</Typography.Title>
       <Typography.Paragraph type="secondary">
-        Запросы к API и события безопасности за последние 36 часов
+        Запросы к API и события безопасности за последние 24 часа
       </Typography.Paragraph>
       <Card>
         <LogsFilters loading={loading} onChange={changeFilters} onRefresh={refresh} />

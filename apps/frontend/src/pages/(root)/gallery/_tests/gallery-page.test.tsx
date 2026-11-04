@@ -577,7 +577,7 @@ describe('Галерея', () => {
       expect(await screen.findByText('Удалить «a.png»?')).toBeInTheDocument();
       await user.click((await screen.findAllByRole('button', { name: 'Удалить' })).at(-1)!);
 
-      expect(galleryApi.deleteResultFile).toHaveBeenCalledWith(winter.id, run.id, 'a.png-id');
+      expect(galleryApi.deleteResultFile).toHaveBeenCalledWith(run.id, 'a.png-id');
       expect(await screen.findByRole('img', { name: 'b.png' })).toBeInTheDocument();
       expect(await screen.findByText('Результат «a.png» удалён')).toBeInTheDocument();
       // генерация остаётся открытой: ZIP скачается уже без удалённого

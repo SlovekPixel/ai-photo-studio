@@ -18,6 +18,7 @@ import { CloudTaskService } from '~/modules/generations/application/services/clo
 import { GenerationInputsService } from '~/modules/generations/application/services/generation-inputs.service';
 import { GenerationRunnerService } from '~/modules/generations/application/services/generation-runner.service';
 import { GenerationScenariosService } from '~/modules/generations/application/services/generation-scenarios.service';
+import { DeleteGenerationResultUseCase } from '~/modules/generations/application/use-cases/delete-generation-result.use-case';
 import { DeleteGenerationUseCase } from '~/modules/generations/application/use-cases/delete-generation.use-case';
 import { GetGenerationInputUseCase } from '~/modules/generations/application/use-cases/get-generation-input.use-case';
 import { GetGenerationJobUseCase } from '~/modules/generations/application/use-cases/get-generation-job.use-case';
@@ -55,6 +56,7 @@ import { GenerationsController } from '~/modules/generations/presentation/http/g
     GetGenerationInputUseCase,
     StopGenerationUseCase,
     DeleteGenerationUseCase,
+    DeleteGenerationResultUseCase,
     StopOwnerGenerationsUseCase,
     WatchGenerationJobUseCase,
     GetGenerationsStatusUseCase,

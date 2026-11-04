@@ -26,8 +26,10 @@ export interface GenerationItemRecordType {
   sources: GenerationSourceType[];
   /** null — у генераций, записанных до появления истории. */
   resultName: string | null;
-  /** Сохранённый результат в описи галереи; null — ещё не сохранён или не получился. */
+  /** Сохранённый результат в описи галереи; null — ещё не сохранён, не получился или удалён. */
   resultFileId: string | null;
+  /** Результат удалили по одному — из галереи или истории. */
+  resultDeleted: boolean;
 }
 
 /** Генерация без задач — для списков и подписчиков. */

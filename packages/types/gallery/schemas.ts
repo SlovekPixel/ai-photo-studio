@@ -75,7 +75,7 @@ export const resultRunSchema = z.object({
     title: 'Может ли тот, кто спрашивает, удалить генерацию или её результаты',
     description:
       'Автор генерации и администратор. Целиком она удаляется, как из истории: DELETE /api/generations/jobs/{id}; ' +
-      'один результат — DELETE /api/photo-sets/{id}/runs/{runId}/files/{fileId}',
+      'один результат — DELETE /api/generations/jobs/{runId}/results/{fileId}',
   }),
   filesCount: z.number().int().meta({ title: 'Сколько результатов' }),
   totalBytes: z.number().int().meta({ title: 'Объём результатов, байт' }),

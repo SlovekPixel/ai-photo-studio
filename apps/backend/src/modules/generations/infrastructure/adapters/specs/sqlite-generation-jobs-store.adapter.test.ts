@@ -79,6 +79,7 @@ describe('SqliteGenerationJobsStoreAdapter', () => {
           sources: [{ kind: 'photo', photoId: PHOTO_ID, name: 'a.png', setName: 'Осень' }],
           resultName: 'a.png',
           resultFileId: null,
+          resultDeleted: false,
         },
         { label: 'b.png', status: 'pending', resultName: 'b.png' },
       ],
@@ -153,6 +154,33 @@ describe('SqliteGenerationJobsStoreAdapter', () => {
       status: 'completed',
       finishedAt: expect.any(Date),
     });
+  });
+
+  it('Должен отмечать удалённый результат: задача остаётся без файла, подписчик узнаёт сразу', async () => {
+    const job = newJob();
+    await store.create(job);
+    await store.start(job.id, START);
+    await store.setItemResult(job.id, 0, 'result-a');
+    await store.setItemResult(job.id, 1, 'result-b');
+    await store.update(job.id, { items: { indexes: [0, 1], status: 'done', error: null } });
+    const { version } = (await store.findById(job.id))!;
+    const changes: GenerationJobChangeType[] = [];
+    const unsubscribe = store.subscribe(job.id, (change) => changes.push(change));
+
+    await expect(store.markResultDeleted(job.id, 'result-a')).resolves.toBe(true);
+    // такого результата у генерации нет — или он уже удалён
+    await expect(store.markResultDeleted(job.id, 'result-a')).resolves.toBe(false);
+    unsubscribe();
+
+    expect(changes).toHaveLength(1);
+    expect(changes[0]!.job.version).toBeGreaterThan(version);
+    expect(changes[0]!.changedItems).toMatchObject([
+      { index: 0, item: { status: 'done', resultFileId: null, resultDeleted: true } },
+    ]);
+    expect((await store.findById(job.id))!.items.slice(0, 2)).toMatchObject([
+      { resultName: 'a.png', resultFileId: null, resultDeleted: true },
+      { resultName: 'b.png', resultFileId: 'result-b', resultDeleted: false },
+    ]);
   });
 
   it('Должен находить генерации по статусу и незакончившиеся у владельца', async () => {

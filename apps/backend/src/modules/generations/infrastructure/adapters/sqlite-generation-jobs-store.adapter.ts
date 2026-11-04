@@ -59,6 +59,7 @@ const itemRowSchema = z.object({
   sources: z.string(),
   result_name: z.string().nullable(),
   result_file_id: z.string().nullable(),
+  result_deleted: z.number(),
 });
 
 const statusCountRowSchema = z.object({
@@ -67,6 +68,7 @@ const statusCountRowSchema = z.object({
 });
 
 const idRowSchema = z.object({ id: z.string() });
+const idxRowSchema = z.object({ idx: z.number() });
 const totalRowSchema = z.object({ total: z.number() });
 
 type JobRowType = z.infer<typeof jobRowSchema>;
@@ -90,6 +92,7 @@ const toItem = (row: unknown): GenerationItemRecordType & { index: number } => {
     sources: JSON.parse(item.sources) as GenerationSourceType[],
     resultName: item.result_name,
     resultFileId: item.result_file_id,
+    resultDeleted: item.result_deleted === 1,
   };
 };
 
@@ -128,6 +131,9 @@ export class SqliteGenerationJobsStoreAdapter implements IGenerationJobsStorePor
   private readonly updateJobStatement: StatementSync;
   private readonly updateItemStatement: StatementSync;
   private readonly setItemResultStatement: StatementSync;
+  private readonly selectItemByResultStatement: StatementSync;
+  private readonly markResultDeletedStatement: StatementSync;
+  private readonly bumpJobStatement: StatementSync;
   private readonly skipAllItemsStatement: StatementSync;
   private readonly deleteItemsStatement: StatementSync;
   private readonly deleteJobStatement: StatementSync;
@@ -200,6 +206,16 @@ export class SqliteGenerationJobsStoreAdapter implements IGenerationJobsStorePor
     this.setItemResultStatement = database.prepare(`
       UPDATE generation_job_items SET result_file_id = :resultFileId WHERE job_id = :jobId AND idx = :idx
     `);
+    this.selectItemByResultStatement = database.prepare(
+      'SELECT idx FROM generation_job_items WHERE job_id = :jobId AND result_file_id = :resultFileId',
+    );
+    this.markResultDeletedStatement = database.prepare(`
+      UPDATE generation_job_items SET result_file_id = NULL, result_deleted = 1
+      WHERE job_id = :jobId AND idx = :idx
+    `);
+    this.bumpJobStatement = database.prepare(
+      'UPDATE generation_jobs SET version = version + 1 WHERE id = :id',
+    );
     this.skipAllItemsStatement = database.prepare(
       "UPDATE generation_job_items SET status = 'skipped', error = NULL WHERE job_id = :jobId",
     );
@@ -378,6 +394,26 @@ export class SqliteGenerationJobsStoreAdapter implements IGenerationJobsStorePor
 
   async setItemResult(id: string, index: number, resultFileId: string): Promise<void> {
     this.setItemResultStatement.run({ jobId: id, idx: index, resultFileId });
+  }
+
+  async markResultDeleted(id: string, resultFileId: string): Promise<boolean> {
+    const index = this.database.transaction((): number | null => {
+      const row = this.selectItemByResultStatement.get({ jobId: id, resultFileId });
+      if (row === undefined) return null;
+
+      const { idx } = idxRowSchema.parse(row);
+      this.markResultDeletedStatement.run({ jobId: id, idx });
+      // новая версия — чтобы подписчики, открывшие поток раньше, не отбросили изменение
+      this.bumpJobStatement.run({ id });
+
+      return idx;
+    });
+    if (index === null) return false;
+
+    const row = this.selectItemStatement.get({ jobId: id, idx: index });
+    this.notify(this.readSummary(id), row === undefined ? [] : [toItem(row)]);
+
+    return true;
   }
 
   async delete(id: string): Promise<boolean> {

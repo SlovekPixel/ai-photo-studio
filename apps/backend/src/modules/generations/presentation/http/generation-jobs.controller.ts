@@ -19,6 +19,7 @@ import type { Response } from 'express';
 import { ZodResponse } from 'nestjs-zod';
 import type { Observable } from 'rxjs';
 import type { AuthUserType } from 'types/auth';
+import type { ResultFileDeletionResultType } from 'types/gallery';
 import type { GenerationJobsPageType, GenerationJobType } from 'types/generations';
 import { CurrentUser } from '~/core/auth/presentation/http/decorators/current-user.decorator';
 import {
@@ -27,6 +28,7 @@ import {
 } from '~/core/config/application/ports/validated-config.port';
 import { setLogComment } from '~/core/logger/presentation/http/helpers/request-log';
 import type { IGenerationJobsControllerPort } from '~/modules/generations/application/port/generation-jobs.controller.port';
+import { DeleteGenerationResultUseCase } from '~/modules/generations/application/use-cases/delete-generation-result.use-case';
 import { DeleteGenerationUseCase } from '~/modules/generations/application/use-cases/delete-generation.use-case';
 import { GetGenerationInputUseCase } from '~/modules/generations/application/use-cases/get-generation-input.use-case';
 import { GetGenerationJobUseCase } from '~/modules/generations/application/use-cases/get-generation-job.use-case';
@@ -38,7 +40,10 @@ import { GenerationJobIdParamDto } from '~/modules/generations/presentation/http
 import { GenerationJobDto } from '~/modules/generations/presentation/http/dto/generation-job.dto';
 import { GenerationJobsPageDto } from '~/modules/generations/presentation/http/dto/generation-jobs-page.dto';
 import { GenerationJobsQueryDto } from '~/modules/generations/presentation/http/dto/generation-jobs-query.dto';
+import { GenerationResultParamDto } from '~/modules/generations/presentation/http/dto/generation-result-param.dto';
+import { ResultFileDeletionResultDto } from '~/modules/generations/presentation/http/dto/result-file-deletion-result.dto';
 import { toEventStream } from '~/modules/generations/presentation/http/helpers/to-event-stream';
+import { DeleteGenerationResultSwagger } from '~/modules/generations/presentation/http/swagger/delete-generation-result.swagger';
 import { DeleteGenerationSwagger } from '~/modules/generations/presentation/http/swagger/delete-generation.swagger';
 import { GetGenerationInputSwagger } from '~/modules/generations/presentation/http/swagger/get-generation-input.swagger';
 import { GetGenerationJobSwagger } from '~/modules/generations/presentation/http/swagger/get-generation-job.swagger';
@@ -50,7 +55,7 @@ import { toFileResponse } from '~/shared/http/file-response';
 const EVENTS_HEARTBEAT_MS = 15_000;
 
 /**
- * Генерации: история, ход, остановка и удаление. Смотрят все вошедшие —
+ * Генерации: история, ход, остановка и удаление — целиком или по одному результату. Смотрят все вошедшие —
  * останавливают и удаляют автор и администратор.
  */
 @ApiTags('Generations')
@@ -64,6 +69,7 @@ export class GenerationJobsController implements IGenerationJobsControllerPort {
     private readonly getInputUseCase: GetGenerationInputUseCase,
     private readonly stopGeneration: StopGenerationUseCase,
     private readonly deleteGeneration: DeleteGenerationUseCase,
+    private readonly deleteGenerationResult: DeleteGenerationResultUseCase,
     private readonly watchJob: WatchGenerationJobUseCase,
   ) {}
 
@@ -129,6 +135,24 @@ export class GenerationJobsController implements IGenerationJobsControllerPort {
       response,
       `Удаление генерации «${GENERATION_WORKFLOW_TITLES[job.workflow]}» (${job.ownerLogin})`,
     );
+  }
+
+  @Delete(':id/results/:fileId')
+  @DeleteGenerationResultSwagger()
+  @ZodResponse({ status: HttpStatus.OK, type: ResultFileDeletionResultDto })
+  async deleteResult(
+    @Param() { id, fileId }: GenerationResultParamDto,
+    @CurrentUser() user: AuthUserType,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<ResultFileDeletionResultType> {
+    const { job, file, result } = await this.deleteGenerationResult.execute(id, fileId, user);
+
+    setLogComment(
+      response,
+      `Удаление результата «${file.name}» генерации «${GENERATION_WORKFLOW_TITLES[job.workflow]}» (${job.ownerLogin})`,
+    );
+
+    return result;
   }
 
   @Sse(':id/events')

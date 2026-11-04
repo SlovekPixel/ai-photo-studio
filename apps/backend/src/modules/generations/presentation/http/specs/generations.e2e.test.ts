@@ -3,6 +3,7 @@ import type {
   PhotoSetDetailsType,
   PhotoSetsListType,
   PhotoSetType,
+  ResultFileDeletionResultType,
   ResultRunDetailsType,
 } from 'types/gallery';
 import type {
@@ -106,6 +107,8 @@ describe('Generations API (e2e)', () => {
 
   /** ID генерации обложек администратора — её смотрят и удаляют тесты истории. */
   let coversJobId: string;
+  /** ID воронки Марии — из неё удаляют результат по одному. */
+  let funnelJobId: string;
 
   beforeAll(async () => {
     fake = await startFakeComfy();
@@ -148,6 +151,7 @@ describe('Generations API (e2e)', () => {
       createClient(app).get('/api/generations/status'),
       createClient(app).get('/api/generations/jobs'),
       createClient(app).get(`/api/generations/jobs/${MISSING_ID}/events`),
+      createClient(app).delete(`/api/generations/jobs/${MISSING_ID}/results/${MISSING_ID}`),
       createClient(app)
         .post('/api/generations/gpt-covers')
         .attach('baseImage', PNG_BYTES, 'base.png'),
@@ -259,6 +263,7 @@ describe('Generations API (e2e)', () => {
         .map((key) => key.slice(prefix.length))
         .sort(),
     ).toEqual([1, 2, 3, 4, 5].map((n) => `funnel_0000${n}_.png`));
+    funnelJobId = started.body.id;
   });
 
   describe('Проверка формы до постановки в очередь', () => {
@@ -356,7 +361,11 @@ describe('Generations API (e2e)', () => {
             { kind: 'input', field: 'baseImage' },
             { kind: 'photo', setId: photos.id, setName: 'Осень', photoId: photoIds[index], name },
           ],
-          result: { name, fileId: run.files.find((file) => file.name === name)!.id },
+          result: {
+            name,
+            fileId: run.files.find((file) => file.name === name)!.id,
+            deleted: false,
+          },
         })),
       );
 
@@ -383,6 +392,57 @@ describe('Generations API (e2e)', () => {
         'Остановить и удалить генерацию может её автор или администратор',
       );
       expect((await asMaria().get(`/api/generations/jobs/${coversJobId}/events`)).status).toBe(200);
+    });
+
+    it('Должен удалять один результат — из галереи и с пометкой в истории — только автору и администратору', async () => {
+      const usage = async () =>
+        ((await asAdmin().get('/api/photo-sets')).body as PhotoSetsListType).usage.usedBytes;
+      const resultUrl = (jobId: string, fileId: string) =>
+        `/api/generations/jobs/${jobId}/results/${fileId}`;
+
+      // генерацию обложек запускал администратор — Марии её результаты не удалить
+      const covers = await jobOf(coversJobId);
+      const forbidden = await asMaria().delete(
+        resultUrl(coversJobId, covers.items[0]!.result!.fileId!),
+      );
+      expect(forbidden.status).toBe(403);
+
+      const funnel = await jobOf(funnelJobId);
+      const { name, fileId } = funnel.items[0]!.result!;
+      const usedBefore = await usage();
+
+      const response = await asMaria().delete(resultUrl(funnelJobId, fileId!)).expect(200);
+
+      const result = response.body as ResultFileDeletionResultType;
+      expect(result.run).toMatchObject({ id: funnelJobId, filesCount: 4 });
+      expect(result.usage.usedBytes).toBe(usedBefore - RESULT_BYTES.length);
+      expect(s3.objects.has(`upload/Осень/results/${funnel.results.folder}/${name}`)).toBe(false);
+      // в галерее его больше нет
+      const run = (await asMaria().get(`/api/photo-sets/${photos.id}/runs/${funnelJobId}`))
+        .body as ResultRunDetailsType;
+      expect(run.files.map((file) => file.name)).not.toContain(name);
+      // а в истории задача осталась — без файла и с пометкой; остальные не тронуты
+      const after = await jobOf(funnelJobId);
+      expect(after.counts.done).toBe(5);
+      expect(after.items[0]).toMatchObject({
+        status: 'done',
+        result: { name, fileId: null, deleted: true },
+      });
+      expect(after.items[1]!.result).toMatchObject({ deleted: false });
+      expect(after.items[1]!.result!.fileId).not.toBeNull();
+      // второй раз удалять нечего
+      expect((await asMaria().delete(resultUrl(funnelJobId, fileId!))).status).toBe(404);
+
+      const comments = (
+        (
+          await asAdmin().get(
+            `/api/logs?search=${encodeURIComponent(`Удаление результата «${name}»`)}`,
+          )
+        ).body as { items: { comment?: string }[] }
+      ).items.map(({ comment }) => comment);
+      expect(comments).toEqual([
+        `Удаление результата «${name}» генерации «Воронка (Nano Banana 2)» (maria)`,
+      ]);
     });
 
     it('Должен удалять генерацию вместе с её результатами и изображениями формы', async () => {

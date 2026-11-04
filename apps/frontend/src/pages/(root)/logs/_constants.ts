@@ -33,5 +33,5 @@ export const getStatusColor = (statusCode: number): string => {
 export const PERIOD_PRESETS: { label: string; value: () => [Dayjs, Dayjs] }[] = [
   { label: 'Последний час', value: () => [dayjs().subtract(1, 'hour'), dayjs()] },
   { label: 'Сегодня', value: () => [dayjs().startOf('day'), dayjs()] },
-  { label: 'Последние 36 часов', value: () => [dayjs().subtract(36, 'hour'), dayjs()] },
+  { label: 'Последние 24 часа', value: () => [dayjs().subtract(24, 'hour'), dayjs()] },
 ];

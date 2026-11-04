@@ -1,5 +1,6 @@
 import CameraOutlined from '@ant-design/icons/es/icons/CameraOutlined';
 import FileSearchOutlined from '@ant-design/icons/es/icons/FileSearchOutlined';
+import HistoryOutlined from '@ant-design/icons/es/icons/HistoryOutlined';
 import PictureOutlined from '@ant-design/icons/es/icons/PictureOutlined';
 import TeamOutlined from '@ant-design/icons/es/icons/TeamOutlined';
 import { GENERATION_WORKFLOW_TITLES, GENERATION_WORKFLOWS } from 'constants/generations';
@@ -30,14 +31,16 @@ export const MENU_ITEMS: MenuItemConfig[] = [
     key: 'generations',
     label: 'Генерация изображений',
     icon: <PictureOutlined />,
-    children: [
-      ...GENERATION_WORKFLOWS.map((workflow): MenuLinkConfig => ({
-        path: `/generations/${workflow}`,
-        label: GENERATION_WORKFLOW_TITLES[workflow],
-      })),
-      // все генерации всех пользователей: что было на входе и что получилось
-      { path: '/generations/history', label: 'История генераций' },
-    ],
+    children: GENERATION_WORKFLOWS.map((workflow): MenuLinkConfig => ({
+      path: `/generations/${workflow}`,
+      label: GENERATION_WORKFLOW_TITLES[workflow],
+    })),
+  },
+  {
+    // все генерации всех пользователей: что было на входе и что получилось
+    path: '/generations/history',
+    label: 'История генераций',
+    icon: <HistoryOutlined />,
   },
   {
     // наборы фото с компьютера пользователя, общие для всех
@@ -46,15 +49,15 @@ export const MENU_ITEMS: MenuItemConfig[] = [
     icon: <CameraOutlined />,
   },
   {
-    path: '/logs',
-    label: 'Журналирование',
-    icon: <FileSearchOutlined />,
-    adminOnly: true,
-  },
-  {
     path: '/users',
     label: 'Пользователи',
     icon: <TeamOutlined />,
+    adminOnly: true,
+  },
+  {
+    path: '/logs',
+    label: 'Журналирование',
+    icon: <FileSearchOutlined />,
     adminOnly: true,
   },
 ];

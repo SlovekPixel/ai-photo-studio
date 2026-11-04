@@ -1,5 +1,7 @@
 import ArrowRightOutlined from '@ant-design/icons/es/icons/ArrowRightOutlined';
-import { Alert, Col, Empty, Flex, Row, Tag, Typography } from 'antd';
+import DeleteOutlined from '@ant-design/icons/es/icons/DeleteOutlined';
+import { useRequest } from 'ahooks';
+import { Alert, Button, Col, Empty, Flex, Popconfirm, Row, Tag, Typography } from 'antd';
 import { GENERATION_INPUT_TITLES } from 'constants/generations';
 import type { GenerationJobType, GenerationSourceType } from 'types/generations';
 import { ITEM_STATUS_META } from '../../_constants';
@@ -9,6 +11,8 @@ import { AuthImage } from './AuthImage';
 interface ItemViewerProps {
   job: GenerationJobType;
   item: NumberedItemType;
+  /** Удалить результат задачи — автору генерации и администратору. */
+  onDeleteResult?: (item: NumberedItemType) => Promise<void>;
 }
 
 const STAGE_HEIGHT = 360;
@@ -40,8 +44,9 @@ const SourceCaption = ({
 const sourceAlt = (source: GenerationSourceType) =>
   source.kind === 'photo' ? source.name : GENERATION_INPUT_TITLES[source.field];
 
-/** Что вместо результата: ещё не готов, не получился или не запускался. */
+/** Что вместо результата: удалён, ещё не готов, не получился или не запускался. */
 const NoResult = ({ item }: { item: NumberedItemType }) => {
+  if (item.result?.deleted) return <Empty description={`Результат «${item.result.name}» удалён`} />;
   if (item.status === 'failed' && item.error)
     return (
       <Alert
@@ -74,9 +79,14 @@ const NoResult = ({ item }: { item: NumberedItemType }) => {
 };
 
 /** Одна задача: что ушло на вход (фото, изображения формы, промпт) → что получилось. */
-export const ItemViewer = ({ job, item }: ItemViewerProps) => {
+export const ItemViewer = ({ job, item, onDeleteResult }: ItemViewerProps) => {
   const prompt = item.prompt ?? job.prompt;
   const fileId = item.result?.fileId;
+  const { run: removeResult, loading: removing } = useRequest(
+    async () => onDeleteResult?.(item),
+    // текст ошибки уже показан глобальным toast из apiInstance
+    { manual: true, onError: () => undefined },
+  );
 
   return (
     <Row gutter={[24, 24]} align="stretch">
@@ -146,9 +156,26 @@ export const ItemViewer = ({ job, item }: ItemViewerProps) => {
                 height={STAGE_HEIGHT}
                 missingText="Результат удалён"
               />
-              <Typography.Text strong ellipsis={{ tooltip: item.result!.name }}>
-                {item.result!.name}
-              </Typography.Text>
+              <Flex justify="space-between" align="center" gap="small">
+                <Typography.Text strong ellipsis={{ tooltip: item.result!.name }}>
+                  {item.result!.name}
+                </Typography.Text>
+                {onDeleteResult ? (
+                  // своё подтверждение у каждой задачи: перешли к другой — открытое закрывается
+                  <Popconfirm
+                    key={fileId}
+                    title={`Удалить «${item.result!.name}»?`}
+                    description="Файл удалится с сервера безвозвратно"
+                    okText="Удалить"
+                    okButtonProps={{ danger: true }}
+                    onConfirm={removeResult}
+                  >
+                    <Button danger icon={<DeleteOutlined />} loading={removing}>
+                      Удалить фото
+                    </Button>
+                  </Popconfirm>
+                ) : null}
+              </Flex>
             </>
           ) : (
             <NoResult item={item} />

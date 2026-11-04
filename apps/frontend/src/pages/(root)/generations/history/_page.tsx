@@ -1,4 +1,4 @@
-import { Breadcrumb, Card, Typography } from 'antd';
+import { Card, Typography } from 'antd';
 import { HistoryFilters } from './_components/HistoryFilters';
 import { HistoryTable } from './_components/HistoryTable';
 import { useGenerationsHistory } from './_hooks/useGenerationsHistory';
@@ -9,13 +9,7 @@ export const GenerationsHistoryPage = () => {
 
   return (
     <>
-      <Breadcrumb items={[{ title: 'Генерация изображений' }, { title: 'История генераций' }]} />
       <Typography.Title level={2}>История генераций</Typography.Title>
-      <Typography.Paragraph type="secondary">
-        Генерации всех пользователей. Откройте генерацию, чтобы посмотреть, что было на входе каждой
-        задачи — фото, изображения из формы и промпт — и что получилось. Остановить и удалить
-        генерацию может её автор или администратор.
-      </Typography.Paragraph>
 
       <Card>
         <HistoryFilters

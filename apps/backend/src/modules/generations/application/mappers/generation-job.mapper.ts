@@ -25,13 +25,15 @@ export const toGenerationItem = ({
   sources,
   resultName,
   resultFileId,
+  resultDeleted,
 }: GenerationItemRecordType): GenerationItemType => ({
   label,
   status,
   error,
   prompt,
   sources,
-  result: resultName === null ? null : { name: resultName, fileId: resultFileId },
+  result:
+    resultName === null ? null : { name: resultName, fileId: resultFileId, deleted: resultDeleted },
 });
 
 /** Сводка для того, кто смотрит: остановить и удалить генерацию могут автор и администратор. */

@@ -37,7 +37,7 @@ describe('configSchema', () => {
       GENERATION_MAX_ACTIVE_JOBS: 1,
       REDIS_URL: 'redis://127.0.0.1:6379',
       LOG_LEVEL: 'log',
-      LOG_RETENTION: 36 * HOUR,
+      LOG_RETENTION: 24 * HOUR,
       LOG_CLEANUP_INTERVAL: HOUR,
       ENABLE_SWAGGER: false,
     });

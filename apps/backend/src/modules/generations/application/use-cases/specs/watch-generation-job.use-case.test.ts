@@ -129,6 +129,7 @@ describe('Ход генерации и доступ к ней', () => {
       closeQueued: (...args) => store.closeQueued(...args),
       update: (...args) => store.update(...args),
       setItemResult: (...args) => store.setItemResult(...args),
+      markResultDeleted: (...args) => store.markResultDeleted(...args),
       delete: (...args) => store.delete(...args),
       subscribe: (...args) => store.subscribe(...args),
       findById: async (id) => {

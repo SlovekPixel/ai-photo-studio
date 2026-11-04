@@ -1,4 +1,4 @@
-import type { PhotoSetsListType } from 'types/gallery';
+import type { PhotoSetsListType, ResultFileDeletionResultType } from 'types/gallery';
 import type {
   CoversGenerationType,
   FunnelAdaptiveGenerationType,
@@ -42,6 +42,10 @@ export const stopGenerationJob = async (id: string) =>
 export const deleteGenerationJob = async (id: string) => {
   await api.delete(`generations/jobs/${id}`);
 };
+
+/** Один результат: из папки генерации в наборе, а в истории задача остаётся с пометкой «удалён». */
+export const deleteGenerationResult = async (id: string, fileId: string) =>
+  api.delete(`generations/jobs/${id}/results/${fileId}`).json<ResultFileDeletionResultType>();
 
 /**
  * Файл для просмотра: фото набора, изображение формы или результат. <img> не умеет слать access-токен,

@@ -1,5 +1,5 @@
 import { useRequest } from 'ahooks';
-import { Form, Input } from 'antd';
+import { Form, Input, Typography } from 'antd';
 import type { PhotoSetType } from 'types/gallery';
 import type { FunnelAdaptiveGenerationType, GenerationJobType } from 'types/generations';
 import { startFunnelAdaptive } from '../../_api';
@@ -37,6 +37,10 @@ export const FunnelAdaptiveForm = ({
       disabled={disabled}
       onFinish={run}
     >
+      <Typography.Paragraph type="secondary">
+        Каждое фото набора 1 проходит в паре с каждым фото набора 2, промпт у всех пар один и тот
+        же. На каждую пару — одна картинка.
+      </Typography.Paragraph>
       <Form.Item name="firstSetId" label="Набор 1" rules={photoSetRules('Выберите первый набор')}>
         <PhotoSetSelect sets={photoSets} loading={photoSetsLoading} />
       </Form.Item>

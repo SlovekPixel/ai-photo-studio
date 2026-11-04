@@ -7,7 +7,6 @@ import type {
   PhotoSetsListType,
   PhotoSetType,
   PhotosUploadResultType,
-  ResultFileDeletionResultType,
   ResultRunArchiveTicketType,
   ResultRunDetailsType,
   StorageUsageType,
@@ -16,6 +15,7 @@ import type { CreatedInviteType } from 'types/users';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type FakeS3Type, startFakeS3 } from '~/core/storage/specs/fake-s3-server';
 import { CreateResultRunUseCase } from '~/modules/gallery/application/use-cases/create-result-run.use-case';
+import { DeleteResultFileUseCase } from '~/modules/gallery/application/use-cases/delete-result-file.use-case';
 import { SaveResultFileUseCase } from '~/modules/gallery/application/use-cases/save-result-file.use-case';
 import {
   createClient,
@@ -115,7 +115,6 @@ describe('Gallery API (e2e)', () => {
         .post(`/api/photo-sets/${id}/photos/copy`)
         .send({ sourceSetId: id, photoIds: [id] }),
       createClient(app).post(`/api/photo-sets/${id}/runs/${id}/archive-ticket`),
-      createClient(app).delete(`/api/photo-sets/${id}/runs/${id}/files/${id}`),
       createClient(app).delete(`/api/photo-sets/${id}`),
     ];
 
@@ -511,35 +510,26 @@ describe('Gallery API (e2e)', () => {
       );
     });
 
-    it('Должен удалять один результат — архив уже без него — только автору генерации и администратору', async () => {
+    it('Должен удалять результаты по одному — архив и набор уже без них', async () => {
       const set = await createSet('Отбор результатов', 'ivan');
       const { runId, folder } = await createRun(set.id);
       const { files } = (await as('ivan').get(`/api/photo-sets/${set.id}/runs/${runId}`))
         .body as ResultRunDetailsType;
       const [first, second] = files;
-      const fileUrl = (fileId: string) => `/api/photo-sets/${set.id}/runs/${runId}/files/${fileId}`;
+      // HTTP-путь — у генераций (DELETE /api/generations/jobs/:id/results/:fileId): он же отмечает историю
+      const maria = { id: await userIdOf('maria'), login: 'maria', isAdmin: false };
+      const deleteResult = (fileId: string) =>
+        app.get(DeleteResultFileUseCase).execute(set.id, runId, fileId, maria);
 
-      // набор Ивана, но генерацию запускала Мария
-      const foreign = await as('ivan').delete(fileUrl(first!.id));
-      expect(foreign.status).toBe(403);
-      expect(foreign.body.message).toBe(
-        'Удалять результаты генерации может её автор или администратор',
-      );
-
-      const result = (await as('maria').delete(fileUrl(first!.id)).expect(200))
-        .body as ResultFileDeletionResultType;
+      const { result } = await deleteResult(first!.id);
       expect(result.run).toMatchObject({ id: runId, filesCount: 1, totalBytes: JPEG.length });
       expect(result.set).toMatchObject({ id: set.id, runsCount: 1 });
       expect(result.usage.usedBytes).toBeGreaterThan(0);
       expect(s3.objects.has(`upload/Отбор результатов/results/${folder}/a.png`)).toBe(false);
-      expect((await as('maria').get(fileUrl(first!.id))).status).toBe(404);
-      expect((await as('maria').delete(fileUrl(first!.id))).status).toBe(404);
       expect(
-        (
-          (await as('admin').get(`/api/logs?search=${encodeURIComponent('удалён из генерации')}`))
-            .body as { items: { comment?: string }[] }
-        ).items.map(({ comment }) => comment),
-      ).toContain(`Результат «a.png» удалён из генерации «${folder}» набора «Отбор результатов»`);
+        (await as('maria').get(`/api/photo-sets/${set.id}/runs/${runId}/files/${first!.id}`))
+          .status,
+      ).toBe(404);
 
       // архив собирается уже без удалённого
       const { ticket } = await requestTicket(set.id, runId);
@@ -549,10 +539,9 @@ describe('Gallery API (e2e)', () => {
       ]);
 
       // удалён последний результат — в галерее генерации больше нет
-      const last = (await as('admin').delete(fileUrl(second!.id)).expect(200))
-        .body as ResultFileDeletionResultType;
-      expect(last.run.filesCount).toBe(0);
-      expect(last.set.runsCount).toBe(0);
+      const last = await deleteResult(second!.id);
+      expect(last.result.run.filesCount).toBe(0);
+      expect(last.result.set.runsCount).toBe(0);
       expect(
         ((await as('ivan').get(`/api/photo-sets/${set.id}`)).body as PhotoSetDetailsType).runs,
       ).toEqual([]);

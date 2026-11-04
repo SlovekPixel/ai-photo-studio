@@ -23,10 +23,10 @@ describe('LogRetentionService', () => {
     vi.useRealTimers();
   });
 
-  it('Должен удалять записи старше 36 часов сразу при старте', () => {
+  it('Должен удалять записи старше 24 часов сразу при старте', () => {
     service.onModuleInit();
 
-    expect(store.deleteOlderThan).toHaveBeenCalledWith(new Date(NOW - 36 * HOUR));
+    expect(store.deleteOlderThan).toHaveBeenCalledWith(new Date(NOW - 24 * HOUR));
   });
 
   it('Должен повторять ротацию каждый час', async () => {
@@ -35,7 +35,7 @@ describe('LogRetentionService', () => {
     await vi.advanceTimersByTimeAsync(HOUR);
 
     expect(store.deleteOlderThan).toHaveBeenCalledTimes(2);
-    expect(store.deleteOlderThan).toHaveBeenLastCalledWith(new Date(NOW + HOUR - 36 * HOUR));
+    expect(store.deleteOlderThan).toHaveBeenLastCalledWith(new Date(NOW + HOUR - 24 * HOUR));
   });
 
   it('Должен переживать ошибку хранилища', async () => {
