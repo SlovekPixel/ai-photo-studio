@@ -48,9 +48,9 @@ describe('Журналирование', () => {
   });
 
   describe('Доступ', () => {
-    it('Должен открывать бургер-меню администратора и вести в журнал', async () => {
+    it('Должен не показывать журнал в бургер-меню администратора', async () => {
       useAuthStore.getState().setSession(createSession());
-      const router = renderApp('/');
+      renderApp('/');
       const user = userEvent.setup();
 
       await user.click(await screen.findByRole('button', { name: 'Открыть меню' }));
@@ -69,13 +69,17 @@ describe('Журналирование', () => {
         'История генераций',
         'Галерея',
         'Пользователи',
-        'Журналирование',
       ]);
+      expect(sideMenu.queryByText('Журналирование')).not.toBeInTheDocument();
+    });
 
-      await user.click(sideMenu.getByRole('menuitem', { name: /Журналирование/ }));
+    it('Должен открывать журнал администратору по прямой ссылке', async () => {
+      useAuthStore.getState().setSession(createSession());
+      const router = renderApp('/logs');
 
       expect(await screen.findByRole('heading', { name: 'Журналирование' })).toBeInTheDocument();
       expect(router.state.location.pathname).toBe('/logs');
+      expect(getLogs).toHaveBeenCalled();
     });
 
     it('Должен не показывать обычному пользователю админские разделы в меню', async () => {

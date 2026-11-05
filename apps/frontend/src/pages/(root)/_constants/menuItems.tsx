@@ -1,5 +1,4 @@
 import CameraOutlined from '@ant-design/icons/es/icons/CameraOutlined';
-import FileSearchOutlined from '@ant-design/icons/es/icons/FileSearchOutlined';
 import HistoryOutlined from '@ant-design/icons/es/icons/HistoryOutlined';
 import PictureOutlined from '@ant-design/icons/es/icons/PictureOutlined';
 import TeamOutlined from '@ant-design/icons/es/icons/TeamOutlined';
@@ -54,10 +53,5 @@ export const MENU_ITEMS: MenuItemConfig[] = [
     icon: <TeamOutlined />,
     adminOnly: true,
   },
-  {
-    path: '/logs',
-    label: 'Журналирование',
-    icon: <FileSearchOutlined />,
-    adminOnly: true,
-  },
+  // Журнал (/logs) в меню не показывается: администратор открывает его по прямой ссылке
 ];
