@@ -5,24 +5,22 @@ import { Alert, Button, Col, Empty, Flex, Popconfirm, Row, Tag, Typography } fro
 import { GENERATION_INPUT_TITLES } from 'constants/generations';
 import type { GenerationJobType, GenerationSourceType } from 'types/generations';
 import { ITEM_STATUS_META } from '../../_constants';
-import {
-  type NumberedItemType,
-  toResultPath,
-  toSourceKey,
-  toSourcePath,
-} from '../_helpers/historyItems';
+import { type NumberedItemType, toResultPath, toSourcePath } from '../_helpers/historyItems';
 import { AuthImage } from './AuthImage';
+import { RerunTaskButton } from './RerunTaskButton';
 
 interface ItemViewerProps {
   job: GenerationJobType;
   item: NumberedItemType;
   /** Удалить результат задачи — автору генерации и администратору. */
   onDeleteResult?: (item: NumberedItemType) => Promise<void>;
+  /** Перезапустить задачу с другим промптом — автору закончившейся генерации и администратору. */
+  onRerun?: (item: NumberedItemType, prompt: string) => Promise<void>;
 }
 
 const STAGE_HEIGHT = 360;
 
-/** Подпись исходника: имя фото или результата и набор, или поле формы и имя файла у пользователя. */
+/** Подпись исходника: имя фото и набор или поле формы и имя файла у пользователя. */
 const SourceCaption = ({
   job,
   source,
@@ -30,32 +28,24 @@ const SourceCaption = ({
   job: GenerationJobType;
   source: GenerationSourceType;
 }) =>
-  source.kind === 'input' ? (
+  source.kind === 'photo' ? (
+    <>
+      <Typography.Text strong ellipsis={{ tooltip: source.name }}>
+        {source.name}
+      </Typography.Text>
+      <Typography.Text type="secondary">набор «{source.setName}»</Typography.Text>
+    </>
+  ) : (
     <>
       <Typography.Text strong>{GENERATION_INPUT_TITLES[source.field]}</Typography.Text>
       <Typography.Text type="secondary" ellipsis>
         {job.inputs.find(({ field }) => field === source.field)?.name ?? ''}
       </Typography.Text>
     </>
-  ) : (
-    <>
-      <Typography.Text strong ellipsis={{ tooltip: source.name }}>
-        {source.name}
-      </Typography.Text>
-      <Typography.Text type="secondary">
-        {source.kind === 'result' ? 'результат генерации' : 'набор'} «{source.setName}»
-      </Typography.Text>
-    </>
   );
 
 const sourceAlt = (source: GenerationSourceType) =>
-  source.kind === 'input' ? GENERATION_INPUT_TITLES[source.field] : source.name;
-
-const SOURCE_MISSING_TEXT: Record<GenerationSourceType['kind'], string> = {
-  photo: 'Фото удалено вместе с набором',
-  result: 'Результат удалён',
-  input: 'Изображения уже нет',
-};
+  source.kind === 'photo' ? source.name : GENERATION_INPUT_TITLES[source.field];
 
 /** Что вместо результата: удалён, ещё не готов, не получился или не запускался. */
 const NoResult = ({ item }: { item: NumberedItemType }) => {
@@ -92,7 +82,7 @@ const NoResult = ({ item }: { item: NumberedItemType }) => {
 };
 
 /** Одна задача: что ушло на вход (фото, изображения формы, промпт) → что получилось. */
-export const ItemViewer = ({ job, item, onDeleteResult }: ItemViewerProps) => {
+export const ItemViewer = ({ job, item, onDeleteResult, onRerun }: ItemViewerProps) => {
   const prompt = item.prompt ?? job.prompt;
   const fileId = item.result?.fileId;
   const { run: removeResult, loading: removing } = useRequest(
@@ -110,12 +100,21 @@ export const ItemViewer = ({ job, item, onDeleteResult }: ItemViewerProps) => {
           </Typography.Title>
           <Flex gap="middle">
             {item.sources.map((source) => (
-              <Flex key={toSourceKey(source)} vertical gap={4} style={{ flex: 1, minWidth: 0 }}>
+              <Flex
+                key={source.kind === 'photo' ? source.photoId : source.field}
+                vertical
+                gap={4}
+                style={{ flex: 1, minWidth: 0 }}
+              >
                 <AuthImage
                   path={toSourcePath(job.id, source)}
                   alt={sourceAlt(source)}
                   height={item.sources.length > 1 ? STAGE_HEIGHT / 1.5 : STAGE_HEIGHT}
-                  missingText={SOURCE_MISSING_TEXT[source.kind]}
+                  missingText={
+                    source.kind === 'photo'
+                      ? 'Фото удалено вместе с набором'
+                      : 'Изображения уже нет'
+                  }
                 />
                 <SourceCaption job={job} source={source} />
               </Flex>
@@ -137,6 +136,18 @@ export const ItemViewer = ({ job, item, onDeleteResult }: ItemViewerProps) => {
           ) : null}
           {job.width !== null ? (
             <Typography.Text type="secondary">Ширина не меньше {job.width} px</Typography.Text>
+          ) : null}
+          {onRerun && prompt && item.sources.length > 0 ? (
+            <Flex>
+              {/* своё окно у каждой задачи: перешли к другой — промпт в окне тоже её */}
+              <RerunTaskButton
+                key={item.number}
+                workflow={job.workflow}
+                number={item.number}
+                prompt={prompt}
+                onRerun={(nextPrompt) => onRerun(item, nextPrompt)}
+              />
+            </Flex>
           ) : null}
         </Flex>
       </Col>

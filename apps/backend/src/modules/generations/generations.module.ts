@@ -13,10 +13,7 @@ import { GptFunnelAdaptiveScenario } from '~/modules/generations/application/sce
 import { NbpCoversScenario } from '~/modules/generations/application/scenarios/nbp-covers.scenario';
 import { NbpFunnelAdaptiveScenario } from '~/modules/generations/application/scenarios/nbp-funnel-adaptive.scenario';
 import { NbpFunnelScenario } from '~/modules/generations/application/scenarios/nbp-funnel.scenario';
-import {
-  GptEditScenario,
-  NbpEditScenario,
-} from '~/modules/generations/application/scenarios/result-edit.scenario';
+import { TaskRerunScenario } from '~/modules/generations/application/scenarios/task-rerun.scenario';
 import { UpscaleScenario } from '~/modules/generations/application/scenarios/upscale.scenario';
 import { CloudTaskService } from '~/modules/generations/application/services/cloud-task.service';
 import { GenerationInputsService } from '~/modules/generations/application/services/generation-inputs.service';
@@ -29,7 +26,7 @@ import { GetGenerationJobUseCase } from '~/modules/generations/application/use-c
 import { GetGenerationJobsUseCase } from '~/modules/generations/application/use-cases/get-generation-jobs.use-case';
 import { GetGenerationsStatusUseCase } from '~/modules/generations/application/use-cases/get-generations-status.use-case';
 import { StartGenerationUseCase } from '~/modules/generations/application/use-cases/start-generation.use-case';
-import { StartResultEditUseCase } from '~/modules/generations/application/use-cases/start-result-edit.use-case';
+import { StartTaskRerunUseCase } from '~/modules/generations/application/use-cases/start-task-rerun.use-case';
 import { StopGenerationUseCase } from '~/modules/generations/application/use-cases/stop-generation.use-case';
 import { StopOwnerGenerationsUseCase } from '~/modules/generations/application/use-cases/stop-owner-generations.use-case';
 import { WatchGenerationJobUseCase } from '~/modules/generations/application/use-cases/watch-generation-job.use-case';
@@ -41,8 +38,9 @@ import { GenerationsController } from '~/modules/generations/presentation/http/g
 
 /**
  * Генерация изображений через ComfyUI — перенос Python-версии (web/): те же настройки узлов
- * и раскладка результатов, мягкая остановка. Исходники — наборы галереи, результаты — в их results/,
- * точечная правка результата — в папку той же генерации. Всё выполняется в Comfy Cloud. Генерации ждут в очереди (BullMQ в Redis), записи о них — в SQLite.
+ * и раскладка результатов, мягкая остановка. Исходники — наборы галереи, результаты — в их results/;
+ * задачу закончившейся генерации можно перезапустить с другим промптом — в её же папку.
+ * Всё выполняется в Comfy Cloud. Генерации ждут в очереди (BullMQ в Redis), записи о них — в SQLite.
  */
 @Module({
   imports: [
@@ -56,7 +54,7 @@ import { GenerationsController } from '~/modules/generations/presentation/http/g
   controllers: [GenerationsController, GenerationJobsController],
   providers: [
     StartGenerationUseCase,
-    StartResultEditUseCase,
+    StartTaskRerunUseCase,
     GetGenerationJobsUseCase,
     GetGenerationJobUseCase,
     GetGenerationInputUseCase,
@@ -76,8 +74,7 @@ import { GenerationsController } from '~/modules/generations/presentation/http/g
     GptCoversScenario,
     GptFunnelAdaptiveScenario,
     UpscaleScenario,
-    NbpEditScenario,
-    GptEditScenario,
+    TaskRerunScenario,
     { provide: COMFY_CLOUD_PORT, useClass: HttpComfyCloudAdapter },
     { provide: GENERATION_JOBS_STORE_PORT, useClass: SqliteGenerationJobsStoreAdapter },
     { provide: GENERATION_QUEUE_PORT, useClass: BullmqGenerationQueueAdapter },

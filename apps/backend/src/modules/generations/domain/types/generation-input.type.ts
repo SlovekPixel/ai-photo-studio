@@ -1,7 +1,6 @@
 import type { ImageMimeType } from 'constants/images';
 import type {
   CoversGenerationType,
-  EditGenerationType,
   FunnelAdaptiveGenerationType,
   FunnelGenerationType,
   GenerationWorkflowType,
@@ -40,8 +39,6 @@ export interface GenerationRequestsType {
     secondImage?: UploadedImageType;
   };
   'seedvr2-upscale': UpscaleGenerationType;
-  'nbp-edit': EditGenerationType;
-  'gpt-edit': EditGenerationType;
 }
 
 /** Запуск, как он ждёт очереди в БД: файлы уже в хранилище, вместо них — ключи. */
@@ -55,9 +52,28 @@ export interface StoredInputsType {
     secondImage: StoredImageType | null;
   };
   'seedvr2-upscale': UpscaleGenerationType;
-  /** Правленый результат уже в хранилище — во входе только ссылка на него. */
-  'nbp-edit': EditGenerationType;
-  'gpt-edit': EditGenerationType;
 }
 
-export type StoredGenerationInputType = StoredInputsType[GenerationWorkflowType];
+/** Задача исходной генерации, которую перезапускают. Исходная — всегда массовая, не другой перезапуск. */
+export interface RerunRefType {
+  /** Исходная генерация: в её папку ложится новый результат. */
+  jobId: string;
+  /** Номер задачи в ней, с 0. */
+  itemIndex: number;
+  /** Номер, по которому сценарий выбрал ветку шаблона при исходном запуске: перезапуск идёт по той же. */
+  taskIndex: number;
+}
+
+/**
+ * Перезапуск одной задачи с другим промптом: сценарий — тот же (workflow генерации), изображения
+ * формы — те же файлы исходной генерации, фото наборов — из её задачи. Новый только промпт.
+ */
+export interface RerunInputType {
+  rerun: RerunRefType;
+  prompt: string;
+  baseImage?: StoredImageType;
+  firstImage?: StoredImageType;
+  secondImage?: StoredImageType | null;
+}
+
+export type StoredGenerationInputType = StoredInputsType[GenerationWorkflowType] | RerunInputType;

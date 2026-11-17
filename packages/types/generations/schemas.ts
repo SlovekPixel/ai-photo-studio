@@ -67,18 +67,13 @@ export const upscaleGenerationSchema = z.object({
 });
 
 /**
- * Точечная правка одного результата генерации: результат с промптом уходит в модель,
- * а правленый файл ложится в папку той же генерации рядом с исходным — <имя>_edit1.png.
+ * Перезапуск одной задачи закончившейся генерации с другим промптом: тот же сценарий, те же
+ * изображения и настройки. Результат ложится в папку той же генерации рядом с прежним.
  */
-export const editGenerationSchema = z.object({
-  runId: z.uuid('Некорректный ID генерации').meta({
-    title: 'Генерация, чей результат правится',
-    description: 'Правка ляжет в её папку в results/ набора',
-  }),
-  fileId: z.uuid('Некорректный ID результата').meta({ title: 'Результат, который правится' }),
+export const rerunTaskSchema = z.object({
   prompt: promptSchema.meta({
-    title: 'Что поменять',
-    example: 'Убери надпись в правом верхнем углу, остальное не трогай',
+    title: 'Новый промпт задачи',
+    example: 'Перекрась водолазку в тёмно-синий, остальное не меняй',
   }),
 });
 
@@ -114,7 +109,7 @@ export const generationInputFieldSchema = z
   .enum(GENERATION_INPUT_FIELDS)
   .meta({ title: 'Изображение из формы запуска' });
 
-/** Что ушло на вход задачи: фото набора, изображение из формы или результат генерации (у правки). */
+/** Что ушло на вход задачи: фото набора или изображение из формы. */
 export const generationSourceSchema = z.discriminatedUnion('kind', [
   z
     .object({
@@ -132,23 +127,6 @@ export const generationSourceSchema = z.discriminatedUnion('kind', [
     title: 'Изображение из формы',
     description: 'Файл — GET /generations/jobs/{id}/inputs/{field}',
   }),
-  z
-    .object({
-      kind: z.literal('result'),
-      setId: z.uuid(),
-      setName: z.string().meta({ title: 'Набор — на момент запуска', example: 'Осень 2026' }),
-      runId: z.uuid().meta({ title: 'Генерация, чей это результат' }),
-      fileId: z.uuid(),
-      name: z.string().meta({
-        title: 'Путь результата в папке генерации',
-        example: 'IMG_0001_00001_.png',
-      }),
-    })
-    .meta({
-      title: 'Результат генерации',
-      description:
-        'Вход правки. Файл — GET /photo-sets/{setId}/runs/{runId}/files/{fileId}, пока его не удалили',
-    }),
 ]);
 
 export const generationItemResultSchema = z.object({
@@ -198,8 +176,8 @@ export const generationResultsSchema = z.object({
   runId: z.uuid().meta({
     title: 'Генерация, в чьей папке лежат результаты',
     description:
-      'Обычно — сама генерация. У правки — генерация, чей результат правили: правка ложится в её папку. ' +
-      'Результаты в галерее — ?set={setId}&run={runId}',
+      'Обычно — сама генерация. У перезапуска задачи — генерация, чью задачу перезапустили: ' +
+      'результат ложится в её папку. Результаты в галерее — ?set={setId}&run={runId}',
   }),
   folder: z.string().nullable().meta({
     title: 'Папка генерации в results/ набора',
@@ -228,8 +206,20 @@ export const generationJobSummarySchema = z.object({
     description: 'У воронки — null: промпт у каждой задачи свой; у апскейла промпта нет',
   }),
   width: z.number().int().nullable().meta({ title: 'Минимальная ширина — только у апскейла' }),
+  rerunOf: z
+    .object({
+      jobId: z.uuid().meta({ title: 'Генерация, чью задачу перезапустили' }),
+      itemIndex: z.number().int().meta({ title: 'Номер задачи в ней, с 0' }),
+    })
+    .nullable()
+    .meta({
+      title: 'Перезапуск задачи другой генерации',
+      description:
+        'Та же задача с другим промптом: POST /generations/jobs/{jobId}/items/{itemIndex}/rerun. ' +
+        'null — обычная генерация',
+    }),
   canManage: z.boolean().meta({
-    title: 'Может ли текущий пользователь остановить и удалить генерацию',
+    title: 'Может ли текущий пользователь остановить, удалить генерацию и перезапускать её задачи',
     description: 'Автор и администратор; смотрят генерации все вошедшие',
   }),
 });

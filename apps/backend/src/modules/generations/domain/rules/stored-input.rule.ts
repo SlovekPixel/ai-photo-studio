@@ -1,5 +1,7 @@
 import { GENERATION_INPUT_FIELDS, type GenerationInputFieldName } from 'constants/generations';
 import type {
+  RerunInputType,
+  RerunRefType,
   StoredGenerationInputType,
   StoredImageType,
 } from '~/modules/generations/domain/types/generation-input.type';
@@ -15,7 +17,14 @@ export interface StoredInputFileType {
   image: StoredImageType;
 }
 
-/** Изображения формы генерации по полям — в порядке полей формы. */
+/** Перезапуск задачи другой генерации, а не запуск сценария из формы. */
+export const isRerunInput = (input: StoredGenerationInputType): input is RerunInputType =>
+  'rerun' in input;
+
+/**
+ * Изображения формы генерации по полям — в порядке полей формы. У перезапуска это файлы
+ * исходной генерации: лежат под её ID и удаляются вместе с ней.
+ */
 export const storedImagesOf = (input: StoredGenerationInputType): StoredInputFileType[] => {
   const fields = input as Partial<Record<GenerationInputFieldName, StoredImageType | null>>;
 
@@ -32,10 +41,16 @@ export const hasStoredImages = (input: StoredGenerationInputType): boolean =>
 
 /**
  * В чьей папке results/ лежат результаты генерации. Обычно — в своей: у папки и генерации один ID.
- * Правка пишет в папку генерации, чей результат правит, — её ID у правки во входе.
+ * Перезапуск задачи пишет в папку исходной генерации.
  */
 export const resultsRunOf = (jobId: string, input: StoredGenerationInputType): string =>
-  'runId' in input ? input.runId : jobId;
+  isRerunInput(input) ? input.rerun.jobId : jobId;
+
+/** Чью задачу перезапускает генерация — для истории; null — обычный запуск. */
+export const rerunOf = (
+  input: StoredGenerationInputType,
+): Pick<RerunRefType, 'jobId' | 'itemIndex'> | null =>
+  isRerunInput(input) ? { jobId: input.rerun.jobId, itemIndex: input.rerun.itemIndex } : null;
 
 /** Общие настройки генерации для истории: промпт (у воронки он у каждой задачи свой) и ширина апскейла. */
 export const describeInput = (

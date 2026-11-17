@@ -8,6 +8,7 @@ import type {
   GenerationJobsQueryType,
   GenerationJobType,
   GenerationsStatusType,
+  RerunTaskType,
   UpscaleGenerationType,
 } from 'types/generations';
 import { api, type ApiContext } from '~/apiInstance';
@@ -42,6 +43,15 @@ export const stopGenerationJob = async (id: string) =>
 export const deleteGenerationJob = async (id: string) => {
   await api.delete(`generations/jobs/${id}`);
 };
+
+/**
+ * Задача закончившейся генерации ещё раз — тем же сценарием, на тех же изображениях, с другим промптом.
+ * Это новая генерация в очереди; результат ляжет в папку исходной рядом с прежним. index — с 0.
+ */
+export const rerunGenerationTask = async (id: string, index: number, payload: RerunTaskType) =>
+  api
+    .post(`generations/jobs/${id}/items/${index}/rerun`, { json: payload })
+    .json<GenerationJobType>();
 
 /** Один результат: из папки генерации в наборе, а в истории задача остаётся с пометкой «удалён». */
 export const deleteGenerationResult = async (id: string, fileId: string) =>

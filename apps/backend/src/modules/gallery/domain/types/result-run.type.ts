@@ -47,15 +47,6 @@ export type NewResultFileType = Pick<
  */
 export type NewRunInputType = NewResultFileType;
 
-/** Результат генерации как исходник правки: где он лежит и какие имена в его папке уже заняты. */
-export interface ResultFileSourceType {
-  set: { id: string; name: string };
-  run: Pick<ResultRunRecordType, 'id' | 'folder'>;
-  file: Pick<ResultFileRecordType, 'id' | 'name' | 'storageKey' | 'mimeType'>;
-  /** Пути всех результатов папки: правка ляжет туда же под свободным именем. */
-  takenNames: string[];
-}
-
 /** Исходники набора для генерации: имена фото и ключи в хранилище. */
 export interface PhotoSetSourcesType {
   id: string;

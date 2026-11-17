@@ -22,7 +22,7 @@ import { DiscardEmptyResultRunUseCase } from '~/modules/gallery/application/use-
 import { GetPhotoFileUseCase } from '~/modules/gallery/application/use-cases/get-photo-file.use-case';
 import { GetPhotoSetSourcesUseCase } from '~/modules/gallery/application/use-cases/get-photo-set-sources.use-case';
 import { GetPhotoSetUseCase } from '~/modules/gallery/application/use-cases/get-photo-set.use-case';
-import { GetResultFileSourceUseCase } from '~/modules/gallery/application/use-cases/get-result-file-source.use-case';
+import { GetResultRunFileNamesUseCase } from '~/modules/gallery/application/use-cases/get-result-run-file-names.use-case';
 import { GetPhotoSetsUseCase } from '~/modules/gallery/application/use-cases/get-photo-sets.use-case';
 import { GetResultFileUseCase } from '~/modules/gallery/application/use-cases/get-result-file.use-case';
 import { GetResultRunArchiveUseCase } from '~/modules/gallery/application/use-cases/get-result-run-archive.use-case';
@@ -40,8 +40,8 @@ import { PhotoSetsController } from '~/modules/gallery/presentation/http/photo-s
 /**
  * Галерея: наборы фото, общие для всех вошедших. Папка с компьютера пользователя грузится частями,
  * каждое фото проверяется по содержимому. Генерации кладут результаты в results/ набора,
- * их можно скачать одним ZIP, а точечные правки ложатся в папку той же генерации. Опись и объёмы — в SQLite, файлы — в бакете S3 Selectel (core/storage),
- * пропуска на скачивание — в Redis.
+ * их можно скачать одним ZIP; перезапуск задачи кладёт новый результат в папку той же генерации.
+ * Опись и объёмы — в SQLite, файлы — в бакете S3 Selectel (core/storage), пропуска на скачивание — в Redis.
  */
 @Module({
   imports: [DatabaseModule, StorageModule, RateLimitModule, RedisModule],
@@ -63,7 +63,7 @@ import { PhotoSetsController } from '~/modules/gallery/presentation/http/photo-s
     CreateResultRunArchiveTicketUseCase,
     GetResultRunArchiveUseCase,
     GetPhotoSetSourcesUseCase,
-    GetResultFileSourceUseCase,
+    GetResultRunFileNamesUseCase,
     CreateResultRunUseCase,
     AttachRunInputsUseCase,
     SaveResultFileUseCase,
@@ -86,8 +86,8 @@ import { PhotoSetsController } from '~/modules/gallery/presentation/http/photo-s
     DeleteResultRunUseCase,
     // результат по одному удаляют через генерации: так и история знает, что файла больше нет
     DeleteResultFileUseCase,
-    // точечная правка берёт результат генерации и кладёт правленый файл в ту же папку
-    GetResultFileSourceUseCase,
+    // перезапуск задачи кладёт новый результат в папку той же генерации под свободным именем
+    GetResultRunFileNamesUseCase,
     DeleteRunFilesUseCase,
   ],
 })

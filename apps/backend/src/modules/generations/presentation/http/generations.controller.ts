@@ -14,10 +14,8 @@ import type {
 } from '~/modules/generations/application/port/generations.controller.port';
 import { GetGenerationsStatusUseCase } from '~/modules/generations/application/use-cases/get-generations-status.use-case';
 import { StartGenerationUseCase } from '~/modules/generations/application/use-cases/start-generation.use-case';
-import { StartResultEditUseCase } from '~/modules/generations/application/use-cases/start-result-edit.use-case';
 import { ImagesUpload } from '~/modules/generations/presentation/http/decorators/images-upload.decorator';
 import { CoversGenerationDto } from '~/modules/generations/presentation/http/dto/covers-generation.dto';
-import { EditGenerationDto } from '~/modules/generations/presentation/http/dto/edit-generation.dto';
 import { FunnelAdaptiveGenerationDto } from '~/modules/generations/presentation/http/dto/funnel-adaptive-generation.dto';
 import { FunnelGenerationDto } from '~/modules/generations/presentation/http/dto/funnel-generation.dto';
 import { GenerationJobDto } from '~/modules/generations/presentation/http/dto/generation-job.dto';
@@ -26,7 +24,6 @@ import { UpscaleGenerationDto } from '~/modules/generations/presentation/http/dt
 import { toUploadedImage } from '~/modules/generations/presentation/http/helpers/uploaded-files';
 import { GetGenerationsStatusSwagger } from '~/modules/generations/presentation/http/swagger/get-generations-status.swagger';
 import { StartGenerationSwagger } from '~/modules/generations/presentation/http/swagger/start-generation.swagger';
-import { StartResultEditSwagger } from '~/modules/generations/presentation/http/swagger/start-result-edit.swagger';
 
 const COVERS_FORM = { schema: coversGenerationSchema, files: { baseImage: true } };
 const FUNNEL_FORM = { schema: funnelGenerationSchema, files: { image1: true, image2: false } };
@@ -43,8 +40,7 @@ const logStart = (response: Response, job: GenerationJobType): GenerationJobType
 };
 
 /**
- * Запуск генераций — по эндпоинту на сценарий (вкладку Python-версии) и на модель точечной правки.
- * Генерации запускают все вошедшие, правку — автор правимой генерации и администратор.
+ * Запуск генераций — по эндпоинту на сценарий (вкладку Python-версии). Доступно всем вошедшим.
  * Генерация встаёт в очередь: выполняются по одной, у пользователя — одна за раз.
  */
 @ApiTags('Generations')
@@ -53,7 +49,6 @@ export class GenerationsController implements IGenerationsControllerPort {
   constructor(
     private readonly getStatusUseCase: GetGenerationsStatusUseCase,
     private readonly startGeneration: StartGenerationUseCase,
-    private readonly startResultEdit: StartResultEditUseCase,
   ) {}
 
   @Get('status')
@@ -177,27 +172,5 @@ export class GenerationsController implements IGenerationsControllerPort {
     @Res({ passthrough: true }) response: Response,
   ): Promise<GenerationJobType> {
     return logStart(response, await this.startGeneration.execute(user, 'seedvr2-upscale', body));
-  }
-
-  @Post('nbp-edit')
-  @StartResultEditSwagger('nbp-edit', 'Nano Banana 2; соотношение сторон — как у исходного')
-  @ZodResponse({ status: HttpStatus.CREATED, type: GenerationJobDto })
-  async startNbpEdit(
-    @Body() body: EditGenerationDto,
-    @CurrentUser() user: AuthUserType,
-    @Res({ passthrough: true }) response: Response,
-  ): Promise<GenerationJobType> {
-    return logStart(response, await this.startResultEdit.execute(user, 'nbp-edit', body));
-  }
-
-  @Post('gpt-edit')
-  @StartResultEditSwagger('gpt-edit', 'GPT Image 2; размер — как у исходного')
-  @ZodResponse({ status: HttpStatus.CREATED, type: GenerationJobDto })
-  async startGptEdit(
-    @Body() body: EditGenerationDto,
-    @CurrentUser() user: AuthUserType,
-    @Res({ passthrough: true }) response: Response,
-  ): Promise<GenerationJobType> {
-    return logStart(response, await this.startResultEdit.execute(user, 'gpt-edit', body));
   }
 }

@@ -1,19 +1,14 @@
 import { useLatest } from 'ahooks';
 import { Alert, App, Card, Col, Empty, Flex, Row, Spin, Typography } from 'antd';
-import type { GenerationEditWorkflowName } from 'constants/generations';
-import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import type { PhotoSetType, PhotoType, RejectedPhotoType } from 'types/gallery';
-import type { GenerationJobType } from 'types/generations';
 import { deleteGeneration, deletePhoto, deleteResultFile, renamePhotoSet } from './_api';
 import { AddPhotosButton } from './_components/AddPhotosButton';
-import { EditJobNotice } from './_components/EditJobNotice';
 import { NewPhotoSetForm } from './_components/NewPhotoSetForm';
 import { PhotoSelectionBar } from './_components/PhotoSelectionBar';
 import { PhotoSetPicker } from './_components/PhotoSetPicker';
 import { PhotoViewer } from './_components/PhotoViewer';
 import { RenamePhotoSetButton } from './_components/RenamePhotoSetButton';
-import { ResultEditModal } from './_components/ResultEditModal';
 import { StorageUsage } from './_components/StorageUsage';
 import { UploadProgress } from './_components/UploadProgress';
 import { UploadReport } from './_components/UploadReport';
@@ -23,7 +18,6 @@ import { usePhotoSelection } from './_hooks/usePhotoSelection';
 import { usePhotoSet } from './_hooks/usePhotoSet';
 import { usePhotoSets } from './_hooks/usePhotoSets';
 import { usePhotoSetUpload } from './_hooks/usePhotoSetUpload';
-import { useResultEdit } from './_hooks/useResultEdit';
 import { useResultRun } from './_hooks/useResultRun';
 import { useRunArchiveDownload } from './_hooks/useRunArchiveDownload';
 
@@ -46,22 +40,12 @@ export const GalleryPage = () => {
   // генерацию из адреса ищем среди генераций набора: чужая или удалённая не откроется
   const selectedRun =
     details.photoSet?.runs.find(({ id }) => id === searchParams.get('run')) ?? null;
-  const selectedRunIdRef = useLatest(selectedRun?.id ?? null);
   const resultRun = useResultRun(selected?.id ?? null, selectedRun?.id ?? null);
   const archive = useRunArchiveDownload();
   const selection = usePhotoSelection(selected?.id ?? null, details.photoSet?.photos ?? []);
   const upload = usePhotoSetUpload({
     onSetChanged: photoSets.upsert,
     onSetDeleted: photoSets.forget,
-  });
-  // результат, который сейчас правят (окно правки), и готовая правка, к которой перейти
-  const [editing, setEditing] = useState<PhotoType | null>(null);
-  const [focusResultId, setFocusResultId] = useState<string | null>(null);
-  const edit = useResultEdit((job) => {
-    // правка легла в папку генерации: у неё и набора новые числа, а в хранилище — меньше места
-    if (selectedRunIdRef.current === job.results.runId) resultRun.refresh();
-    if (selectedIdRef.current === job.results.setId) details.refresh();
-    photoSets.refresh();
   });
 
   const select = (setId: string | null, runId: string | null = null) => {
@@ -98,34 +82,6 @@ export const GalleryPage = () => {
     const report = await upload.startAppend(set, files, skipped);
     // набор открыт — дочитываем его фото, чтобы новые сразу листались
     if (report.uploaded > 0 && selectedIdRef.current === set.id) details.refresh();
-  };
-
-  const handleStartEdit = async (
-    runId: string,
-    file: PhotoType,
-    workflow: GenerationEditWorkflowName,
-    prompt: string,
-  ) => {
-    const job = await edit.start(workflow, { runId, fileId: file.id, prompt });
-
-    setEditing(null);
-    setFocusResultId(null);
-    void message.success(
-      job.queuePosition !== null && job.queuePosition > 1
-        ? `Правка в очереди: место ${job.queuePosition}`
-        : 'Правка запущена',
-    );
-  };
-
-  /** Готовая правка — среди результатов её генерации, сразу на экране. */
-  const handleShowEdit = (job: GenerationJobType) => {
-    select(job.results.setId, job.results.runId);
-    setFocusResultId(job.items[0]?.result?.fileId ?? null);
-  };
-
-  const handleCloseEdit = () => {
-    edit.dismiss();
-    setFocusResultId(null);
   };
 
   const handleDeletePhoto = async (setId: string, photo: PhotoType) => {
@@ -189,33 +145,18 @@ export const GalleryPage = () => {
         />
         {selectedRun ? (
           resultRun.run ? (
-            <>
-              {/* свой просмотр на каждую генерацию: номер начинается с первого */}
-              <PhotoViewer
-                key={selectedRun.id}
-                filesPath={toFilesPath(selected.id, selectedRun.id)}
-                photos={resultRun.run.files}
-                emptyText="Эта генерация ничего не сохранила"
-                onDelete={
-                  selectedRun.canDelete
-                    ? (file) => handleDeleteResult(selected.id, selectedRun.id, file)
-                    : undefined
-                }
-                // править результаты могут те же, кто может их удалять
-                onEdit={selectedRun.canDelete ? setEditing : undefined}
-                editDisabledReason={edit.active ? 'Дождитесь окончания текущей правки' : undefined}
-                focusPhotoId={focusResultId}
-              />
-              <ResultEditModal
-                file={editing}
-                filesPath={toFilesPath(selected.id, selectedRun.id)}
-                runWorkflow={selectedRun.workflow}
-                onCancel={() => setEditing(null)}
-                onSubmit={(workflow, prompt) =>
-                  handleStartEdit(selectedRun.id, editing!, workflow, prompt)
-                }
-              />
-            </>
+            // свой просмотр на каждую генерацию: номер начинается с первого
+            <PhotoViewer
+              key={selectedRun.id}
+              filesPath={toFilesPath(selected.id, selectedRun.id)}
+              photos={resultRun.run.files}
+              emptyText="Эта генерация ничего не сохранила"
+              onDelete={
+                selectedRun.canDelete
+                  ? (file) => handleDeleteResult(selected.id, selectedRun.id, file)
+                  : undefined
+              }
+            />
           ) : (
             <Loading />
           )
@@ -311,9 +252,6 @@ export const GalleryPage = () => {
               ) : null}
               {upload.report && appendReported ? (
                 <UploadReport report={upload.report} onClose={upload.dismissReport} />
-              ) : null}
-              {edit.job ? (
-                <EditJobNotice job={edit.job} onShow={handleShowEdit} onClose={handleCloseEdit} />
               ) : null}
               {renderViewer()}
             </Flex>

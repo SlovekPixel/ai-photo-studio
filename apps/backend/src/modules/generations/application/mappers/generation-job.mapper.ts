@@ -59,6 +59,7 @@ export const toGenerationJobSummary = (
   counts: job.counts,
   prompt: job.prompt,
   width: job.width,
+  rerunOf: job.rerunOf,
   canManage: canManageJob(job, viewer),
 });
 

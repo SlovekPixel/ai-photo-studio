@@ -183,31 +183,38 @@ describe('SqliteGenerationJobsStoreAdapter', () => {
     ]);
   });
 
-  it('Должен знать, что правка пишет в папку правимой генерации, и отмечать её удалённый результат', async () => {
-    const edited = newJob();
-    await store.create(edited);
-    await store.start(edited.id, START);
-    await store.update(edited.id, { status: 'completed', finishedAt: new Date() });
-    const edit = newJob({
-      workflow: 'nbp-edit',
+  it('Должен знать, что перезапуск задачи пишет в папку исходной генерации, и отмечать его удалённый результат', async () => {
+    const source = newJob();
+    await store.create(source);
+    await store.start(source.id, START);
+    await store.update(source.id, { status: 'completed', finishedAt: new Date() });
+    const rerun = newJob({
+      workflow: 'seedvr2-upscale',
       ownerId: IVAN.id,
       ownerLogin: IVAN.login,
-      input: { runId: edited.id, fileId: PHOTO_ID, prompt: 'убери надпись' },
-      items: [planItem('a_edit1.png')],
+      input: {
+        rerun: { jobId: source.id, itemIndex: 1, taskIndex: 1 },
+        prompt: 'перекрась водолазку',
+      },
+      items: [planItem('b_2.png')],
     });
-    await store.create(edit);
-    await store.start(edit.id, { ...START, items: [planItem('a_edit1.png')] });
-    await store.setItemResult(edit.id, 0, 'result-edit');
+    await store.create(rerun);
+    await store.start(rerun.id, { ...START, items: [planItem('b_2.png')] });
+    await store.setItemResult(rerun.id, 0, 'result-rerun');
 
-    await expect(store.findById(edited.id)).resolves.toMatchObject({ resultsRunId: edited.id });
-    await expect(store.findById(edit.id)).resolves.toMatchObject({
-      resultsRunId: edited.id,
-      prompt: 'убери надпись',
+    await expect(store.findById(source.id)).resolves.toMatchObject({
+      resultsRunId: source.id,
+      rerunOf: null,
+    });
+    await expect(store.findById(rerun.id)).resolves.toMatchObject({
+      resultsRunId: source.id,
+      rerunOf: { jobId: source.id, itemIndex: 1 },
+      prompt: 'перекрась водолазку',
     });
 
-    // правленый файл удалили из папки правимой генерации — отмечается задача правки
-    await expect(store.markResultDeleted('result-edit')).resolves.toBe(true);
-    expect((await store.findById(edit.id))!.items[0]).toMatchObject({
+    // файл перезапуска удалили из папки исходной генерации — отмечается задача перезапуска
+    await expect(store.markResultDeleted('result-rerun')).resolves.toBe(true);
+    expect((await store.findById(rerun.id))!.items[0]).toMatchObject({
       resultFileId: null,
       resultDeleted: true,
     });

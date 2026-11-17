@@ -10,7 +10,7 @@ import type { CreateResultRunUseCase } from '~/modules/gallery/application/use-c
 import type { DeleteResultRunUseCase } from '~/modules/gallery/application/use-cases/delete-result-run.use-case';
 import type { DiscardEmptyResultRunUseCase } from '~/modules/gallery/application/use-cases/discard-empty-result-run.use-case';
 import type { GetPhotoSetSourcesUseCase } from '~/modules/gallery/application/use-cases/get-photo-set-sources.use-case';
-import type { GetResultFileSourceUseCase } from '~/modules/gallery/application/use-cases/get-result-file-source.use-case';
+import type { GetResultRunFileNamesUseCase } from '~/modules/gallery/application/use-cases/get-result-run-file-names.use-case';
 import type { SaveResultFileUseCase } from '~/modules/gallery/application/use-cases/save-result-file.use-case';
 import type { PhotoSetSourcesType } from '~/modules/gallery/domain/types/result-run.type';
 import type { IComfyCloudPort } from '~/modules/generations/application/ports/comfy-cloud.port';
@@ -19,10 +19,7 @@ import { GptFunnelAdaptiveScenario } from '~/modules/generations/application/sce
 import { NbpCoversScenario } from '~/modules/generations/application/scenarios/nbp-covers.scenario';
 import { NbpFunnelAdaptiveScenario } from '~/modules/generations/application/scenarios/nbp-funnel-adaptive.scenario';
 import { NbpFunnelScenario } from '~/modules/generations/application/scenarios/nbp-funnel.scenario';
-import {
-  GptEditScenario,
-  NbpEditScenario,
-} from '~/modules/generations/application/scenarios/result-edit.scenario';
+import { TaskRerunScenario } from '~/modules/generations/application/scenarios/task-rerun.scenario';
 import { UpscaleScenario } from '~/modules/generations/application/scenarios/upscale.scenario';
 import { CloudTaskService } from '~/modules/generations/application/services/cloud-task.service';
 import { GenerationInputsService } from '~/modules/generations/application/services/generation-inputs.service';
@@ -86,8 +83,6 @@ export interface SavedResultType {
   runId: string;
   name: string;
   data: Buffer;
-  /** Где лежит файл: правка читает его оттуда. */
-  storageKey: string;
 }
 
 /** ID фото набора в тестах: по нему видно, что это за фото. */
@@ -109,7 +104,7 @@ export const createGenerationsKit = async (overrides: Partial<ConfigSchemaType> 
   const storage = new InMemoryFileStorage();
   const cloud = mock<IComfyCloudPort>();
   const photoSetSources = mock<GetPhotoSetSourcesUseCase>();
-  const resultFileSource = mock<GetResultFileSourceUseCase>();
+  const runFileNames = mock<GetResultRunFileNamesUseCase>();
   const createResultRun = mock<CreateResultRunUseCase>();
   const attachRunInputs = mock<AttachRunInputsUseCase>();
   const saveResultFile = mock<SaveResultFileUseCase>();
@@ -118,7 +113,7 @@ export const createGenerationsKit = async (overrides: Partial<ConfigSchemaType> 
   const checkUserActive = mock<CheckUserActiveUseCase>();
   checkUserActive.execute.mockResolvedValue(true);
 
-  const inputs = new GenerationInputsService(photoSetSources, resultFileSource);
+  const inputs = new GenerationInputsService(photoSetSources);
   const cloudTasks = new CloudTaskService(config, cloud, storage);
   const scenarios = new GenerationScenariosService(
     new NbpCoversScenario(inputs, cloudTasks),
@@ -127,8 +122,7 @@ export const createGenerationsKit = async (overrides: Partial<ConfigSchemaType> 
     new GptCoversScenario(inputs, cloudTasks),
     new GptFunnelAdaptiveScenario(inputs, cloudTasks),
     new UpscaleScenario(inputs, cloudTasks),
-    new NbpEditScenario(inputs, cloudTasks),
-    new GptEditScenario(inputs, cloudTasks),
+    new TaskRerunScenario(store, inputs, cloudTasks, runFileNames),
   );
   const runner = new GenerationRunnerService(
     store,
@@ -168,38 +162,23 @@ export const createGenerationsKit = async (overrides: Partial<ConfigSchemaType> 
   /** Папки генераций в галерее: ID генерации → набор и имя папки. */
   const runs = new Map<string, { setId: string; folder: string }>();
   const saved: SavedResultType[] = [];
+  // папка уже есть — та же: в неё пишет перезапуск задачи, как и в галерее
   createResultRun.execute.mockImplementation(async ({ runId, setId, workflow }) => {
-    const folder = `${workflow}_run`;
+    const folder = runs.get(runId)?.folder ?? `${workflow}_run`;
     runs.set(runId, { setId, folder });
 
     return folder;
   });
   saveResultFile.execute.mockImplementation(async (runId, name, data) => {
-    // ID и запись — до первого await: задачи сохраняют результаты параллельно
     const id = `result-${saved.length + 1}`;
-    const storageKey = `results/${runId}/${name}`;
-    saved.push({ id, runId, name, data, storageKey });
-    await storage.put(storageKey, data, 'image/png');
+    saved.push({ id, runId, name, data });
 
     return id;
   });
-  // результат для правки — из сохранённых: так правят то, что генерация действительно сохранила
-  resultFileSource.execute.mockImplementation(async (runId, fileId) => {
-    const run = runs.get(runId);
-    const set = run && sets.get(run.setId);
-    if (!run || !set) return 'run-not-found';
-
-    const files = saved.filter((result) => result.runId === runId);
-    const file = files.find(({ id }) => id === fileId);
-    if (!file) return 'file-not-found';
-
-    return {
-      set: { id: set.id, name: set.name },
-      run: { id: runId, folder: run.folder },
-      file: { id: file.id, name: file.name, storageKey: file.storageKey, mimeType: 'image/png' },
-      takenNames: files.map(({ name }) => name),
-    };
-  });
+  // занятые имена папки — из сохранённых результатов, как опись галереи
+  runFileNames.execute.mockImplementation(async (runId) =>
+    saved.filter((result) => result.runId === runId).map(({ name }) => name),
+  );
 
   let promptNumber = 0;
   cloud.uploadImage.mockImplementation(async ({ fileName }) => `cloud-${fileName}`);
@@ -229,7 +208,7 @@ export const createGenerationsKit = async (overrides: Partial<ConfigSchemaType> 
     storage,
     cloud,
     photoSetSources,
-    resultFileSource,
+    runFileNames,
     runs,
     createResultRun,
     attachRunInputs,

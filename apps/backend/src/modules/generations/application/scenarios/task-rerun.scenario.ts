@@ -1,0 +1,194 @@
+import { BadRequestException, HttpStatus, Inject, Injectable } from '@nestjs/common';
+import type { GenerationSourceType, GenerationWorkflowType } from 'types/generations';
+import { GetResultRunFileNamesUseCase } from '~/modules/gallery/application/use-cases/get-result-run-file-names.use-case';
+import { GENERATIONS_MESSAGES } from '~/modules/generations/application/constants/generations-messages';
+import {
+  GENERATION_JOBS_STORE_PORT,
+  type IGenerationJobsStorePort,
+} from '~/modules/generations/application/ports/generation-jobs-store.port';
+import type { GenerationPlanType } from '~/modules/generations/application/scenarios/generation-scenario.type';
+import {
+  type CloudImageSourceType,
+  CloudTaskService,
+} from '~/modules/generations/application/services/cloud-task.service';
+import { GenerationInputsService } from '~/modules/generations/application/services/generation-inputs.service';
+import { nbpBranchOf } from '~/modules/generations/domain/rules/comfy-workflow.rule';
+import { toRerunResultName } from '~/modules/generations/domain/rules/result-names.rule';
+import type { ComfyWorkflowType } from '~/modules/generations/domain/types/comfy.type';
+import type { RerunInputType } from '~/modules/generations/domain/types/generation-input.type';
+import {
+  buildGptPairWorkflow,
+  GPT_SAVE_NODE,
+} from '~/modules/generations/domain/workflows/gpt-pair.workflow';
+import {
+  buildNbpCoversWorkflow,
+  nbpCoversSaveNode,
+} from '~/modules/generations/domain/workflows/nbp-covers.workflow';
+import {
+  buildNbpFunnelAdaptiveWorkflow,
+  nbpFunnelAdaptiveSaveNode,
+} from '~/modules/generations/domain/workflows/nbp-funnel-adaptive.workflow';
+import {
+  buildNbpFunnelWorkflow,
+  nbpFunnelSaveNode,
+} from '~/modules/generations/domain/workflows/nbp-funnel.workflow';
+import { ErrorWithDetails } from '~/shared/errors/error-with-details';
+
+/** Как сценарий собирает задачу: изображения — в порядке её входа, ветка — по номеру задачи. */
+interface TaskRecipeType {
+  build: (imageNames: string[], prompt: string) => ComfyWorkflowType;
+  saveNodeId: string;
+}
+
+const gptPair = (): TaskRecipeType => ({
+  build: ([firstImageName, secondImageName], prompt) =>
+    buildGptPairWorkflow({
+      firstImageName: firstImageName!,
+      secondImageName: secondImageName!,
+      prompt,
+    }),
+  saveNodeId: GPT_SAVE_NODE,
+});
+
+/**
+ * Сборка одной задачи каждого сценария с промптом — теми же сборщиками и по той же ветке шаблона,
+ * что и в его сценарии (nbp-covers.scenario.ts и др.). Тест сверяет: с прежним промптом перезапуск
+ * отправляет в Cloud ровно тот же workflow, что и исходная задача.
+ */
+const TASK_RECIPES: Partial<Record<GenerationWorkflowType, (taskIndex: number) => TaskRecipeType>> =
+  {
+    'nbp-covers': (taskIndex) => {
+      const branch = nbpBranchOf(taskIndex);
+
+      return {
+        build: ([baseImageName, photoImageName], prompt) =>
+          buildNbpCoversWorkflow({
+            baseImageName: baseImageName!,
+            photoImageName: photoImageName!,
+            prompt,
+            branch,
+          }),
+        saveNodeId: nbpCoversSaveNode(branch),
+      };
+    },
+    'nbp-funnel-adaptive': (taskIndex) => {
+      const branch = nbpBranchOf(taskIndex);
+
+      return {
+        build: ([firstImageName, secondImageName], prompt) =>
+          buildNbpFunnelAdaptiveWorkflow({
+            firstImageName: firstImageName!,
+            secondImageName: secondImageName!,
+            prompt,
+            branch,
+          }),
+        saveNodeId: nbpFunnelAdaptiveSaveNode(branch),
+      };
+    },
+    'nbp-funnel': (taskIndex) => {
+      const branch = nbpBranchOf(taskIndex);
+
+      return {
+        build: ([firstImageName, secondImageName], prompt) =>
+          buildNbpFunnelWorkflow({
+            firstImageName: firstImageName!,
+            secondImageName: secondImageName ?? null,
+            prompt,
+            branch,
+          }),
+        saveNodeId: nbpFunnelSaveNode(branch),
+      };
+    },
+    'gpt-covers': gptPair,
+    'gpt-funnel-adaptive': gptPair,
+  };
+
+/**
+ * Перезапуск одной задачи закончившейся генерации с другим промптом: тот же сценарий, те же фото наборов
+ * и изображения формы, та же ветка шаблона. Задача и её вход берутся из истории исходной генерации,
+ * новый результат ложится в её папку под свободным именем — рядом с прежним, по правилам сценария.
+ */
+@Injectable()
+export class TaskRerunScenario {
+  constructor(
+    @Inject(GENERATION_JOBS_STORE_PORT)
+    private readonly jobs: IGenerationJobsStorePort,
+    private readonly inputs: GenerationInputsService,
+    private readonly cloud: CloudTaskService,
+    private readonly getRunFileNames: GetResultRunFileNamesUseCase,
+  ) {}
+
+  async prepare(
+    workflow: GenerationWorkflowType,
+    { rerun, prompt, ...images }: RerunInputType,
+  ): Promise<GenerationPlanType> {
+    const recipe = TASK_RECIPES[workflow];
+    if (!recipe) throw new BadRequestException(GENERATIONS_MESSAGES.rerunNoPrompt);
+
+    const source = await this.jobs.findById(rerun.jobId);
+    if (!source)
+      throw new ErrorWithDetails({
+        status: HttpStatus.BAD_REQUEST,
+        message: GENERATIONS_MESSAGES.rerunSourceJobGone,
+        details: GENERATIONS_MESSAGES.rerunSourceJobGoneDetails,
+      });
+
+    const item = source.items[rerun.itemIndex];
+    if (!item) throw new BadRequestException(GENERATIONS_MESSAGES.rerunItemNotFound);
+    if (item.sources.length === 0 || !item.resultName)
+      throw new ErrorWithDetails({
+        status: HttpStatus.BAD_REQUEST,
+        message: GENERATIONS_MESSAGES.rerunNoSources,
+        details: GENERATIONS_MESSAGES.rerunNoSourcesDetails,
+      });
+
+    const resultsSet = await this.inputs.requireResultsSet(source.resultsSet.id);
+    const cloudImages = await Promise.all(
+      item.sources.map((itemSource) => this.imageOf(itemSource, images)),
+    );
+    const resultName = toRerunResultName(
+      item.resultName,
+      await this.getRunFileNames.execute(source.id),
+    );
+    const { build, saveNodeId } = recipe(rerun.taskIndex);
+
+    return {
+      resultsSet,
+      resultsRun: {
+        id: source.id,
+        ownerId: source.ownerId,
+        ownerLogin: source.ownerLogin,
+        startedAt: source.startedAt ?? source.createdAt,
+      },
+      // вход — тот же, что у исходной задачи; промпт — общий, он во входе перезапуска
+      items: [{ label: item.label, prompt: null, sources: item.sources, resultName }],
+      run: (context) =>
+        this.cloud.runAll(
+          [
+            {
+              index: 0,
+              images: cloudImages,
+              build: (imageNames) => build(imageNames, prompt),
+              saveNodeId,
+              resultName,
+            },
+          ],
+          context,
+        ),
+    };
+  }
+
+  /** Фото — из набора, если оно ещё там; изображение формы — тот же файл исходной генерации. */
+  private async imageOf(
+    source: GenerationSourceType,
+    images: Omit<RerunInputType, 'rerun' | 'prompt'>,
+  ): Promise<CloudImageSourceType> {
+    if (source.kind === 'photo')
+      return this.cloud.photo(await this.inputs.requireSourcePhoto(source));
+
+    const image = images[source.field];
+    if (!image) throw new BadRequestException(GENERATIONS_MESSAGES.rerunInputGone);
+
+    return this.cloud.storedImage(image);
+  }
+}

@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Delete,
   Get,
@@ -33,14 +34,17 @@ import { DeleteGenerationUseCase } from '~/modules/generations/application/use-c
 import { GetGenerationInputUseCase } from '~/modules/generations/application/use-cases/get-generation-input.use-case';
 import { GetGenerationJobUseCase } from '~/modules/generations/application/use-cases/get-generation-job.use-case';
 import { GetGenerationJobsUseCase } from '~/modules/generations/application/use-cases/get-generation-jobs.use-case';
+import { StartTaskRerunUseCase } from '~/modules/generations/application/use-cases/start-task-rerun.use-case';
 import { StopGenerationUseCase } from '~/modules/generations/application/use-cases/stop-generation.use-case';
 import { WatchGenerationJobUseCase } from '~/modules/generations/application/use-cases/watch-generation-job.use-case';
 import { GenerationInputParamDto } from '~/modules/generations/presentation/http/dto/generation-input-param.dto';
+import { GenerationItemParamDto } from '~/modules/generations/presentation/http/dto/generation-item-param.dto';
 import { GenerationJobIdParamDto } from '~/modules/generations/presentation/http/dto/generation-job-id-param.dto';
 import { GenerationJobDto } from '~/modules/generations/presentation/http/dto/generation-job.dto';
 import { GenerationJobsPageDto } from '~/modules/generations/presentation/http/dto/generation-jobs-page.dto';
 import { GenerationJobsQueryDto } from '~/modules/generations/presentation/http/dto/generation-jobs-query.dto';
 import { GenerationResultParamDto } from '~/modules/generations/presentation/http/dto/generation-result-param.dto';
+import { RerunTaskDto } from '~/modules/generations/presentation/http/dto/rerun-task.dto';
 import { ResultFileDeletionResultDto } from '~/modules/generations/presentation/http/dto/result-file-deletion-result.dto';
 import { toEventStream } from '~/modules/generations/presentation/http/helpers/to-event-stream';
 import { DeleteGenerationResultSwagger } from '~/modules/generations/presentation/http/swagger/delete-generation-result.swagger';
@@ -48,6 +52,7 @@ import { DeleteGenerationSwagger } from '~/modules/generations/presentation/http
 import { GetGenerationInputSwagger } from '~/modules/generations/presentation/http/swagger/get-generation-input.swagger';
 import { GetGenerationJobSwagger } from '~/modules/generations/presentation/http/swagger/get-generation-job.swagger';
 import { GetGenerationJobsSwagger } from '~/modules/generations/presentation/http/swagger/get-generation-jobs.swagger';
+import { RerunTaskSwagger } from '~/modules/generations/presentation/http/swagger/rerun-task.swagger';
 import { StopGenerationSwagger } from '~/modules/generations/presentation/http/swagger/stop-generation.swagger';
 import { WatchGenerationJobSwagger } from '~/modules/generations/presentation/http/swagger/watch-generation-job.swagger';
 import { toFileResponse } from '~/shared/http/file-response';
@@ -55,8 +60,8 @@ import { toFileResponse } from '~/shared/http/file-response';
 const EVENTS_HEARTBEAT_MS = 15_000;
 
 /**
- * Генерации: история, ход, остановка и удаление — целиком или по одному результату. Смотрят все вошедшие —
- * останавливают и удаляют автор и администратор.
+ * Генерации: история, ход, остановка и удаление — целиком или по одному результату, перезапуск задачи
+ * с другим промптом. Смотрят все вошедшие — останавливают, удаляют и перезапускают автор и администратор.
  */
 @ApiTags('Generations')
 @Controller('generations/jobs')
@@ -70,6 +75,7 @@ export class GenerationJobsController implements IGenerationJobsControllerPort {
     private readonly stopGeneration: StopGenerationUseCase,
     private readonly deleteGeneration: DeleteGenerationUseCase,
     private readonly deleteGenerationResult: DeleteGenerationResultUseCase,
+    private readonly startTaskRerun: StartTaskRerunUseCase,
     private readonly watchJob: WatchGenerationJobUseCase,
   ) {}
 
@@ -153,6 +159,26 @@ export class GenerationJobsController implements IGenerationJobsControllerPort {
     );
 
     return result;
+  }
+
+  @Post(':id/items/:index/rerun')
+  @RerunTaskSwagger()
+  @ZodResponse({ status: HttpStatus.CREATED, type: GenerationJobDto })
+  async rerunTask(
+    @Param() { id, index }: GenerationItemParamDto,
+    @Body() body: RerunTaskDto,
+    @CurrentUser() user: AuthUserType,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<GenerationJobType> {
+    const { job, source } = await this.startTaskRerun.execute(user, id, index, body);
+
+    setLogComment(
+      response,
+      `Перезапуск задачи ${index + 1} генерации «${GENERATION_WORKFLOW_TITLES[source.workflow]}» ` +
+        `(${source.ownerLogin}) с новым промптом: место в очереди ${job.queuePosition}`,
+    );
+
+    return job;
   }
 
   @Sse(':id/events')

@@ -65,6 +65,7 @@ const summary = (overrides: Partial<GenerationJobSummaryType> = {}): GenerationJ
   counts: { total: 2, pending: 2, active: 0, done: 0, failed: 0, skipped: 0 },
   prompt: 'Перекрась водолазку',
   width: null,
+  rerunOf: null,
   canManage: true,
   ...overrides,
 });

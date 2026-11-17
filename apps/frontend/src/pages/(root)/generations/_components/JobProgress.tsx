@@ -76,7 +76,7 @@ const ProgressDetails = ({ job }: { job: GenerationJobType }) => {
   );
 };
 
-/** Куда легли результаты: папка генерации в наборе галереи (у правки — правимой) — со ссылкой на неё. */
+/** Куда легли результаты: папка генерации в наборе галереи (у перезапуска — исходной) — со ссылкой на неё. */
 const ResultsLine = ({ job }: { job: GenerationJobType }) => {
   const { setId, setName, runId, folder } = job.results;
 

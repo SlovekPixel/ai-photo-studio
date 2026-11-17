@@ -47,7 +47,7 @@ export interface IGenerationJobsStorePort {
   setItemResult(id: string, index: number, resultFileId: string): Promise<void>;
   /**
    * Результат удалили по одному: задача, которая его сохранила, остаётся, но без файла и с пометкой «удалён».
-   * Это может быть и правка — её файл лежит в папке другой генерации. Подписчики узнают об этом сразу.
+   * Это может быть и перезапуск задачи — его файл лежит в папке исходной генерации. Подписчики узнают сразу.
    * false — ни одна задача такой результат не сохраняла.
    */
   markResultDeleted(resultFileId: string): Promise<boolean>;

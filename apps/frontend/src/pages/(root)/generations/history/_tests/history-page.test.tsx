@@ -18,6 +18,7 @@ vi.mock('../../_api', () => ({
   stopGenerationJob: vi.fn(),
   deleteGenerationJob: vi.fn(),
   deleteGenerationResult: vi.fn(),
+  rerunGenerationTask: vi.fn(),
   getFileBlob: vi.fn(),
   watchGenerationJob: vi.fn(),
 }));
@@ -29,6 +30,7 @@ vi.mock('~/stores/storageUsageApi', () => ({
 
 const SET_ID = '0b9d6a3e-6f3c-4a59-9a8f-000000000001';
 const JOB_ID = '0b9d6a3e-6f3c-4a59-9a8f-0000000000aa';
+const RERUN_ID = '0b9d6a3e-6f3c-4a59-9a8f-0000000000cc';
 
 const summary = (overrides: Partial<GenerationJobSummaryType> = {}): GenerationJobSummaryType => ({
   id: JOB_ID,
@@ -49,6 +51,7 @@ const summary = (overrides: Partial<GenerationJobSummaryType> = {}): GenerationJ
   counts: { total: 3, pending: 0, active: 0, done: 2, failed: 1, skipped: 0 },
   prompt: 'Перекрась водолазку',
   width: null,
+  rerunOf: null,
   canManage: true,
   ...overrides,
 });
@@ -128,6 +131,7 @@ describe('История генераций', () => {
     vi.mocked(generationsApi.stopGenerationJob).mockReset();
     vi.mocked(generationsApi.deleteGenerationJob).mockReset().mockResolvedValue(undefined);
     vi.mocked(generationsApi.deleteGenerationResult).mockReset();
+    vi.mocked(generationsApi.rerunGenerationTask).mockReset();
     useStorageUsageStore.setState({ usage: null });
     vi.mocked(generationsApi.getFileBlob)
       .mockReset()
@@ -250,56 +254,95 @@ describe('История генераций', () => {
       expect(await result().findByRole('img', { name: 'a.png' })).toBeInTheDocument();
     });
 
-    it('Должен показывать у правки исходный результат и брать правку из папки правимой генерации', async () => {
-      const editedRunId = '0b9d6a3e-6f3c-4a59-9a8f-0000000000bb';
-      const { router } = await openJob(
+    it('Должен перезапускать задачу с новым промптом и открывать перезапуск', async () => {
+      const rerun = job({
+        id: RERUN_ID,
+        status: 'queued',
+        queuePosition: 1,
+        prompt: 'Перекрась водолазку в синий',
+        rerunOf: { jobId: JOB_ID, itemIndex: 0 },
+        counts: { total: 1, pending: 1, active: 0, done: 0, failed: 0, skipped: 0 },
+        items: [
+          item('a.png', 'pending', { result: { name: 'a_2.png', fileId: null, deleted: false } }),
+        ],
+      });
+      vi.mocked(generationsApi.rerunGenerationTask).mockResolvedValue(rerun);
+      const source = job();
+      vi.mocked(generationsApi.watchGenerationJob).mockImplementation((id, signal) =>
+        streamOf({ type: 'snapshot', job: id === RERUN_ID ? rerun : source })(id, signal),
+      );
+      const router = renderApp(`/generations/history/${JOB_ID}`);
+      await screen.findByRole('region', { name: 'Вход и результат' }, PAGE_LOAD);
+      const user = userEvent.setup();
+
+      await user.click(viewer().getByRole('button', { name: /Перезапустить с новым промптом/ }));
+      const prompt = await screen.findByLabelText('Промпт', { selector: '#rerun-task_prompt' });
+      // начинается с прежнего промпта — меняется только он
+      expect(prompt).toHaveValue('Перекрась водолазку');
+      await user.clear(prompt);
+      await user.type(prompt, 'Перекрась водолазку в синий');
+      await user.click(screen.getByRole('button', { name: 'Перезапустить' }));
+
+      expect(generationsApi.rerunGenerationTask).toHaveBeenCalledWith(JOB_ID, 0, {
+        prompt: 'Перекрась водолазку в синий',
+      });
+      await waitFor(() =>
+        expect(router.state.location.pathname).toBe(`/generations/history/${RERUN_ID}`),
+      );
+      // страница перезапуска: ссылка на исходную генерацию
+      expect(
+        await screen.findByRole('link', { name: 'исходной генерации' }, PAGE_LOAD),
+      ).toHaveAttribute('href', `/generations/history/${JOB_ID}`);
+    });
+
+    it('Должен у перезапуска брать результат из папки исходной генерации', async () => {
+      await openJob(
         job({
-          workflow: 'nbp-edit',
-          prompt: 'убери надпись',
+          id: RERUN_ID,
+          rerunOf: { jobId: JOB_ID, itemIndex: 1 },
           results: {
             setId: SET_ID,
             setName: 'Осень',
-            runId: editedRunId,
+            runId: JOB_ID,
             folder: 'gpt-covers_2026-11-01_14-05-07',
           },
           counts: { total: 1, pending: 0, active: 0, done: 1, failed: 0, skipped: 0 },
-          inputs: [],
           items: [
-            item('a.png', 'done', {
-              sources: [
-                {
-                  kind: 'result',
-                  setId: SET_ID,
-                  setName: 'Осень',
-                  runId: editedRunId,
-                  fileId: 'source-file',
-                  name: 'a.png',
-                },
-              ],
-              result: { name: 'a_edit1.png', fileId: 'edit-file', deleted: false },
+            item('b.png', 'done', {
+              result: { name: 'b_2.png', fileId: 'rerun-file', deleted: false },
             }),
           ],
         }),
       );
 
-      expect(await inputs().findByRole('img', { name: 'a.png' })).toBeInTheDocument();
-      expect(inputs().getByText('результат генерации «Осень»')).toBeInTheDocument();
-      expect(await result().findByRole('img', { name: 'a_edit1.png' })).toBeInTheDocument();
+      expect(await result().findByRole('img', { name: 'b_2.png' })).toBeInTheDocument();
       expect(generationsApi.getFileBlob).toHaveBeenCalledWith(
-        `photo-sets/${SET_ID}/runs/${editedRunId}/files/source-file`,
+        `photo-sets/${SET_ID}/runs/${JOB_ID}/files/rerun-file`,
         expect.any(AbortSignal),
         { skipErrorToast: true },
       );
-      expect(generationsApi.getFileBlob).toHaveBeenCalledWith(
-        `photo-sets/${SET_ID}/runs/${editedRunId}/files/edit-file`,
-        expect.any(AbortSignal),
-        { skipErrorToast: true },
-      );
-      // ссылка на результаты ведёт в папку правимой генерации
+      expect(screen.getByText(/Перезапуск задачи 2/)).toBeInTheDocument();
       expect(
         screen.getByRole('link', { name: '«Осень» → results/gpt-covers_2026-11-01_14-05-07' }),
-      ).toHaveAttribute('href', `/gallery?set=${SET_ID}&run=${editedRunId}`);
-      expect(router.state.location.pathname).toBe(`/generations/history/${JOB_ID}`);
+      ).toHaveAttribute('href', `/gallery?set=${SET_ID}&run=${JOB_ID}`);
+    });
+
+    it('Должен прятать перезапуск у чужой генерации', async () => {
+      await openJob(job({ canManage: false }));
+
+      expect(await inputs().findByRole('img', { name: 'a.png' })).toBeInTheDocument();
+      expect(
+        viewer().queryByRole('button', { name: /Перезапустить с новым промптом/ }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('Должен прятать перезапуск у апскейла — у него нет промпта', async () => {
+      await openJob(job({ workflow: 'seedvr2-upscale', prompt: null, width: 3000 }));
+
+      expect(await inputs().findByRole('img', { name: 'a.png' })).toBeInTheDocument();
+      expect(
+        viewer().queryByRole('button', { name: /Перезапустить с новым промптом/ }),
+      ).not.toBeInTheDocument();
     });
 
     it('Должен искать задачу по имени файла и фильтровать по итогу', async () => {

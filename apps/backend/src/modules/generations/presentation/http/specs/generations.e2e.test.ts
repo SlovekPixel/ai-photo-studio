@@ -316,40 +316,37 @@ describe('Generations API (e2e)', () => {
     });
   });
 
-  describe('Точечная правка результата', () => {
-    const startEdit = (client: ReturnType<typeof as>, fileId: string) =>
-      client
-        .post('/api/generations/nbp-edit')
-        .send({ runId: coversJobId, fileId, prompt: 'убери надпись' });
+  describe('Перезапуск задачи с другим промптом', () => {
+    const rerunUrl = (index: number) => `/api/generations/jobs/${coversJobId}/items/${index}/rerun`;
     const runFiles = async () =>
       (
         (await asMaria().get(`/api/photo-sets/${photos.id}/runs/${coversJobId}`))
           .body as ResultRunDetailsType
       ).files.map(({ name }) => name);
 
-    it('Должен класть правку в папку той же генерации, а удалять — по одной или вместе с правкой', async () => {
+    it('Должен перезапускать задачу тем же сценарием в папку той же генерации', async () => {
       const covers = await jobOf(coversJobId);
-      const source = covers.items[0]!.result!;
-      const editKey = `upload/Осень/results/${covers.results.folder}/a_edit1.png`;
+      const resultKey = `upload/Осень/results/${covers.results.folder}/a_2.png`;
+      const before = fake.received('POST', '/api/prompt').length;
 
-      // обложки запускал администратор — Марии их не править
-      expect((await startEdit(asMaria(), source.fileId!)).status).toBe(403);
+      // обложки запускал администратор — Марии их задачи не перезапустить
+      expect((await asMaria().post(rerunUrl(0)).send({ prompt: 'новый' })).status).toBe(403);
 
-      const started = await startEdit(asAdmin(), source.fileId!).expect(201);
-      const edit = started.body as GenerationJobType;
-      expect(edit).toMatchObject({
-        workflow: 'nbp-edit',
-        prompt: 'убери надпись',
+      const started = await asAdmin()
+        .post(rerunUrl(0))
+        .send({ prompt: 'Перекрась водолазку в синий' })
+        .expect(201);
+      const rerun = started.body as GenerationJobType;
+      expect(rerun).toMatchObject({
+        workflow: 'gpt-covers',
+        prompt: 'Перекрась водолазку в синий',
+        rerunOf: { jobId: coversJobId, itemIndex: 0 },
         results: { setId: photos.id, setName: 'Осень', runId: coversJobId },
-        items: [
-          {
-            label: 'a.png',
-            sources: [{ kind: 'result', runId: coversJobId, fileId: source.fileId, name: 'a.png' }],
-            result: { name: 'a_edit1.png' },
-          },
-        ],
+        // тот же вход: базовое изображение генерации и фото набора
+        inputs: covers.inputs,
+        items: [{ label: 'a.png', sources: covers.items[0]!.sources, result: { name: 'a_2.png' } }],
       });
-      const { events } = await watch(adminToken, adminIp, edit.id);
+      const { events } = await watch(adminToken, adminIp, rerun.id);
       expect(events.at(-1)).toMatchObject({
         job: {
           status: 'completed',
@@ -358,40 +355,40 @@ describe('Generations API (e2e)', () => {
         },
       });
 
-      // рядом с исходным, в той же генерации; своей папки у правки в галерее нет
-      expect(s3.objects.get(editKey)?.body).toEqual(RESULT_BYTES);
-      expect(await runFiles()).toEqual(['a.png', 'a_edit1.png', 'b.jpg']);
+      // в Cloud ушёл новый промпт
+      const [prompt] = fake
+        .received('POST', '/api/prompt')
+        .slice(before)
+        .map(({ body }) => JSON.stringify(JSON.parse(body.toString())));
+      expect(prompt).toContain('Перекрась водолазку в синий');
+      // результат — рядом с прежним, в той же генерации; своей папки у перезапуска нет
+      expect(s3.objects.get(resultKey)?.body).toEqual(RESULT_BYTES);
+      expect(await runFiles()).toEqual(['a.png', 'a_2.png', 'b.jpg']);
       const set = (await asMaria().get(`/api/photo-sets/${photos.id}`)).body as PhotoSetDetailsType;
-      expect(set.runs.map(({ id }) => id)).not.toContain(edit.id);
-      expect(set.runs.find(({ id }) => id === coversJobId)).toMatchObject({ filesCount: 3 });
+      expect(set.runs.map(({ id }) => id)).not.toContain(rerun.id);
 
-      // удалили правленый файл из галереи — в истории правки задача помечена удалённой
-      const { fileId: editFileId } = (await jobOf(edit.id)).items[0]!.result!;
-      await asAdmin()
-        .delete(`/api/generations/jobs/${coversJobId}/results/${editFileId}`)
-        .expect(200);
-      expect((await jobOf(edit.id)).items[0]!.result).toMatchObject({
+      // результат удалили из галереи — в истории перезапуска задача помечена удалённой
+      const { fileId } = (await jobOf(rerun.id)).items[0]!.result!;
+      await asAdmin().delete(`/api/generations/jobs/${coversJobId}/results/${fileId}`).expect(200);
+      expect((await jobOf(rerun.id)).items[0]!.result).toMatchObject({
         fileId: null,
         deleted: true,
       });
-      await asAdmin().delete(`/api/generations/jobs/${edit.id}`).expect(204);
+      await asAdmin().delete(`/api/generations/jobs/${rerun.id}`).expect(204);
 
-      // удалили правку из истории — ушёл только её файл, исходные результаты на месте
-      const again = (await startEdit(asAdmin(), source.fileId!).expect(201))
+      // удалили перезапуск из истории — ушёл только его результат
+      const again = (await asAdmin().post(rerunUrl(1)).send({ prompt: 'ещё' }).expect(201))
         .body as GenerationJobType;
       await watch(adminToken, adminIp, again.id);
-      expect(await runFiles()).toEqual(['a.png', 'a_edit1.png', 'b.jpg']);
+      expect(await runFiles()).toEqual(['a.png', 'b.jpg', 'b_2.jpg']);
       await asAdmin().delete(`/api/generations/jobs/${again.id}`).expect(204);
-      expect(s3.objects.has(editKey)).toBe(false);
       expect(await runFiles()).toEqual(['a.png', 'b.jpg']);
     });
 
-    it('Должен проверять тело запроса и объяснять, что результата уже нет', async () => {
-      expect((await startEdit(asAdmin(), 'not-a-uuid')).status).toBe(400);
-
-      const missing = await startEdit(asAdmin(), MISSING_ID);
-      expect(missing.status).toBe(400);
-      expect(missing.body.message).toBe('Результат для правки не найден');
+    it('Должен проверять номер задачи и промпт', async () => {
+      expect((await asAdmin().post(rerunUrl(-1)).send({ prompt: 'x' })).status).toBe(400);
+      expect((await asAdmin().post(rerunUrl(0)).send({ prompt: '   ' })).status).toBe(400);
+      expect((await asAdmin().post(rerunUrl(99)).send({ prompt: 'x' })).status).toBe(404);
     });
   });
 

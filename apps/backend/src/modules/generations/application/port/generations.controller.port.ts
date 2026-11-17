@@ -2,7 +2,6 @@ import type { Response } from 'express';
 import type { AuthUserType } from 'types/auth';
 import type {
   CoversGenerationType,
-  EditGenerationType,
   FunnelAdaptiveGenerationType,
   FunnelGenerationType,
   GenerationJobType,
@@ -52,16 +51,6 @@ export interface IGenerationsControllerPort {
   ): Promise<GenerationJobType>;
   startUpscale(
     body: UpscaleGenerationType,
-    user: AuthUserType,
-    response: Response,
-  ): Promise<GenerationJobType>;
-  startNbpEdit(
-    body: EditGenerationType,
-    user: AuthUserType,
-    response: Response,
-  ): Promise<GenerationJobType>;
-  startGptEdit(
-    body: EditGenerationType,
     user: AuthUserType,
     response: Response,
   ): Promise<GenerationJobType>;

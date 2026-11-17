@@ -9,11 +9,9 @@ import { GptFunnelAdaptiveScenario } from '~/modules/generations/application/sce
 import { NbpCoversScenario } from '~/modules/generations/application/scenarios/nbp-covers.scenario';
 import { NbpFunnelAdaptiveScenario } from '~/modules/generations/application/scenarios/nbp-funnel-adaptive.scenario';
 import { NbpFunnelScenario } from '~/modules/generations/application/scenarios/nbp-funnel.scenario';
-import {
-  GptEditScenario,
-  NbpEditScenario,
-} from '~/modules/generations/application/scenarios/result-edit.scenario';
+import { TaskRerunScenario } from '~/modules/generations/application/scenarios/task-rerun.scenario';
 import { UpscaleScenario } from '~/modules/generations/application/scenarios/upscale.scenario';
+import { isRerunInput } from '~/modules/generations/domain/rules/stored-input.rule';
 import type {
   StoredGenerationInputType,
   StoredInputsType,
@@ -23,7 +21,10 @@ type ScenariosType = {
   [W in GenerationWorkflowType]: IGenerationScenario<StoredInputsType[W]>;
 };
 
-/** Сценарии по имени: план строится при постановке в очередь и ещё раз — при выполнении. */
+/**
+ * Сценарии по имени: план строится при постановке в очередь и ещё раз — при выполнении.
+ * Перезапуск задачи — тот же сценарий, но одна задача по истории исходной генерации.
+ */
 @Injectable()
 export class GenerationScenariosService {
   private readonly scenarios: ScenariosType;
@@ -35,8 +36,7 @@ export class GenerationScenariosService {
     gptCovers: GptCoversScenario,
     gptFunnelAdaptive: GptFunnelAdaptiveScenario,
     upscale: UpscaleScenario,
-    nbpEdit: NbpEditScenario,
-    gptEdit: GptEditScenario,
+    private readonly rerun: TaskRerunScenario,
   ) {
     this.scenarios = {
       'nbp-covers': nbpCovers,
@@ -45,8 +45,6 @@ export class GenerationScenariosService {
       'gpt-covers': gptCovers,
       'gpt-funnel-adaptive': gptFunnelAdaptive,
       'seedvr2-upscale': upscale,
-      'nbp-edit': nbpEdit,
-      'gpt-edit': gptEdit,
     };
   }
 
@@ -54,6 +52,8 @@ export class GenerationScenariosService {
     workflow: GenerationWorkflowType,
     input: StoredGenerationInputType,
   ): Promise<GenerationPlanType> {
+    if (isRerunInput(input)) return this.rerun.prepare(workflow, input);
+
     // вход и сценарий записаны в генерацию вместе — форма входа соответствует сценарию
     const scenario = this.scenarios[workflow] as IGenerationScenario<StoredGenerationInputType>;
 

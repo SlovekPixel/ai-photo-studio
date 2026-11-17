@@ -142,27 +142,33 @@ export class GenerationRunnerService implements OnModuleInit, OnModuleDestroy {
       if (plan.items.length > MAX_GENERATION_ITEMS)
         throw createTooManyItemsError(plan.items.length);
 
-      // правка пишет в готовую папку правимой генерации, остальные заводят свою
-      resultsFolder =
-        plan.resultsRun?.folder ??
-        (await this.createResultRun.execute({
-          runId: job.id,
-          setId: plan.resultsSet.id,
-          workflow: job.workflow,
-          ownerId: job.ownerId,
-          ownerLogin: job.ownerLogin,
-          startedAt,
-        }));
-      // изображения формы остаются с генерацией — для истории; место в хранилище они занимают с этой минуты
-      await this.attachRunInputs.execute(
-        job.id,
-        storedImagesOf(job.input).map(({ image }) => ({
-          name: image.originalName,
-          storageKey: image.key,
-          mimeType: image.mimeType,
-          size: image.size,
-        })),
-      );
+      // своя папка — или папка исходной генерации у перезапуска задачи
+      const resultsRun = plan.resultsRun ?? {
+        id: job.id,
+        ownerId: job.ownerId,
+        ownerLogin: job.ownerLogin,
+        startedAt,
+      };
+      resultsFolder = await this.createResultRun.execute({
+        runId: resultsRun.id,
+        setId: plan.resultsSet.id,
+        workflow: job.workflow,
+        ownerId: resultsRun.ownerId,
+        ownerLogin: resultsRun.ownerLogin,
+        startedAt: resultsRun.startedAt,
+      });
+      // изображения формы остаются с генерацией — для истории; место в хранилище они занимают с этой минуты.
+      // У перезапуска это файлы исходной генерации — они уже числятся за ней
+      if (!plan.resultsRun)
+        await this.attachRunInputs.execute(
+          job.id,
+          storedImagesOf(job.input).map(({ image }) => ({
+            name: image.originalName,
+            storageKey: image.key,
+            mimeType: image.mimeType,
+            size: image.size,
+          })),
+        );
     } catch (error) {
       // набор удалили или опустошили, пока генерация ждала очереди, или не хватило места
       const failure = toGenerationError(error);
@@ -179,9 +185,11 @@ export class GenerationRunnerService implements OnModuleInit, OnModuleDestroy {
     }
 
     const started = await this.jobs.start(job.id, { items: plan.items, resultsFolder, startedAt });
-    // сняли с очереди в последний момент: файлы изображений формы остановка уже удалила, осталась опись
+    // сняли с очереди в последний момент: файлы изображений формы остановка уже удалила, осталась опись.
+    // Папку исходной генерации перезапуск не удаляет — разве что заведённую заново и пустую
     if (!started) {
-      await this.deleteResultRun.execute(job.id);
+      if (plan.resultsRun) await this.discardEmptyResultRun.execute(plan.resultsRun.id);
+      else await this.deleteResultRun.execute(job.id);
 
       return;
     }
@@ -234,9 +242,9 @@ export class GenerationRunnerService implements OnModuleInit, OnModuleDestroy {
     }
 
     // уборка — до итогового статуса: тот, кто дождался «готово», не застанет хвостов.
-    // Изображения формы остаются: по ним история показывает вход. Папку правимой генерации
-    // правка не трогает: своей у неё нет, а по ID правки убирать нечего
-    await this.discardEmptyResultRun.execute(job.id);
+    // Изображения формы остаются: по ним история показывает вход. Папка исходной генерации
+    // у перезапуска убирается, только если в ней совсем ничего нет
+    await this.discardEmptyResultRun.execute(resultsRunId);
     await this.finish(job, run);
   }
 
@@ -295,7 +303,7 @@ export class GenerationRunnerService implements OnModuleInit, OnModuleDestroy {
       if (pending.length > 0)
         await this.jobs.update(id, { items: { indexes: pending, status: 'skipped' } });
       await this.jobs.update(id, { status: 'failed', error, finishedAt: new Date() });
-      await this.discardEmptyResultRun.execute(id);
+      await this.discardEmptyResultRun.execute(job.resultsRunId);
     }
 
     if (interrupted.length > 0)

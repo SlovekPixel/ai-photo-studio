@@ -4,7 +4,7 @@ import { getResultRun } from '../_api';
 
 /** Результаты выбранной генерации набора. */
 export const useResultRun = (setId: string | null, runId: string | null) => {
-  const { data, loading, mutate, refresh } = useRequest(() => getResultRun(setId!, runId!), {
+  const { data, loading, mutate } = useRequest(() => getResultRun(setId!, runId!), {
     ready: setId !== null && runId !== null,
     refreshDeps: [setId, runId],
     // текст ошибки уже показан глобальным toast из apiInstance
@@ -23,5 +23,5 @@ export const useResultRun = (setId: string | null, runId: string | null) => {
   );
 
   // пока грузится другая генерация, результаты предыдущей не показываем
-  return { run: data?.id === runId ? data : undefined, loading, refresh, forgetFile };
+  return { run: data?.id === runId ? data : undefined, loading, forgetFile };
 };

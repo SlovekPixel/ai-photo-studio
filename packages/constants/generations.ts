@@ -1,5 +1,5 @@
-/** Сценарии со своей страницей в бургер-меню — вкладки Python-версии (web/main.py) один к одному. */
-export const GENERATION_SCENARIO_WORKFLOWS = [
+/** Сценарии генерации — вкладки Python-версии (web/main.py) один к одному. */
+export const GENERATION_WORKFLOWS = [
   'nbp-covers',
   'nbp-funnel-adaptive',
   'nbp-funnel',
@@ -8,21 +8,19 @@ export const GENERATION_SCENARIO_WORKFLOWS = [
   'seedvr2-upscale',
 ] as const;
 
-/**
- * Точечная правка одного результата: запускается из галереи, а правленый файл ложится
- * в папку той же генерации, рядом с исходным. Своей страницы нет.
- */
-export const GENERATION_EDIT_WORKFLOWS = ['nbp-edit', 'gpt-edit'] as const;
-
-/** Все сценарии: так генерации записаны в историю и очередь. */
-export const GENERATION_WORKFLOWS = [
-  ...GENERATION_SCENARIO_WORKFLOWS,
-  ...GENERATION_EDIT_WORKFLOWS,
-] as const;
-
 export type GenerationWorkflowName = (typeof GENERATION_WORKFLOWS)[number];
-export type GenerationScenarioWorkflowName = (typeof GENERATION_SCENARIO_WORKFLOWS)[number];
-export type GenerationEditWorkflowName = (typeof GENERATION_EDIT_WORKFLOWS)[number];
+
+/**
+ * Сценарии с промптом: задачу их генерации можно перезапустить с другим промптом —
+ * тем же сценарием, на тех же изображениях. У апскейла промпта нет.
+ */
+export const GENERATION_PROMPT_WORKFLOWS: readonly GenerationWorkflowName[] = [
+  'nbp-covers',
+  'nbp-funnel-adaptive',
+  'nbp-funnel',
+  'gpt-covers',
+  'gpt-funnel-adaptive',
+];
 
 export const GENERATION_WORKFLOW_TITLES: Record<GenerationWorkflowName, string> = {
   'nbp-covers': 'Обложки (Nano Banana 2)',
@@ -31,8 +29,6 @@ export const GENERATION_WORKFLOW_TITLES: Record<GenerationWorkflowName, string> 
   'gpt-covers': 'Обложки (GPT)',
   'gpt-funnel-adaptive': 'Адаптив воронки (GPT)',
   'seedvr2-upscale': 'Апскейл (SeedVR2)',
-  'nbp-edit': 'Правка (Nano Banana 2)',
-  'gpt-edit': 'Правка (GPT)',
 };
 
 /** Чем генерирует сценарий: модель и разрешение результата, если оно у неё настраивается. */
@@ -70,9 +66,6 @@ export const GENERATION_WORKFLOW_MODELS: Record<GenerationWorkflowName, Generati
     title: 'SeedVR2 7B (fp8)',
     nodeModel: 'seedvr2_ema_7b_fp8_e4m3fn_mixed_block35_fp16.safetensors',
   },
-  // правки собираются из шаблонов воронки (NBP) и пары изображений (GPT)
-  'nbp-edit': NANO_BANANA_2,
-  'gpt-edit': GPT_IMAGE_2,
 };
 
 /** Изображения из формы запуска — под этими полями они лежат во входе генерации и хранятся вместе с ней. */

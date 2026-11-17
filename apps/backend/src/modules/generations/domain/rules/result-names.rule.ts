@@ -20,25 +20,41 @@ export const toNumberedResultNames = (prefixes: readonly string[]): string[] => 
   });
 };
 
-// номер правки у имени, которое уже правили: IMG_01_00001_edit2
-const EDIT_SUFFIX = /_edit\d+$/i;
+// имя результата NBP: <префикс>_00001_.png
+const NUMBERED_NAME = /^(.*)_(\d{5})_\.png$/;
 
 /**
- * Имя правки — рядом с исходным результатом в той же папке и сразу за ним по порядку:
- * IMG_01_00001_.png → IMG_01_00001_edit1.png, IMG_01.jpg → IMG_01_edit1.png. Правка правки
- * получает следующий номер того же результата. Номер — первый свободный без учёта регистра.
- * Comfy сохраняет результат в PNG — отсюда расширение.
+ * Имя результата перезапущенной задачи — по правилам её сценария, в той же папке генерации.
+ * У NBP — как SaveImageKJ: следующий номер после наибольшего у того же префикса (a_00001_.png → a_00002_.png).
+ * У GPT и апскейла — номер перед расширением, как у повторов (a.jpg → a_2.jpg), а если прежний
+ * результат удалили — его же имя. Имена сравниваются без учёта регистра.
  */
-export const toEditResultName = (name: string, takenNames: readonly string[]): string => {
-  const base = name
-    .slice(0, name.length - extname(name).length)
-    .replace(EDIT_SUFFIX, '')
-    .replace(/_+$/, '');
+export const toRerunResultName = (name: string, takenNames: readonly string[]): string => {
   const taken = new Set(takenNames.map((taken) => taken.toLowerCase()));
+  const isFree = (candidate: string) => !taken.has(candidate.toLowerCase());
+  const prefix = NUMBERED_NAME.exec(name)?.[1];
 
-  for (let number = 1; ; number++) {
-    const candidate = `${base}_edit${number}.png`;
-    if (!taken.has(candidate.toLowerCase())) return candidate;
+  if (prefix !== undefined) {
+    const prefixKey = prefix.toLowerCase();
+    const lastCounter = Math.max(
+      0,
+      ...takenNames.flatMap((taken) => {
+        const match = NUMBERED_NAME.exec(taken);
+
+        return match?.[1]!.toLowerCase() === prefixKey ? [Number(match[2])] : [];
+      }),
+    );
+
+    return toSaveFileName(prefix, lastCounter + 1);
+  }
+
+  const extension = extname(name);
+  const stem = name.slice(0, name.length - extension.length);
+  if (isFree(name)) return name;
+
+  for (let copy = 2; ; copy++) {
+    const candidate = `${stem}_${copy}${extension}`;
+    if (isFree(candidate)) return candidate;
   }
 };
 

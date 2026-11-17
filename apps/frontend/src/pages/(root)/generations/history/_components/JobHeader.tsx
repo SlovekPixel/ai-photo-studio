@@ -92,6 +92,23 @@ export const JobHeader = ({ job, onDeleted }: JobHeaderProps) => {
         ) : null}
       </Flex>
 
+      {job.rerunOf ? (
+        <Alert
+          type="info"
+          showIcon
+          title={
+            <>
+              Перезапуск задачи {job.rerunOf.itemIndex + 1}{' '}
+              <Link to="/generations/history/:id" params={{ id: job.rerunOf.jobId }}>
+                исходной генерации
+              </Link>{' '}
+              с новым промптом
+            </>
+          }
+          description="Тот же сценарий, те же изображения и настройки. Результат — в папке исходной генерации рядом с прежним"
+        />
+      ) : null}
+
       {job.error ? (
         <Alert
           type="error"

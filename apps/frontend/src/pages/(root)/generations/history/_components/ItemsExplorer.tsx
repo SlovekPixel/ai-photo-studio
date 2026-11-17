@@ -51,9 +51,11 @@ interface ItemsExplorerProps {
   job: GenerationJobType;
   /** Удалить результат задачи — автору генерации и администратору. */
   onDeleteResult?: (item: NumberedItemType) => Promise<void>;
+  /** Перезапустить задачу с другим промптом — автору закончившейся генерации и администратору. */
+  onRerun?: (item: NumberedItemType, prompt: string) => Promise<void>;
 }
 
-export const ItemsExplorer = ({ job, onDeleteResult }: ItemsExplorerProps) => {
+export const ItemsExplorer = ({ job, onDeleteResult, onRerun }: ItemsExplorerProps) => {
   const { token } = theme.useToken();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<ItemsFilterType>('all');
@@ -146,7 +148,7 @@ export const ItemsExplorer = ({ job, onDeleteResult }: ItemsExplorerProps) => {
           <Typography.Text type="secondary">
             Задача {current.number}: {current.label}
           </Typography.Text>
-          <ItemViewer job={job} item={current} onDeleteResult={onDeleteResult} />
+          <ItemViewer job={job} item={current} onDeleteResult={onDeleteResult} onRerun={onRerun} />
         </>
       ) : (
         <Empty description="Нет задач под фильтром" />

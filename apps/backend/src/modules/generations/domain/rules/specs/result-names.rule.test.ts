@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  toEditResultName,
   toNumberedResultNames,
+  toRerunResultName,
   toUniqueResultNames,
 } from '~/modules/generations/domain/rules/result-names.rule';
 
@@ -25,26 +25,26 @@ describe('result-names.rule', () => {
     ]);
   });
 
-  describe('Имя правки', () => {
-    it('Должен класть правку рядом с исходным, в той же подпапке и в PNG', () => {
-      expect(toEditResultName('IMG_01_00001_.png', [])).toBe('IMG_01_00001_edit1.png');
-      expect(toEditResultName('IMG_01.jpg', [])).toBe('IMG_01_edit1.png');
-      expect(toEditResultName('m1/r1_00001_.png', [])).toBe('m1/r1_00001_edit1.png');
+  describe('Имя результата перезапущенной задачи', () => {
+    it('Должен у NBP брать номер после наибольшего у того же префикса, как SaveImageKJ', () => {
+      expect(
+        toRerunResultName('a_00001_.png', ['a_00001_.png', 'a_00002_.png', 'b_00007_.png']),
+      ).toBe('a_00003_.png');
+      expect(toRerunResultName('m1/r1_00001_.png', ['m1/r1_00001_.png'])).toBe('m1/r1_00002_.png');
+      // удалённый второй результат воронки свой номер не отдаёт
+      expect(
+        toRerunResultName('funnel_00003_.png', ['FUNNEL_00001_.png', 'funnel_00003_.png']),
+      ).toBe('funnel_00004_.png');
     });
 
-    it('Должен брать первый свободный номер без учёта регистра, а правку правки — по тому же результату', () => {
-      const taken = ['a_00001_.png', 'A_00001_EDIT1.png', 'a_00001_edit3.png'];
-
-      expect(toEditResultName('a_00001_.png', taken)).toBe('a_00001_edit2.png');
-      expect(toEditResultName('a_00001_edit3.png', [...taken, 'a_00001_edit2.png'])).toBe(
-        'a_00001_edit4.png',
-      );
+    it('Должен у GPT и апскейла ставить номер перед расширением, как у повторов', () => {
+      expect(toRerunResultName('a.jpg', ['a.jpg'])).toBe('a_2.jpg');
+      expect(toRerunResultName('m1/a.jpg', ['m1/a.jpg', 'M1/A_2.JPG'])).toBe('m1/a_3.jpg');
     });
 
-    it('Должен ставить правку сразу за исходным при сортировке по кодам символов', () => {
-      const names = ['a_00001_.png', 'a_00002_.png', toEditResultName('a_00001_.png', [])];
-
-      expect(names.sort()).toEqual(['a_00001_.png', 'a_00001_edit1.png', 'a_00002_.png']);
+    it('Должен занимать прежнее имя, если прежний результат удалили', () => {
+      expect(toRerunResultName('a.jpg', ['b.jpg'])).toBe('a.jpg');
+      expect(toRerunResultName('a_00001_.png', ['b_00001_.png'])).toBe('a_00001_.png');
     });
   });
 });

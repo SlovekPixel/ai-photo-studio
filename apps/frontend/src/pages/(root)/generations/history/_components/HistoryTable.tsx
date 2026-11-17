@@ -33,8 +33,17 @@ const COLUMNS: TableColumnsType<GenerationJobSummaryType> = [
   {
     title: 'Сценарий',
     dataIndex: 'workflow',
-    render: (workflow: GenerationJobSummaryType['workflow']) =>
-      GENERATION_WORKFLOW_TITLES[workflow],
+    render: (workflow: GenerationJobSummaryType['workflow'], { rerunOf }) => (
+      <>
+        {GENERATION_WORKFLOW_TITLES[workflow]}
+        {rerunOf ? (
+          <Typography.Text type="secondary">
+            {' '}
+            · перезапуск задачи {rerunOf.itemIndex + 1}
+          </Typography.Text>
+        ) : null}
+      </>
+    ),
   },
   { title: 'Кто запустил', dataIndex: 'ownerLogin' },
   {

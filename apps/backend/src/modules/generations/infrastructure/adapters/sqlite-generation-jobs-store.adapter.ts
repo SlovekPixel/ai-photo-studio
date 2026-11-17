@@ -16,7 +16,11 @@ import type {
   IGenerationJobsStorePort,
 } from '~/modules/generations/application/ports/generation-jobs-store.port';
 import { countItemStatuses } from '~/modules/generations/domain/rules/generation-job.rule';
-import { describeInput, resultsRunOf } from '~/modules/generations/domain/rules/stored-input.rule';
+import {
+  describeInput,
+  rerunOf,
+  resultsRunOf,
+} from '~/modules/generations/domain/rules/stored-input.rule';
 import type { StoredGenerationInputType } from '~/modules/generations/domain/types/generation-input.type';
 import type {
   GenerationItemRecordType,
@@ -206,7 +210,7 @@ export class SqliteGenerationJobsStoreAdapter implements IGenerationJobsStorePor
     this.setItemResultStatement = database.prepare(`
       UPDATE generation_job_items SET result_file_id = :resultFileId WHERE job_id = :jobId AND idx = :idx
     `);
-    // файл папки генерации мог сохранить не она сама, а правка её результата — ищем во всех
+    // файл папки генерации мог сохранить не она сама, а перезапуск её задачи — ищем во всех
     this.selectItemByResultStatement = database.prepare(
       'SELECT job_id, idx FROM generation_job_items WHERE result_file_id = :resultFileId',
     );
@@ -481,6 +485,7 @@ export class SqliteGenerationJobsStoreAdapter implements IGenerationJobsStorePor
       resultsSet: { id: job.results_set_id, name: job.results_set_name },
       resultsFolder: job.results_folder,
       resultsRunId: resultsRunOf(job.id, input),
+      rerunOf: rerunOf(input),
       createdAt: new Date(job.created_at),
       startedAt: toDate(job.started_at),
       finishedAt: toDate(job.finished_at),

@@ -9,38 +9,20 @@ export type ItemsFilterType = 'all' | 'done' | 'failed';
 /** Задача с номером в генерации, с 1: номер не меняется от фильтра и поиска. */
 export type NumberedItemType = GenerationItemType & { number: number };
 
-/** Где взять файл исходника: фото набора, изображение формы запуска или результат генерации (у правки). */
-export const toSourcePath = (jobId: string, source: GenerationSourceType): string => {
-  switch (source.kind) {
-    case 'photo':
-      return `photo-sets/${source.setId}/photos/${source.photoId}`;
-    case 'result':
-      return `photo-sets/${source.setId}/runs/${source.runId}/files/${source.fileId}`;
-    case 'input':
-      return `generations/jobs/${jobId}/inputs/${source.field}`;
-  }
-};
+/** Где взять файл исходника: фото набора или изображение формы запуска. */
+export const toSourcePath = (jobId: string, source: GenerationSourceType): string =>
+  source.kind === 'photo'
+    ? `photo-sets/${source.setId}/photos/${source.photoId}`
+    : `generations/jobs/${jobId}/inputs/${source.field}`;
 
-/** Ключ исходника в списке задачи: у каждого вида — свой ID. */
-export const toSourceKey = (source: GenerationSourceType): string => {
-  switch (source.kind) {
-    case 'photo':
-      return source.photoId;
-    case 'result':
-      return source.fileId;
-    case 'input':
-      return source.field;
-  }
-};
-
-/** Результат лежит в папке генерации в наборе галереи; у правки — в папке правимой генерации. */
+/** Результат лежит в папке генерации в наборе галереи; у перезапуска задачи — в папке исходной. */
 export const toResultPath = (job: Pick<GenerationJobType, 'results'>, fileId: string) =>
   `photo-sets/${job.results.setId}/runs/${job.results.runId}/files/${fileId}`;
 
 /** Имена, по которым ищется задача: её подпись, имена исходников и результата. */
 const namesOf = (item: GenerationItemType): string[] => [
   item.label,
-  ...item.sources.flatMap((source) => (source.kind === 'input' ? [] : [source.name])),
+  ...item.sources.flatMap((source) => (source.kind === 'photo' ? [source.name] : [])),
   ...(item.result ? [item.result.name] : []),
 ];
 

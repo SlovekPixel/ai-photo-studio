@@ -27,7 +27,11 @@ export interface CreateResultRunInputType {
 // одна и та же секунда у двух генераций одного набора — редкость; больше попыток не нужно
 const MAX_FOLDER_ATTEMPTS = 10;
 
-/** Папка для результатов генерации в results/ набора (нужен modules/generations). */
+/**
+ * Папка для результатов генерации в results/ набора (нужен modules/generations). Уже есть — отдаёт её:
+ * перезапуск задачи кладёт результат к исходной генерации. Пустую папку исходной генерации к тому времени
+ * могли убрать — тогда она заводится заново под тем же ID и с тем же именем.
+ */
 @Injectable()
 export class CreateResultRunUseCase {
   constructor(
@@ -48,6 +52,10 @@ export class CreateResultRunUseCase {
   }: CreateResultRunInputType): Promise<string> {
     const set = await this.photoSets.findById(setId);
     if (!set) throw new NotFoundException(GALLERY_MESSAGES.resultsSetGone);
+
+    // папка уже есть — в неё же пишет перезапуск задачи этой генерации
+    const existing = await this.resultRuns.findById(runId);
+    if (existing?.setId === setId) return existing.folder;
 
     for (let attempt = 1; attempt <= MAX_FOLDER_ATTEMPTS; attempt++) {
       const folder = toResultRunFolder(workflow, startedAt, attempt);

@@ -34,14 +34,19 @@ export const GENERATIONS_MESSAGES = {
   resultsSetNotFound: 'Набор для результатов не найден',
   promptsNotFound: 'Не найдено ни одного промпта',
 
-  // точечная правка результата
-  editRunNotFound: 'Генерация с этим результатом не найдена',
-  editRunNotFoundDetails: 'Её удалили вместе с результатами или вместе с набором',
-  editFileNotFound: 'Результат для правки не найден',
-  editFileNotFoundDetails: 'Его удалили из папки генерации',
-  notEditManager: 'Править результаты генерации может её автор или администратор',
-  editRunActive: 'Генерация ещё не закончилась',
-  editRunActiveDetails: 'Править её результаты можно, когда она закончится',
+  // перезапуск задачи с другим промптом
+  notRerunManager: 'Перезапускать задачи генерации может её автор или администратор',
+  rerunJobActive: 'Генерация ещё не закончилась',
+  rerunJobActiveDetails: 'Перезапускать её задачи можно, когда она закончится',
+  rerunNoPrompt: 'У этого сценария нет промпта — перезапускать с другим нечего',
+  rerunItemNotFound: 'Такой задачи у генерации нет',
+  rerunNoSources: 'У задачи не записан вход',
+  rerunNoSourcesDetails: 'Генерация записана до появления истории — перезапустите её целиком',
+  rerunSourceJobGone: 'Генерация, задачу которой перезапускают, удалена',
+  rerunSourceJobGoneDetails: 'Вместе с ней удалена и её папка с результатами',
+  rerunPhotoGone: (name: string, setName: string) =>
+    `Фото «${name}» больше нет в наборе «${setName}»`,
+  rerunInputGone: 'Изображения из формы исходной генерации больше нет',
 
   // ход генерации
   unexpectedError: 'Неожиданная ошибка генерации',

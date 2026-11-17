@@ -8,7 +8,6 @@ import type {
   PhotoType,
   ResultRunType,
 } from 'types/gallery';
-import type { GenerationJobType } from 'types/generations';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '~/pages/(auth)/_store';
 import { useStorageUsageStore } from '~/stores/storageUsageStore';
@@ -30,8 +29,6 @@ vi.mock('../_api', () => ({
   deleteGeneration: vi.fn(),
   deleteResultFile: vi.fn(),
   renamePhotoSet: vi.fn(),
-  startResultEdit: vi.fn(),
-  getGenerationJob: vi.fn(),
 }));
 
 // своя сверка шкалы в шапке не отвечает: её число приходит из ответов галереи
@@ -133,8 +130,6 @@ describe('Галерея', () => {
     vi.mocked(galleryApi.deleteGeneration).mockReset().mockResolvedValue(undefined);
     vi.mocked(galleryApi.deleteResultFile).mockReset();
     vi.mocked(galleryApi.renamePhotoSet).mockReset();
-    vi.mocked(galleryApi.startResultEdit).mockReset();
-    vi.mocked(galleryApi.getGenerationJob).mockReset();
     // имя blob'а — последний кусок пути: по нему тест видит, какой файл показан
     vi.mocked(galleryApi.getFileBlob)
       .mockReset()
@@ -722,111 +717,6 @@ describe('Галерея', () => {
         ),
       ).toBeInTheDocument();
       expect(galleryApi.uploadPhotos).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('Точечная правка результата', () => {
-    const run = resultRun('run-id', 'gpt-covers_2026-11-01_14-05-07', true);
-    const edited: PhotoType = { id: 'edit-id', name: 'a_edit1.png', size: 1024 };
-
-    const editJob = (overrides: Partial<GenerationJobType> = {}): GenerationJobType => ({
-      id: 'edit-job-id',
-      workflow: 'gpt-edit',
-      status: 'queued',
-      queuePosition: 1,
-      ownerLogin: 'maria',
-      results: { setId: winter.id, setName: 'Зима', runId: run.id, folder: run.folder },
-      createdAt: '2026-11-02T10:00:00.000Z',
-      startedAt: null,
-      finishedAt: null,
-      error: null,
-      counts: { total: 1, pending: 1, active: 0, done: 0, failed: 0, skipped: 0 },
-      prompt: 'убери надпись',
-      width: null,
-      canManage: true,
-      inputs: [],
-      items: [
-        {
-          label: 'a.png',
-          status: 'pending',
-          error: null,
-          prompt: null,
-          sources: [
-            {
-              kind: 'result',
-              setId: winter.id,
-              setName: 'Зима',
-              runId: run.id,
-              fileId: 'a.png-id',
-              name: 'a.png',
-            },
-          ],
-          result: { name: 'a_edit1.png', fileId: null, deleted: false },
-        },
-      ],
-      ...overrides,
-    });
-
-    beforeEach(() => {
-      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(winter, [photo('1.jpg')], [run]));
-    });
-
-    it('Должен отправлять результат на правку и класть готовую правку в ту же генерацию', async () => {
-      vi.mocked(galleryApi.getResultRun)
-        .mockResolvedValueOnce({ ...run, files: [photo('a.png')] })
-        .mockResolvedValue({ ...run, filesCount: 3, files: [photo('a.png'), edited] });
-      vi.mocked(galleryApi.startResultEdit).mockResolvedValue(editJob());
-      const done = editJob({ status: 'completed', queuePosition: null });
-      done.items[0] = {
-        ...done.items[0]!,
-        status: 'done',
-        result: { name: 'a_edit1.png', fileId: edited.id, deleted: false },
-      };
-      vi.mocked(galleryApi.getGenerationJob).mockResolvedValue(done);
-      const user = userEvent.setup();
-
-      renderApp(`/gallery?set=${winter.id}&run=${run.id}`);
-      await screen.findByRole('img', { name: 'a.png' });
-      await user.click(screen.getByRole('button', { name: /Править/ }));
-      expect(await screen.findByText('Правка «a.png»')).toBeInTheDocument();
-      const prompt = await screen.findByLabelText('Что поменять', {
-        selector: '#result-edit_prompt',
-      });
-      // генерацию делал GPT — им же и правим по умолчанию
-      expect(screen.getByText('размер — как у исходного')).toBeInTheDocument();
-      await user.type(prompt, 'убери надпись');
-      await user.click(screen.getByRole('button', { name: 'Отправить на правку' }));
-
-      expect(galleryApi.startResultEdit).toHaveBeenCalledWith('gpt-edit', {
-        runId: run.id,
-        fileId: 'a.png-id',
-        prompt: 'убери надпись',
-      });
-      expect(await screen.findByText('Правка готова: «a_edit1.png»')).toBeInTheDocument();
-      expect(galleryApi.getGenerationJob).toHaveBeenCalledWith('edit-job-id');
-      // результаты генерации перечитаны — правка рядом с исходным
-      await waitFor(() => expect(galleryApi.getResultRun).toHaveBeenCalledTimes(2));
-      await user.click(screen.getByRole('button', { name: 'Показать' }));
-      expect(await screen.findByRole('img', { name: 'a_edit1.png' })).toHaveAttribute(
-        'src',
-        'blob:edit-id',
-      );
-    });
-
-    it('Должен прятать правку в генерации, которую запускал другой', async () => {
-      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(
-        details(winter, [photo('1.jpg')], [{ ...run, canDelete: false }]),
-      );
-      vi.mocked(galleryApi.getResultRun).mockResolvedValue({
-        ...run,
-        canDelete: false,
-        files: [photo('a.png')],
-      });
-
-      renderApp(`/gallery?set=${winter.id}&run=${run.id}`);
-      await screen.findByRole('img', { name: 'a.png' });
-
-      expect(screen.queryByRole('button', { name: /Править/ })).not.toBeInTheDocument();
     });
   });
 });

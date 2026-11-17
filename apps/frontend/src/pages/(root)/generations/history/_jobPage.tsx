@@ -1,8 +1,9 @@
 import { App, Breadcrumb, Button, Card, Flex, Result, Spin } from 'antd';
-import { GENERATION_WORKFLOW_TITLES } from 'constants/generations';
+import { GENERATION_PROMPT_WORKFLOWS, GENERATION_WORKFLOW_TITLES } from 'constants/generations';
 import { Link, useNavigate, useParams } from '~/router/router';
 import { useStorageUsageStore } from '~/stores/storageUsageStore';
-import { deleteGenerationResult } from '../_api';
+import { deleteGenerationResult, rerunGenerationTask } from '../_api';
+import { isJobActive } from '../_helpers/applyJobEvent';
 import { useJobProgress } from '../_hooks/useJobProgress';
 import { ItemsExplorer } from './_components/ItemsExplorer';
 import { JobHeader } from './_components/JobHeader';
@@ -34,6 +35,24 @@ export const GenerationJobPage = () => {
     void message.success(`Результат «${result.name}» удалён`);
   };
 
+  /** Перезапуск — новая генерация: на её странице виден ход, а результат ляжет в папку этой. */
+  const handleRerun = async ({ number }: NumberedItemType, prompt: string) => {
+    const rerun = await rerunGenerationTask(id, number - 1, { prompt });
+
+    void message.success(
+      rerun.queuePosition !== null && rerun.queuePosition > 1
+        ? `Перезапуск задачи ${number} в очереди: место ${rerun.queuePosition}`
+        : `Задача ${number} перезапущена`,
+    );
+    navigate('/generations/history/:id', { params: { id: rerun.id } });
+  };
+
+  // задачи закончившейся генерации с промптом перезапускают её автор и администратор
+  const canRerun =
+    job?.canManage &&
+    !isJobActive(job.status) &&
+    GENERATION_PROMPT_WORKFLOWS.includes(job.workflow);
+
   if (missing)
     return (
       <Result
@@ -61,8 +80,11 @@ export const GenerationJobPage = () => {
           <JobHeader job={job} onDeleted={handleDeleted} />
           <Card title="Вход и результат" role="region" aria-label="Вход и результат">
             <ItemsExplorer
+              // своя задача на экране у каждой генерации: перешли к перезапуску — с первой
+              key={job.id}
               job={job}
               onDeleteResult={job.canManage ? handleDeleteResult : undefined}
+              onRerun={canRerun ? handleRerun : undefined}
             />
           </Card>
         </Flex>

@@ -77,15 +77,40 @@ export class StartGenerationUseCase {
     workflow: W,
     request: GenerationRequestsType[W],
   ): Promise<GenerationJobType> {
-    // ключ нужен всем сценариям: без него ComfyUI не пустит ни к API-узлам, ни в Cloud
-    if (!this.config.get('COMFYUI_API_KEY')) throw createApiKeyMissingError();
-
-    // дешёвые проверки — до чтения наборов и загрузки файлов; окончательно владельца сверит хранилище
-    if ((await this.jobs.findActiveByOwner(owner.id)).length > 0) throw createOwnerBusyError();
-    if (!(await this.queue.isAvailable())) throw createQueueUnavailableError();
+    await this.checkCanStart(owner);
 
     const id = randomUUID();
     const { input, uploads } = this.toStoredInput(id, workflow, request);
+
+    return this.enqueue(owner, workflow, id, input, uploads);
+  }
+
+  /** Генерация, чей вход уже в хранилище, — перезапуск задачи другой генерации. */
+  async executeStored(
+    owner: AuthUserType,
+    workflow: GenerationWorkflowType,
+    input: StoredGenerationInputType,
+  ): Promise<GenerationJobType> {
+    await this.checkCanStart(owner);
+
+    return this.enqueue(owner, workflow, randomUUID(), input, []);
+  }
+
+  /** Дешёвые проверки — до чтения наборов и загрузки файлов; окончательно владельца сверит хранилище. */
+  private async checkCanStart(owner: AuthUserType): Promise<void> {
+    // ключ нужен всем сценариям: без него ComfyUI не пустит ни к API-узлам, ни в Cloud
+    if (!this.config.get('COMFYUI_API_KEY')) throw createApiKeyMissingError();
+    if ((await this.jobs.findActiveByOwner(owner.id)).length > 0) throw createOwnerBusyError();
+    if (!(await this.queue.isAvailable())) throw createQueueUnavailableError();
+  }
+
+  private async enqueue(
+    owner: AuthUserType,
+    workflow: GenerationWorkflowType,
+    id: string,
+    input: StoredGenerationInputType,
+    uploads: StoredUploadType[],
+  ): Promise<GenerationJobType> {
     const plan = await this.scenarios.prepare(workflow, input);
     if (plan.items.length > MAX_GENERATION_ITEMS) throw createTooManyItemsError(plan.items.length);
 
