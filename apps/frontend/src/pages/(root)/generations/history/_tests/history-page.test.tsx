@@ -36,7 +36,12 @@ const summary = (overrides: Partial<GenerationJobSummaryType> = {}): GenerationJ
   status: 'completed',
   ownerLogin: 'maria',
   queuePosition: null,
-  results: { setId: SET_ID, setName: 'Осень', folder: 'gpt-covers_2026-11-01_14-05-07' },
+  results: {
+    setId: SET_ID,
+    setName: 'Осень',
+    runId: JOB_ID,
+    folder: 'gpt-covers_2026-11-01_14-05-07',
+  },
   createdAt: '2026-11-01T14:05:00.000Z',
   startedAt: '2026-11-01T14:05:07.000Z',
   finishedAt: '2026-11-01T14:08:12.000Z',
@@ -243,6 +248,58 @@ describe('История генераций', () => {
 
       await user.keyboard('{ArrowLeft}{ArrowLeft}');
       expect(await result().findByRole('img', { name: 'a.png' })).toBeInTheDocument();
+    });
+
+    it('Должен показывать у правки исходный результат и брать правку из папки правимой генерации', async () => {
+      const editedRunId = '0b9d6a3e-6f3c-4a59-9a8f-0000000000bb';
+      const { router } = await openJob(
+        job({
+          workflow: 'nbp-edit',
+          prompt: 'убери надпись',
+          results: {
+            setId: SET_ID,
+            setName: 'Осень',
+            runId: editedRunId,
+            folder: 'gpt-covers_2026-11-01_14-05-07',
+          },
+          counts: { total: 1, pending: 0, active: 0, done: 1, failed: 0, skipped: 0 },
+          inputs: [],
+          items: [
+            item('a.png', 'done', {
+              sources: [
+                {
+                  kind: 'result',
+                  setId: SET_ID,
+                  setName: 'Осень',
+                  runId: editedRunId,
+                  fileId: 'source-file',
+                  name: 'a.png',
+                },
+              ],
+              result: { name: 'a_edit1.png', fileId: 'edit-file', deleted: false },
+            }),
+          ],
+        }),
+      );
+
+      expect(await inputs().findByRole('img', { name: 'a.png' })).toBeInTheDocument();
+      expect(inputs().getByText('результат генерации «Осень»')).toBeInTheDocument();
+      expect(await result().findByRole('img', { name: 'a_edit1.png' })).toBeInTheDocument();
+      expect(generationsApi.getFileBlob).toHaveBeenCalledWith(
+        `photo-sets/${SET_ID}/runs/${editedRunId}/files/source-file`,
+        expect.any(AbortSignal),
+        { skipErrorToast: true },
+      );
+      expect(generationsApi.getFileBlob).toHaveBeenCalledWith(
+        `photo-sets/${SET_ID}/runs/${editedRunId}/files/edit-file`,
+        expect.any(AbortSignal),
+        { skipErrorToast: true },
+      );
+      // ссылка на результаты ведёт в папку правимой генерации
+      expect(
+        screen.getByRole('link', { name: '«Осень» → results/gpt-covers_2026-11-01_14-05-07' }),
+      ).toHaveAttribute('href', `/gallery?set=${SET_ID}&run=${editedRunId}`);
+      expect(router.state.location.pathname).toBe(`/generations/history/${JOB_ID}`);
     });
 
     it('Должен искать задачу по имени файла и фильтровать по итогу', async () => {

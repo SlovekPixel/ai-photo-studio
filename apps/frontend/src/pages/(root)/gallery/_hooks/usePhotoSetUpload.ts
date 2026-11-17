@@ -11,8 +11,11 @@ import type {
 import { copyPhotos, createPhotoSet, deletePhotoSet, uploadPhotos } from '../_api';
 import { toUploadBatches } from '../_helpers/folderSelection';
 
-/** Откуда фото нового набора: папка с компьютера или отобранные фото другого набора. */
-export type UploadActionType = 'upload' | 'copy';
+/**
+ * Что делаем: новый набор из папки с компьютера, новый набор из отобранных фото другого набора
+ * или новые фото с компьютера в уже существующий набор.
+ */
+export type UploadActionType = 'upload' | 'copy' | 'append';
 
 export interface UploadProgressType {
   action: UploadActionType;
@@ -27,7 +30,7 @@ export type UploadOutcomeType = 'done' | 'cancelled' | 'failed';
 
 export interface UploadReportType {
   action: UploadActionType;
-  /** null — в набор ничего не попало, и он удалён. */
+  /** null — в новый набор ничего не попало, и он удалён. */
   setId: string | null;
   setName: string;
   outcome: UploadOutcomeType;
@@ -55,9 +58,17 @@ const toCopyBatches = (photos: PhotoType[]): PhotoType[][] =>
     photos.slice(index * PHOTO_COPY_BATCH_MAX_FILES, (index + 1) * PHOTO_COPY_BATCH_MAX_FILES),
   );
 
+const toFileBatches = (files: File[]): UploadBatchType[] =>
+  toUploadBatches(files).map((batch) => ({
+    files: batch.length,
+    bytes: bytesOf(batch),
+    send: (setId, signal) => uploadPhotos(setId, batch, signal),
+  }));
+
 /**
- * Новый набор — из папки или из отобранных фото другого набора. Создаётся пустым, фото уходят
- * частями по очереди — так видно ход, а сбой одной части не губит уже готовое. Отмена прерывает текущую часть.
+ * Новый набор — из папки или из отобранных фото другого набора — или новые фото в готовый набор.
+ * Новый набор создаётся пустым; фото уходят частями по очереди — так видно ход, а сбой одной части
+ * не губит уже готовое. Отмена прерывает текущую часть.
  */
 export const usePhotoSetUpload = ({ onSetChanged, onSetDeleted }: UploadHandlersType) => {
   const [progress, setProgress] = useState<UploadProgressType | null>(null);
@@ -67,14 +78,18 @@ export const usePhotoSetUpload = ({ onSetChanged, onSetDeleted }: UploadHandlers
   // ушли со страницы — загрузку некому показывать, прерываем
   useEffect(() => () => controllerRef.current?.abort(), []);
 
-  /** Ошибка создания набора (название занято) — исключением: форма остаётся заполненной. */
+  /**
+   * openSet — новый набор или готовый. Ошибка создания набора (название занято) — исключением:
+   * форма остаётся заполненной. skipped — файлы, отсеянные ещё до отправки: они попадут в итог.
+   */
   const run = async (
     action: UploadActionType,
-    name: string,
+    openSet: () => Promise<PhotoSetType>,
     batches: UploadBatchType[],
+    skipped: RejectedPhotoType[] = [],
   ): Promise<UploadReportType> => {
     setReport(null);
-    const set = await createPhotoSet({ name });
+    const set = await openSet();
     onSetChanged(set);
 
     const totalFiles = batches.reduce((sum, batch) => sum + batch.files, 0);
@@ -89,7 +104,7 @@ export const usePhotoSetUpload = ({ onSetChanged, onSetDeleted }: UploadHandlers
       doneBytes: 0,
     });
 
-    const rejected: RejectedPhotoType[] = [];
+    const rejected: RejectedPhotoType[] = [...skipped];
     let uploaded = 0;
     let outcome: UploadOutcomeType = 'done';
 
@@ -117,8 +132,9 @@ export const usePhotoSetUpload = ({ onSetChanged, onSetDeleted }: UploadHandlers
       setProgress(null);
     }
 
-    // пустой набор никому не нужен
+    // пустой новый набор никому не нужен; в готовом просто ничего не прибавилось
     const removed =
+      action !== 'append' &&
       uploaded === 0 &&
       (await deletePhotoSet(set.id).then(
         () => true,
@@ -131,7 +147,7 @@ export const usePhotoSetUpload = ({ onSetChanged, onSetDeleted }: UploadHandlers
       setId: removed ? null : set.id,
       setName: set.name,
       outcome,
-      totalFiles,
+      totalFiles: totalFiles + skipped.length,
       uploaded,
       rejected,
     };
@@ -141,22 +157,20 @@ export const usePhotoSetUpload = ({ onSetChanged, onSetDeleted }: UploadHandlers
   };
 
   const start = useMemoizedFn((name: string, files: File[]) =>
-    run(
-      'upload',
-      name,
-      toUploadBatches(files).map((batch) => ({
-        files: batch.length,
-        bytes: bytesOf(batch),
-        send: (setId, signal) => uploadPhotos(setId, batch, signal),
-      })),
-    ),
+    run('upload', () => createPhotoSet({ name }), toFileBatches(files)),
+  );
+
+  /** Новые фото с компьютера — в готовый набор; skipped — что отсеяно ещё при выборе файлов. */
+  const startAppend = useMemoizedFn(
+    (set: PhotoSetType, files: File[], skipped: RejectedPhotoType[] = []) =>
+      run('append', async () => set, toFileBatches(files), skipped),
   );
 
   /** Копии отобранных фото — в новый набор, со своей папкой на сервере. */
   const startCopy = useMemoizedFn((name: string, sourceSetId: string, photos: PhotoType[]) =>
     run(
       'copy',
-      name,
+      () => createPhotoSet({ name }),
       toCopyBatches(photos).map((batch) => ({
         files: batch.length,
         bytes: bytesOf(batch),
@@ -169,5 +183,5 @@ export const usePhotoSetUpload = ({ onSetChanged, onSetDeleted }: UploadHandlers
   const cancel = useMemoizedFn(() => controllerRef.current?.abort());
   const dismissReport = useMemoizedFn(() => setReport(null));
 
-  return { progress, report, start, startCopy, cancel, dismissReport };
+  return { progress, report, start, startAppend, startCopy, cancel, dismissReport };
 };

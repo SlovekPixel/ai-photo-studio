@@ -36,10 +36,17 @@ export class DeleteGenerationResultUseCase {
   ): Promise<DeletedGenerationResultType> {
     const job = await findManageableJob(this.jobs, id, user);
 
-    // Сначала файл: если хранилище подведёт, результат останется и в галерее, и в истории
-    const deleted = await this.deleteResultFile.execute(job.resultsSet.id, job.id, fileId, user);
-    // у генераций, записанных до появления истории, задачи о файлах не знают — отмечать нечего
-    await this.jobs.markResultDeleted(job.id, fileId);
+    // Сначала файл: если хранилище подведёт, результат останется и в галерее, и в истории.
+    // Папка — своя у генерации, у правки — правимой генерации
+    const deleted = await this.deleteResultFile.execute(
+      job.resultsSet.id,
+      job.resultsRunId,
+      fileId,
+      user,
+    );
+    // Отмечается задача, которая файл сохранила: в папке генерации это может быть и её правка.
+    // У генераций, записанных до появления истории, задачи о файлах не знают — отмечать нечего
+    await this.jobs.markResultDeleted(fileId);
 
     return { ...deleted, job };
   }

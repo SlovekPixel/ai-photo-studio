@@ -76,15 +76,15 @@ const ProgressDetails = ({ job }: { job: GenerationJobType }) => {
   );
 };
 
-/** Куда легли результаты: папка генерации в наборе галереи — со ссылкой на неё. */
+/** Куда легли результаты: папка генерации в наборе галереи (у правки — правимой) — со ссылкой на неё. */
 const ResultsLine = ({ job }: { job: GenerationJobType }) => {
-  const { setId, setName, folder } = job.results;
+  const { setId, setName, runId, folder } = job.results;
 
   return (
     <Typography.Text>
       <Typography.Text type="secondary">Результаты: </Typography.Text>
       {folder ? (
-        <Link to={{ pathname: '/gallery', search: `?set=${setId}&run=${job.id}` }}>
+        <Link to={{ pathname: '/gallery', search: `?set=${setId}&run=${runId}` }}>
           «{setName}» → results/{folder}
         </Link>
       ) : (

@@ -1,6 +1,7 @@
 import type { ImageMimeType } from 'constants/images';
 import type {
   CoversGenerationType,
+  EditGenerationType,
   FunnelAdaptiveGenerationType,
   FunnelGenerationType,
   GenerationWorkflowType,
@@ -39,6 +40,8 @@ export interface GenerationRequestsType {
     secondImage?: UploadedImageType;
   };
   'seedvr2-upscale': UpscaleGenerationType;
+  'nbp-edit': EditGenerationType;
+  'gpt-edit': EditGenerationType;
 }
 
 /** Запуск, как он ждёт очереди в БД: файлы уже в хранилище, вместо них — ключи. */
@@ -52,6 +55,9 @@ export interface StoredInputsType {
     secondImage: StoredImageType | null;
   };
   'seedvr2-upscale': UpscaleGenerationType;
+  /** Правленый результат уже в хранилище — во входе только ссылка на него. */
+  'nbp-edit': EditGenerationType;
+  'gpt-edit': EditGenerationType;
 }
 
 export type StoredGenerationInputType = StoredInputsType[GenerationWorkflowType];

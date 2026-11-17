@@ -9,6 +9,10 @@ import { GptFunnelAdaptiveScenario } from '~/modules/generations/application/sce
 import { NbpCoversScenario } from '~/modules/generations/application/scenarios/nbp-covers.scenario';
 import { NbpFunnelAdaptiveScenario } from '~/modules/generations/application/scenarios/nbp-funnel-adaptive.scenario';
 import { NbpFunnelScenario } from '~/modules/generations/application/scenarios/nbp-funnel.scenario';
+import {
+  GptEditScenario,
+  NbpEditScenario,
+} from '~/modules/generations/application/scenarios/result-edit.scenario';
 import { UpscaleScenario } from '~/modules/generations/application/scenarios/upscale.scenario';
 import type {
   StoredGenerationInputType,
@@ -31,6 +35,8 @@ export class GenerationScenariosService {
     gptCovers: GptCoversScenario,
     gptFunnelAdaptive: GptFunnelAdaptiveScenario,
     upscale: UpscaleScenario,
+    nbpEdit: NbpEditScenario,
+    gptEdit: GptEditScenario,
   ) {
     this.scenarios = {
       'nbp-covers': nbpCovers,
@@ -39,6 +45,8 @@ export class GenerationScenariosService {
       'gpt-covers': gptCovers,
       'gpt-funnel-adaptive': gptFunnelAdaptive,
       'seedvr2-upscale': upscale,
+      'nbp-edit': nbpEdit,
+      'gpt-edit': gptEdit,
     };
   }
 

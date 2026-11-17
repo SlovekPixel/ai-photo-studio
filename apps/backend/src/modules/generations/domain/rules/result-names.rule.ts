@@ -20,6 +20,28 @@ export const toNumberedResultNames = (prefixes: readonly string[]): string[] => 
   });
 };
 
+// номер правки у имени, которое уже правили: IMG_01_00001_edit2
+const EDIT_SUFFIX = /_edit\d+$/i;
+
+/**
+ * Имя правки — рядом с исходным результатом в той же папке и сразу за ним по порядку:
+ * IMG_01_00001_.png → IMG_01_00001_edit1.png, IMG_01.jpg → IMG_01_edit1.png. Правка правки
+ * получает следующий номер того же результата. Номер — первый свободный без учёта регистра.
+ * Comfy сохраняет результат в PNG — отсюда расширение.
+ */
+export const toEditResultName = (name: string, takenNames: readonly string[]): string => {
+  const base = name
+    .slice(0, name.length - extname(name).length)
+    .replace(EDIT_SUFFIX, '')
+    .replace(/_+$/, '');
+  const taken = new Set(takenNames.map((taken) => taken.toLowerCase()));
+
+  for (let number = 1; ; number++) {
+    const candidate = `${base}_edit${number}.png`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
+};
+
 /**
  * Имена результатов GPT и SeedVR2 — под именем исходника. Повтор (без учёта регистра)
  * получает номер перед расширением: a.jpg, a_2.jpg — иначе второй результат затёр бы первый.

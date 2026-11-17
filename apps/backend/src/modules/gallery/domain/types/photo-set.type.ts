@@ -7,7 +7,10 @@ export interface PhotoSetRecordType {
   ownerId: string;
   /** Ник на момент создания: пользователя могут удалить, а набор останется. */
   ownerLogin: string;
-  /** «Папка» набора в хранилище: upload/<название>. */
+  /**
+   * «Папка» набора в хранилище: upload/<название при создании>. Переименование её не меняет —
+   * файлы не переносятся, а идущие генерации не теряют исходники.
+   */
   storagePrefix: string;
   createdAt: Date;
   photosCount: number;

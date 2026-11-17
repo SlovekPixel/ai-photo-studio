@@ -34,6 +34,15 @@ export const GENERATIONS_MESSAGES = {
   resultsSetNotFound: 'Набор для результатов не найден',
   promptsNotFound: 'Не найдено ни одного промпта',
 
+  // точечная правка результата
+  editRunNotFound: 'Генерация с этим результатом не найдена',
+  editRunNotFoundDetails: 'Её удалили вместе с результатами или вместе с набором',
+  editFileNotFound: 'Результат для правки не найден',
+  editFileNotFoundDetails: 'Его удалили из папки генерации',
+  notEditManager: 'Править результаты генерации может её автор или администратор',
+  editRunActive: 'Генерация ещё не закончилась',
+  editRunActiveDetails: 'Править её результаты можно, когда она закончится',
+
   // ход генерации
   unexpectedError: 'Неожиданная ошибка генерации',
   serverStopping: 'Генерация прервана: сервер останавливается',

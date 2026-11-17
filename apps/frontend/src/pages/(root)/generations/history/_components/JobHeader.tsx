@@ -145,7 +145,10 @@ export const JobHeader = ({ job, onDeleted }: JobHeaderProps) => {
             span: 'filled' as const,
             children: job.results.folder ? (
               <Link
-                to={{ pathname: '/gallery', search: `?set=${job.results.setId}&run=${job.id}` }}
+                to={{
+                  pathname: '/gallery',
+                  search: `?set=${job.results.setId}&run=${job.results.runId}`,
+                }}
               >
                 «{job.results.setName}» → results/{job.results.folder}
               </Link>

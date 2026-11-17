@@ -16,7 +16,7 @@ import type {
   IGenerationJobsStorePort,
 } from '~/modules/generations/application/ports/generation-jobs-store.port';
 import { countItemStatuses } from '~/modules/generations/domain/rules/generation-job.rule';
-import { describeInput } from '~/modules/generations/domain/rules/stored-input.rule';
+import { describeInput, resultsRunOf } from '~/modules/generations/domain/rules/stored-input.rule';
 import type { StoredGenerationInputType } from '~/modules/generations/domain/types/generation-input.type';
 import type {
   GenerationItemRecordType,
@@ -68,7 +68,7 @@ const statusCountRowSchema = z.object({
 });
 
 const idRowSchema = z.object({ id: z.string() });
-const idxRowSchema = z.object({ idx: z.number() });
+const itemRefRowSchema = z.object({ job_id: z.string(), idx: z.number() });
 const totalRowSchema = z.object({ total: z.number() });
 
 type JobRowType = z.infer<typeof jobRowSchema>;
@@ -206,8 +206,9 @@ export class SqliteGenerationJobsStoreAdapter implements IGenerationJobsStorePor
     this.setItemResultStatement = database.prepare(`
       UPDATE generation_job_items SET result_file_id = :resultFileId WHERE job_id = :jobId AND idx = :idx
     `);
+    // файл папки генерации мог сохранить не она сама, а правка её результата — ищем во всех
     this.selectItemByResultStatement = database.prepare(
-      'SELECT idx FROM generation_job_items WHERE job_id = :jobId AND result_file_id = :resultFileId',
+      'SELECT job_id, idx FROM generation_job_items WHERE result_file_id = :resultFileId',
     );
     this.markResultDeletedStatement = database.prepare(`
       UPDATE generation_job_items SET result_file_id = NULL, result_deleted = 1
@@ -396,22 +397,22 @@ export class SqliteGenerationJobsStoreAdapter implements IGenerationJobsStorePor
     this.setItemResultStatement.run({ jobId: id, idx: index, resultFileId });
   }
 
-  async markResultDeleted(id: string, resultFileId: string): Promise<boolean> {
-    const index = this.database.transaction((): number | null => {
-      const row = this.selectItemByResultStatement.get({ jobId: id, resultFileId });
+  async markResultDeleted(resultFileId: string): Promise<boolean> {
+    const marked = this.database.transaction(() => {
+      const row = this.selectItemByResultStatement.get({ resultFileId });
       if (row === undefined) return null;
 
-      const { idx } = idxRowSchema.parse(row);
-      this.markResultDeletedStatement.run({ jobId: id, idx });
+      const { job_id: jobId, idx } = itemRefRowSchema.parse(row);
+      this.markResultDeletedStatement.run({ jobId, idx });
       // новая версия — чтобы подписчики, открывшие поток раньше, не отбросили изменение
-      this.bumpJobStatement.run({ id });
+      this.bumpJobStatement.run({ id: jobId });
 
-      return idx;
+      return { jobId, idx };
     });
-    if (index === null) return false;
+    if (marked === null) return false;
 
-    const row = this.selectItemStatement.get({ jobId: id, idx: index });
-    this.notify(this.readSummary(id), row === undefined ? [] : [toItem(row)]);
+    const row = this.selectItemStatement.get(marked);
+    this.notify(this.readSummary(marked.jobId), row === undefined ? [] : [toItem(row)]);
 
     return true;
   }
@@ -468,6 +469,8 @@ export class SqliteGenerationJobsStoreAdapter implements IGenerationJobsStorePor
     job: JobRowType,
     positions: Map<string, number>,
   ): GenerationJobSummaryRecordType {
+    const input = JSON.parse(job.input) as StoredGenerationInputType;
+
     return {
       id: job.id,
       workflow: job.workflow,
@@ -477,12 +480,13 @@ export class SqliteGenerationJobsStoreAdapter implements IGenerationJobsStorePor
       queuePosition: positions.get(job.id) ?? null,
       resultsSet: { id: job.results_set_id, name: job.results_set_name },
       resultsFolder: job.results_folder,
+      resultsRunId: resultsRunOf(job.id, input),
       createdAt: new Date(job.created_at),
       startedAt: toDate(job.started_at),
       finishedAt: toDate(job.finished_at),
       error: parseError(job.error),
       counts: countItemStatuses(this.countsOf(job.id)),
-      ...describeInput(JSON.parse(job.input) as StoredGenerationInputType),
+      ...describeInput(input),
       version: job.version,
     };
   }

@@ -45,6 +45,8 @@ export interface GenerationJobSummaryRecordType {
   resultsSet: { id: string; name: string };
   /** Папка генерации в results/ — появляется, когда генерация начала выполняться. */
   resultsFolder: string | null;
+  /** В чьей папке результаты: своя (ID генерации) или правимой генерации — у правки. */
+  resultsRunId: string;
   createdAt: Date;
   startedAt: Date | null;
   finishedAt: Date | null;

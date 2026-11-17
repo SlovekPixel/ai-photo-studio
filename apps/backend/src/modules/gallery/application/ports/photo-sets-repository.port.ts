@@ -13,6 +13,11 @@ export interface PhotoSetsLimitsType {
   maxPhotosPerSet: number;
 }
 
+/** prefix-taken — «папку» хранилища уже занял другой набор (переименованный): нужна другая. */
+export type CreatePhotoSetResultType = PhotoSetRecordType | 'name-taken' | 'prefix-taken';
+
+export type RenamePhotoSetResultType = PhotoSetRecordType | 'set-not-found' | 'name-taken';
+
 export type AddPhotosResultType =
   | { status: 'added'; photos: PhotoRecordType[]; duplicates: NewPhotoType[] }
   | { status: 'set-not-found' }
@@ -20,15 +25,17 @@ export type AddPhotosResultType =
   | { status: 'storage-full' };
 
 /**
- * Опись наборов и их фото. Названия наборов и имена фото в наборе уникальны без учёта регистра.
- * Сами файлы лежат в хранилище (FILE_STORAGE_PORT) — здесь только ключи к ним.
+ * Опись наборов и их фото. Названия наборов, их «папки» в хранилище и имена фото в наборе
+ * уникальны без учёта регистра. Сами файлы лежат в хранилище (FILE_STORAGE_PORT) — здесь только ключи к ним.
  */
 export interface IPhotoSetsRepositoryPort {
   /** Все наборы по названию — с числом фото и объёмом. */
   findAll(): Promise<PhotoSetRecordType[]>;
   findById(id: string): Promise<PhotoSetRecordType | null>;
-  /** Созданный набор или null, если название занято. */
-  create(set: NewPhotoSetType): Promise<PhotoSetRecordType | null>;
+  /** Созданный набор; занятое название важнее занятой папки — с ним другая папка не поможет. */
+  create(set: NewPhotoSetType): Promise<CreatePhotoSetResultType>;
+  /** Новое название; папка в хранилище остаётся прежней. Своё же название в другом регистре — можно. */
+  rename(id: string, name: string): Promise<RenamePhotoSetResultType>;
   /** Удаляет набор вместе с описью фото; false — набора не было. */
   delete(id: string): Promise<boolean>;
   /** Фото набора по имени файла (сравнение по кодам символов). */

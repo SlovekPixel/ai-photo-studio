@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import type {
   comfyServiceStatusSchema,
   coversGenerationSchema,
+  editGenerationSchema,
   funnelAdaptiveGenerationSchema,
   funnelGenerationSchema,
   generationCountsSchema,
@@ -29,6 +30,7 @@ export type CoversGenerationType = z.infer<typeof coversGenerationSchema>;
 export type FunnelAdaptiveGenerationType = z.infer<typeof funnelAdaptiveGenerationSchema>;
 export type FunnelGenerationType = z.infer<typeof funnelGenerationSchema>;
 export type UpscaleGenerationType = z.infer<typeof upscaleGenerationSchema>;
+export type EditGenerationType = z.infer<typeof editGenerationSchema>;
 export type GenerationItemStatusType = z.infer<typeof generationItemStatusSchema>;
 export type GenerationJobStatusType = z.infer<typeof generationJobStatusSchema>;
 export type GenerationErrorType = z.infer<typeof generationErrorSchema>;

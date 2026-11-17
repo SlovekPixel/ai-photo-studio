@@ -2,7 +2,7 @@ import CameraOutlined from '@ant-design/icons/es/icons/CameraOutlined';
 import HistoryOutlined from '@ant-design/icons/es/icons/HistoryOutlined';
 import PictureOutlined from '@ant-design/icons/es/icons/PictureOutlined';
 import TeamOutlined from '@ant-design/icons/es/icons/TeamOutlined';
-import { GENERATION_WORKFLOW_TITLES, GENERATION_WORKFLOWS } from 'constants/generations';
+import { GENERATION_SCENARIO_WORKFLOWS, GENERATION_WORKFLOW_TITLES } from 'constants/generations';
 import type { ReactNode } from 'react';
 import type { Path } from '~/router/router';
 
@@ -26,11 +26,11 @@ export type MenuItemConfig = MenuLinkConfig | MenuGroupConfig;
 
 export const MENU_ITEMS: MenuItemConfig[] = [
   {
-    // у каждого сценария своя страница с его настройками
+    // у каждого сценария своя страница с его настройками; правку результата запускают из галереи
     key: 'generations',
     label: 'Генерация изображений',
     icon: <PictureOutlined />,
-    children: GENERATION_WORKFLOWS.map((workflow): MenuLinkConfig => ({
+    children: GENERATION_SCENARIO_WORKFLOWS.map((workflow): MenuLinkConfig => ({
       path: `/generations/${workflow}`,
       label: GENERATION_WORKFLOW_TITLES[workflow],
     })),

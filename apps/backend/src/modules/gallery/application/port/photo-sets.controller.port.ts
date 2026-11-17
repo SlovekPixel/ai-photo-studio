@@ -9,6 +9,7 @@ import type {
   PhotoSetsListType,
   PhotoSetType,
   PhotosUploadResultType,
+  RenamePhotoSetType,
   ResultRunArchiveTicketType,
   ResultRunDetailsType,
   StorageUsageType,
@@ -32,6 +33,12 @@ export interface IPhotoSetsControllerPort {
   getStorageUsage(): Promise<StorageUsageType>;
   create(body: CreatePhotoSetType, user: AuthUserType, response: Response): Promise<PhotoSetType>;
   getPhotoSet(params: PhotoSetIdParamType, user: AuthUserType): Promise<PhotoSetDetailsType>;
+  rename(
+    params: PhotoSetIdParamType,
+    body: RenamePhotoSetType,
+    user: AuthUserType,
+    response: Response,
+  ): Promise<PhotoSetType>;
   uploadPhotos(
     params: PhotoSetIdParamType,
     files: UploadedPhotoFileType[] | undefined,

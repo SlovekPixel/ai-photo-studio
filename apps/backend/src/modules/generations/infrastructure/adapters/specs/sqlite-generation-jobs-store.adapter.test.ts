@@ -167,9 +167,9 @@ describe('SqliteGenerationJobsStoreAdapter', () => {
     const changes: GenerationJobChangeType[] = [];
     const unsubscribe = store.subscribe(job.id, (change) => changes.push(change));
 
-    await expect(store.markResultDeleted(job.id, 'result-a')).resolves.toBe(true);
-    // такого результата у генерации нет — или он уже удалён
-    await expect(store.markResultDeleted(job.id, 'result-a')).resolves.toBe(false);
+    await expect(store.markResultDeleted('result-a')).resolves.toBe(true);
+    // такого результата ни у одной задачи нет — или он уже удалён
+    await expect(store.markResultDeleted('result-a')).resolves.toBe(false);
     unsubscribe();
 
     expect(changes).toHaveLength(1);
@@ -181,6 +181,36 @@ describe('SqliteGenerationJobsStoreAdapter', () => {
       { resultName: 'a.png', resultFileId: null, resultDeleted: true },
       { resultName: 'b.png', resultFileId: 'result-b', resultDeleted: false },
     ]);
+  });
+
+  it('Должен знать, что правка пишет в папку правимой генерации, и отмечать её удалённый результат', async () => {
+    const edited = newJob();
+    await store.create(edited);
+    await store.start(edited.id, START);
+    await store.update(edited.id, { status: 'completed', finishedAt: new Date() });
+    const edit = newJob({
+      workflow: 'nbp-edit',
+      ownerId: IVAN.id,
+      ownerLogin: IVAN.login,
+      input: { runId: edited.id, fileId: PHOTO_ID, prompt: 'убери надпись' },
+      items: [planItem('a_edit1.png')],
+    });
+    await store.create(edit);
+    await store.start(edit.id, { ...START, items: [planItem('a_edit1.png')] });
+    await store.setItemResult(edit.id, 0, 'result-edit');
+
+    await expect(store.findById(edited.id)).resolves.toMatchObject({ resultsRunId: edited.id });
+    await expect(store.findById(edit.id)).resolves.toMatchObject({
+      resultsRunId: edited.id,
+      prompt: 'убери надпись',
+    });
+
+    // правленый файл удалили из папки правимой генерации — отмечается задача правки
+    await expect(store.markResultDeleted('result-edit')).resolves.toBe(true);
+    expect((await store.findById(edit.id))!.items[0]).toMatchObject({
+      resultFileId: null,
+      resultDeleted: true,
+    });
   });
 
   it('Должен находить генерации по статусу и незакончившиеся у владельца', async () => {

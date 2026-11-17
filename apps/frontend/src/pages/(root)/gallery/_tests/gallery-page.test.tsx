@@ -8,6 +8,7 @@ import type {
   PhotoType,
   ResultRunType,
 } from 'types/gallery';
+import type { GenerationJobType } from 'types/generations';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '~/pages/(auth)/_store';
 import { useStorageUsageStore } from '~/stores/storageUsageStore';
@@ -28,6 +29,9 @@ vi.mock('../_api', () => ({
   copyPhotos: vi.fn(),
   deleteGeneration: vi.fn(),
   deleteResultFile: vi.fn(),
+  renamePhotoSet: vi.fn(),
+  startResultEdit: vi.fn(),
+  getGenerationJob: vi.fn(),
 }));
 
 // своя сверка шкалы в шапке не отвечает: её число приходит из ответов галереи
@@ -128,6 +132,9 @@ describe('Галерея', () => {
     vi.mocked(galleryApi.copyPhotos).mockReset();
     vi.mocked(galleryApi.deleteGeneration).mockReset().mockResolvedValue(undefined);
     vi.mocked(galleryApi.deleteResultFile).mockReset();
+    vi.mocked(galleryApi.renamePhotoSet).mockReset();
+    vi.mocked(galleryApi.startResultEdit).mockReset();
+    vi.mocked(galleryApi.getGenerationJob).mockReset();
     // имя blob'а — последний кусок пути: по нему тест видит, какой файл показан
     vi.mocked(galleryApi.getFileBlob)
       .mockReset()
@@ -617,6 +624,209 @@ describe('Галерея', () => {
       await openSet(user, 'Осень');
 
       expect(await screen.findByText('В наборе нет фото')).toBeInTheDocument();
+    });
+  });
+
+  describe('Свой набор: название и новые фото', () => {
+    /** Файл, выбранный обычным выбором файлов, без пути папки. */
+    const pickedFile = (name: string) => new File(['photo'], name, { type: 'image/jpeg' });
+
+    it('Должен переименовывать свой набор и сразу показывать новое название', async () => {
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(autumn, [photo('1.jpg')]));
+      vi.mocked(galleryApi.renamePhotoSet).mockResolvedValue({ ...autumn, name: 'Осень 2026' });
+      const user = await renderGallery();
+
+      await openSet(user, 'Осень');
+      await user.click(await screen.findByRole('button', { name: /Переименовать/ }));
+      expect(await screen.findByText('Переименовать набор «Осень»')).toBeInTheDocument();
+      const input = await screen.findByLabelText('Новое название', {
+        selector: '#rename-photo-set_name',
+      });
+      expect(input).toHaveValue('Осень');
+      await user.clear(input);
+      await user.type(input, 'Осень 2026');
+      await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+      expect(galleryApi.renamePhotoSet).toHaveBeenCalledWith(autumn.id, { name: 'Осень 2026' });
+      expect(
+        await screen.findByText('Набор «Осень» переименован в «Осень 2026»'),
+      ).toBeInTheDocument();
+      expect(screen.getByTitle('Осень 2026')).toBeInTheDocument();
+    });
+
+    it('Должен прятать переименование и добавление фото в чужом наборе', async () => {
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(winter, [photo('1.jpg')]));
+      const user = await renderGallery();
+
+      await openSet(user, 'Зима');
+      await screen.findByRole('img', { name: '1.jpg' });
+
+      expect(screen.queryByRole('button', { name: /Переименовать/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Добавить фото/ })).not.toBeInTheDocument();
+    });
+
+    it('Должен добавлять фото в свой набор, не создавая нового, и сразу давать их листать', async () => {
+      vi.mocked(galleryApi.getPhotoSet)
+        .mockResolvedValueOnce(details(autumn, [photo('1.jpg')]))
+        .mockResolvedValue(
+          details({ ...autumn, photosCount: 3 }, [photo('1.jpg'), photo('2.jpg'), photo('3.jpg')]),
+        );
+      vi.mocked(galleryApi.uploadPhotos).mockResolvedValue({
+        set: { ...autumn, photosCount: 3 },
+        uploaded: [photo('2.jpg'), photo('3.jpg')],
+        rejected: [{ name: '1.jpg', reason: 'В наборе уже есть файл с таким именем' }],
+        usage: { usedBytes: GB, limitBytes: 10 * GB },
+      });
+      const user = await renderGallery();
+
+      await openSet(user, 'Осень');
+      await screen.findByRole('img', { name: '1.jpg' });
+      await user.upload(screen.getByLabelText('Фото для добавления в набор'), [
+        pickedFile('3.jpg'),
+        pickedFile('1.jpg'),
+        pickedFile('2.jpg'),
+      ]);
+
+      await waitFor(() => expect(galleryApi.uploadPhotos).toHaveBeenCalledOnce());
+      const [setId, files] = vi.mocked(galleryApi.uploadPhotos).mock.calls[0]!;
+      expect(setId).toBe(autumn.id);
+      expect(files.map(({ name }) => name)).toEqual(['1.jpg', '2.jpg', '3.jpg']);
+      expect(await screen.findByText('Добавлено в «Осень»: 2 из 3 фото')).toBeInTheDocument();
+      expect(screen.getByText(/1.jpg — В наборе уже есть файл с таким именем/)).toBeInTheDocument();
+      expect(galleryApi.createPhotoSet).not.toHaveBeenCalled();
+      expect(galleryApi.deletePhotoSet).not.toHaveBeenCalled();
+      // набор дочитан — новые фото листаются
+      await waitFor(() => expect(galleryApi.getPhotoSet).toHaveBeenCalledTimes(2));
+      expect(await screen.findByText('Фото (3)')).toBeInTheDocument();
+    });
+
+    it('Должен не начинать добавление, если набор переполнится', async () => {
+      const full = photoSet('Осень', { photosCount: 4999 });
+      vi.mocked(galleryApi.getPhotoSets).mockResolvedValue({
+        items: [full],
+        usage: { usedBytes: GB, limitBytes: 10 * GB },
+        storageConfigured: true,
+      });
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(full, [photo('1.jpg')]));
+      const user = await renderGallery();
+
+      await openSet(user, 'Осень');
+      await user.upload(screen.getByLabelText('Фото для добавления в набор'), [
+        pickedFile('2.jpg'),
+        pickedFile('3.jpg'),
+      ]);
+
+      expect(
+        await screen.findByText(
+          'В наборе может быть не больше 5000 фото: сейчас 4999, добавляется 2',
+        ),
+      ).toBeInTheDocument();
+      expect(galleryApi.uploadPhotos).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Точечная правка результата', () => {
+    const run = resultRun('run-id', 'gpt-covers_2026-11-01_14-05-07', true);
+    const edited: PhotoType = { id: 'edit-id', name: 'a_edit1.png', size: 1024 };
+
+    const editJob = (overrides: Partial<GenerationJobType> = {}): GenerationJobType => ({
+      id: 'edit-job-id',
+      workflow: 'gpt-edit',
+      status: 'queued',
+      queuePosition: 1,
+      ownerLogin: 'maria',
+      results: { setId: winter.id, setName: 'Зима', runId: run.id, folder: run.folder },
+      createdAt: '2026-11-02T10:00:00.000Z',
+      startedAt: null,
+      finishedAt: null,
+      error: null,
+      counts: { total: 1, pending: 1, active: 0, done: 0, failed: 0, skipped: 0 },
+      prompt: 'убери надпись',
+      width: null,
+      canManage: true,
+      inputs: [],
+      items: [
+        {
+          label: 'a.png',
+          status: 'pending',
+          error: null,
+          prompt: null,
+          sources: [
+            {
+              kind: 'result',
+              setId: winter.id,
+              setName: 'Зима',
+              runId: run.id,
+              fileId: 'a.png-id',
+              name: 'a.png',
+            },
+          ],
+          result: { name: 'a_edit1.png', fileId: null, deleted: false },
+        },
+      ],
+      ...overrides,
+    });
+
+    beforeEach(() => {
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(winter, [photo('1.jpg')], [run]));
+    });
+
+    it('Должен отправлять результат на правку и класть готовую правку в ту же генерацию', async () => {
+      vi.mocked(galleryApi.getResultRun)
+        .mockResolvedValueOnce({ ...run, files: [photo('a.png')] })
+        .mockResolvedValue({ ...run, filesCount: 3, files: [photo('a.png'), edited] });
+      vi.mocked(galleryApi.startResultEdit).mockResolvedValue(editJob());
+      const done = editJob({ status: 'completed', queuePosition: null });
+      done.items[0] = {
+        ...done.items[0]!,
+        status: 'done',
+        result: { name: 'a_edit1.png', fileId: edited.id, deleted: false },
+      };
+      vi.mocked(galleryApi.getGenerationJob).mockResolvedValue(done);
+      const user = userEvent.setup();
+
+      renderApp(`/gallery?set=${winter.id}&run=${run.id}`);
+      await screen.findByRole('img', { name: 'a.png' });
+      await user.click(screen.getByRole('button', { name: /Править/ }));
+      expect(await screen.findByText('Правка «a.png»')).toBeInTheDocument();
+      const prompt = await screen.findByLabelText('Что поменять', {
+        selector: '#result-edit_prompt',
+      });
+      // генерацию делал GPT — им же и правим по умолчанию
+      expect(screen.getByText('размер — как у исходного')).toBeInTheDocument();
+      await user.type(prompt, 'убери надпись');
+      await user.click(screen.getByRole('button', { name: 'Отправить на правку' }));
+
+      expect(galleryApi.startResultEdit).toHaveBeenCalledWith('gpt-edit', {
+        runId: run.id,
+        fileId: 'a.png-id',
+        prompt: 'убери надпись',
+      });
+      expect(await screen.findByText('Правка готова: «a_edit1.png»')).toBeInTheDocument();
+      expect(galleryApi.getGenerationJob).toHaveBeenCalledWith('edit-job-id');
+      // результаты генерации перечитаны — правка рядом с исходным
+      await waitFor(() => expect(galleryApi.getResultRun).toHaveBeenCalledTimes(2));
+      await user.click(screen.getByRole('button', { name: 'Показать' }));
+      expect(await screen.findByRole('img', { name: 'a_edit1.png' })).toHaveAttribute(
+        'src',
+        'blob:edit-id',
+      );
+    });
+
+    it('Должен прятать правку в генерации, которую запускал другой', async () => {
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(
+        details(winter, [photo('1.jpg')], [{ ...run, canDelete: false }]),
+      );
+      vi.mocked(galleryApi.getResultRun).mockResolvedValue({
+        ...run,
+        canDelete: false,
+        files: [photo('a.png')],
+      });
+
+      renderApp(`/gallery?set=${winter.id}&run=${run.id}`);
+      await screen.findByRole('img', { name: 'a.png' });
+
+      expect(screen.queryByRole('button', { name: /Править/ })).not.toBeInTheDocument();
     });
   });
 });

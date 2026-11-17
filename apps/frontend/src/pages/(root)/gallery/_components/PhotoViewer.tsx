@@ -1,4 +1,5 @@
 import DeleteOutlined from '@ant-design/icons/es/icons/DeleteOutlined';
+import HighlightOutlined from '@ant-design/icons/es/icons/HighlightOutlined';
 import LeftOutlined from '@ant-design/icons/es/icons/LeftOutlined';
 import RightOutlined from '@ant-design/icons/es/icons/RightOutlined';
 import { useMemoizedFn, useRequest } from 'ahooks';
@@ -52,6 +53,12 @@ interface PhotoViewerProps {
   selection?: PhotoSelectionType;
   /** Удалить фото — только тому, кто может менять набор. */
   onDelete?: (photo: PhotoType) => Promise<void>;
+  /** Точечная правка результата — автору генерации и администратору. */
+  onEdit?: (photo: PhotoType) => void;
+  /** Почему править сейчас нельзя (уже идёт правка) — кнопка неактивна, причина в подсказке. */
+  editDisabledReason?: string;
+  /** Перейти к этому фото, как только оно есть в списке: например, к готовой правке. */
+  focusPhotoId?: string | null;
 }
 
 /**
@@ -65,9 +72,21 @@ export const PhotoViewer = ({
   emptyText = 'В наборе нет фото',
   selection,
   onDelete,
+  onEdit,
+  editDisabledReason,
+  focusPhotoId,
 }: PhotoViewerProps) => {
   const { token } = theme.useToken();
   const [index, setIndex] = useState(0);
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const focusIndex = focusPhotoId ? photos.findIndex(({ id }) => id === focusPhotoId) : -1;
+
+  // Правка появилась в списке — показываем её один раз; дальше листают как обычно,
+  // и удаление соседнего фото назад к ней не вернёт. Состояние правится прямо при рендере, без эффекта
+  if ((focusPhotoId ?? null) !== focusedId && (!focusPhotoId || focusIndex !== -1)) {
+    setFocusedId(focusPhotoId ?? null);
+    if (focusPhotoId) setIndex(focusIndex);
+  }
   // набор могли дозагрузить или обновить — номер не выходит за край
   const current = Math.min(index, photos.length - 1);
   const photo = photos[current];
@@ -194,6 +213,17 @@ export const PhotoViewer = ({
             >
               Отобрать
             </Checkbox>
+          </Tooltip>
+        ) : null}
+        {onEdit ? (
+          <Tooltip title={editDisabledReason ?? 'Поправить точечно: правка ляжет рядом с ним'}>
+            <Button
+              icon={<HighlightOutlined />}
+              disabled={Boolean(editDisabledReason)}
+              onClick={() => onEdit(photo)}
+            >
+              Править
+            </Button>
           </Tooltip>
         ) : null}
         {onDelete ? (

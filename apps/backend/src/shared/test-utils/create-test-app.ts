@@ -71,6 +71,7 @@ export const createClient = (app: NestExpressApplication, ip = `10.0.0.${++lastI
     ip,
     get: (url: string) => request(server).get(url).set('X-Forwarded-For', ip),
     post: (url: string) => request(server).post(url).set('X-Forwarded-For', ip),
+    patch: (url: string) => request(server).patch(url).set('X-Forwarded-For', ip),
     delete: (url: string) => request(server).delete(url).set('X-Forwarded-For', ip),
   };
 };

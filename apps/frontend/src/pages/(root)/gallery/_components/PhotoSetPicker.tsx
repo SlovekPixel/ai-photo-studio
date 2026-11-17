@@ -3,7 +3,7 @@ import ReloadOutlined from '@ant-design/icons/es/icons/ReloadOutlined';
 import { useRequest } from 'ahooks';
 import { Button, Flex, Popconfirm, Select, Typography } from 'antd';
 import dayjs from 'dayjs';
-import { useMemo } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import type { PhotoSetType } from 'types/gallery';
 import { formatBytes } from '~/helpers/formatBytes';
 import { DATE_FORMAT } from '../_constants';
@@ -15,6 +15,8 @@ interface PhotoSetPickerProps {
   onSelect: (id: string | null) => void;
   onRefresh: () => void;
   onDelete: (set: PhotoSetType) => Promise<void>;
+  /** Что ещё может автор набора и администратор: добавить фото, переименовать — рядом с удалением. */
+  manageActions?: ReactNode;
 }
 
 interface SetOptionType {
@@ -29,7 +31,7 @@ const describeSet = ({ photosCount, totalBytes, ownerLogin, runsCount }: PhotoSe
 
 const SELECT_STYLE = { flex: 1, minWidth: 220 };
 
-/** Выбор набора по названию (с поиском) и его удаление — для автора и администратора. */
+/** Выбор набора по названию (с поиском) и действия над ним — для автора и администратора. */
 export const PhotoSetPicker = ({
   sets,
   loading,
@@ -37,6 +39,7 @@ export const PhotoSetPicker = ({
   onSelect,
   onRefresh,
   onDelete,
+  manageActions,
 }: PhotoSetPickerProps) => {
   const options = useMemo(
     () =>
@@ -84,6 +87,7 @@ export const PhotoSetPicker = ({
           loading={loading}
           onClick={onRefresh}
         />
+        {selected?.canManage ? manageActions : null}
         {selected?.canManage ? (
           <Popconfirm
             title={`Удалить набор «${selected.name}»?`}

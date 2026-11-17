@@ -132,6 +132,14 @@ const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE generation_job_items ADD COLUMN result_deleted INTEGER NOT NULL DEFAULT 0;
   `,
+  // Набор можно переименовать: меняется название, а файлы остаются в прежней «папке» хранилища.
+  // Папка у каждого набора своя — новый набор со старым названием не ляжет в чужую и не удалит её.
+  // Ключ — в нижнем регистре, как name_key; до переименований папка всегда была upload/<название>
+  `
+  ALTER TABLE photo_sets ADD COLUMN storage_prefix_key TEXT NOT NULL DEFAULT '';
+  UPDATE photo_sets SET storage_prefix_key = 'upload/' || name_key;
+  CREATE UNIQUE INDEX idx_photo_sets_storage_prefix_key ON photo_sets (storage_prefix_key);
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

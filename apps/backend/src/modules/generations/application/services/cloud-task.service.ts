@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { Inject, Injectable } from '@nestjs/common';
 import { GENERATION_CONCURRENCY } from 'constants/generations';
@@ -58,12 +59,15 @@ export class CloudTaskService {
     private readonly storage: IFileStoragePort,
   ) {}
 
-  /** Фото набора: читается из хранилища, только когда до него дошла очередь. */
-  photo(photo: SourcePhotoType): CloudImageSourceType {
+  /**
+   * Фото набора или результат генерации (у правки): читается из хранилища, только когда до него дошла очередь.
+   * Имя в Comfy — последняя часть пути: результат адаптива лежит в подпапке.
+   */
+  photo(photo: Pick<SourcePhotoType, 'name' | 'storageKey' | 'mimeType'>): CloudImageSourceType {
     return {
       key: photo.storageKey,
       load: async () => ({
-        fileName: photo.name,
+        fileName: posix.basename(photo.name),
         mimeType: photo.mimeType,
         data: await this.read(photo.storageKey),
       }),

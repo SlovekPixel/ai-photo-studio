@@ -18,6 +18,11 @@ export interface GenerationRunContextType {
 export interface GenerationPlanType {
   /** Набор, в results/ которого лягут результаты. */
   resultsSet: { id: string; name: string };
+  /**
+   * Готовая папка другой генерации этого набора — у правки: правленый файл ложится рядом с исходным.
+   * Нет — генерация заводит в results/ свою папку.
+   */
+  resultsRun?: { id: string; folder: string };
   /** Задачи по порядку: что у каждой на входе и как назовётся результат — для хода и истории. */
   items: GenerationPlanItemType[];
   run(context: GenerationRunContextType): Promise<void>;

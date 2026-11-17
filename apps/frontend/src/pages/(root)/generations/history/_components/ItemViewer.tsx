@@ -5,7 +5,12 @@ import { Alert, Button, Col, Empty, Flex, Popconfirm, Row, Tag, Typography } fro
 import { GENERATION_INPUT_TITLES } from 'constants/generations';
 import type { GenerationJobType, GenerationSourceType } from 'types/generations';
 import { ITEM_STATUS_META } from '../../_constants';
-import { type NumberedItemType, toResultPath, toSourcePath } from '../_helpers/historyItems';
+import {
+  type NumberedItemType,
+  toResultPath,
+  toSourceKey,
+  toSourcePath,
+} from '../_helpers/historyItems';
 import { AuthImage } from './AuthImage';
 
 interface ItemViewerProps {
@@ -17,7 +22,7 @@ interface ItemViewerProps {
 
 const STAGE_HEIGHT = 360;
 
-/** Подпись исходника: имя фото и набор или поле формы и имя файла у пользователя. */
+/** Подпись исходника: имя фото или результата и набор, или поле формы и имя файла у пользователя. */
 const SourceCaption = ({
   job,
   source,
@@ -25,24 +30,32 @@ const SourceCaption = ({
   job: GenerationJobType;
   source: GenerationSourceType;
 }) =>
-  source.kind === 'photo' ? (
-    <>
-      <Typography.Text strong ellipsis={{ tooltip: source.name }}>
-        {source.name}
-      </Typography.Text>
-      <Typography.Text type="secondary">набор «{source.setName}»</Typography.Text>
-    </>
-  ) : (
+  source.kind === 'input' ? (
     <>
       <Typography.Text strong>{GENERATION_INPUT_TITLES[source.field]}</Typography.Text>
       <Typography.Text type="secondary" ellipsis>
         {job.inputs.find(({ field }) => field === source.field)?.name ?? ''}
       </Typography.Text>
     </>
+  ) : (
+    <>
+      <Typography.Text strong ellipsis={{ tooltip: source.name }}>
+        {source.name}
+      </Typography.Text>
+      <Typography.Text type="secondary">
+        {source.kind === 'result' ? 'результат генерации' : 'набор'} «{source.setName}»
+      </Typography.Text>
+    </>
   );
 
 const sourceAlt = (source: GenerationSourceType) =>
-  source.kind === 'photo' ? source.name : GENERATION_INPUT_TITLES[source.field];
+  source.kind === 'input' ? GENERATION_INPUT_TITLES[source.field] : source.name;
+
+const SOURCE_MISSING_TEXT: Record<GenerationSourceType['kind'], string> = {
+  photo: 'Фото удалено вместе с набором',
+  result: 'Результат удалён',
+  input: 'Изображения уже нет',
+};
 
 /** Что вместо результата: удалён, ещё не готов, не получился или не запускался. */
 const NoResult = ({ item }: { item: NumberedItemType }) => {
@@ -97,21 +110,12 @@ export const ItemViewer = ({ job, item, onDeleteResult }: ItemViewerProps) => {
           </Typography.Title>
           <Flex gap="middle">
             {item.sources.map((source) => (
-              <Flex
-                key={source.kind === 'photo' ? source.photoId : source.field}
-                vertical
-                gap={4}
-                style={{ flex: 1, minWidth: 0 }}
-              >
+              <Flex key={toSourceKey(source)} vertical gap={4} style={{ flex: 1, minWidth: 0 }}>
                 <AuthImage
                   path={toSourcePath(job.id, source)}
                   alt={sourceAlt(source)}
                   height={item.sources.length > 1 ? STAGE_HEIGHT / 1.5 : STAGE_HEIGHT}
-                  missingText={
-                    source.kind === 'photo'
-                      ? 'Фото удалено вместе с набором'
-                      : 'Изображения уже нет'
-                  }
+                  missingText={SOURCE_MISSING_TEXT[source.kind]}
                 />
                 <SourceCaption job={job} source={source} />
               </Flex>

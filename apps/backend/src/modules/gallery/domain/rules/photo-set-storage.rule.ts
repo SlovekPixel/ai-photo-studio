@@ -7,7 +7,12 @@ const UPLOAD_PREFIX = 'upload';
  */
 export const toNameKey = (name: string): string => name.toLowerCase();
 
-export const toPhotoSetPrefix = (setName: string): string => `${UPLOAD_PREFIX}/${setName}`;
+/**
+ * «Папка» набора — по названию при создании. Переименование её не меняет, поэтому папка с таким именем
+ * может уже принадлежать другому набору: attempt > 1 — следующий свободный вариант, upload/<название>_2…
+ */
+export const toPhotoSetPrefix = (setName: string, attempt = 1): string =>
+  `${UPLOAD_PREFIX}/${setName}${attempt > 1 ? `_${attempt}` : ''}`;
 
 export const toPhotoKey = (setPrefix: string, fileName: string): string =>
   `${setPrefix}/${fileName}`;

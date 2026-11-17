@@ -11,6 +11,7 @@ interface UploadProgressProps {
 const WORDING: Record<UploadActionType, { label: string; verb: string }> = {
   upload: { label: 'Ход загрузки', verb: 'Загружается' },
   copy: { label: 'Ход копирования', verb: 'Копируется в' },
+  append: { label: 'Ход добавления', verb: 'Добавляется в' },
 };
 
 /** Ход загрузки или копирования по байтам: часть за частью, отмена прерывает текущую. */

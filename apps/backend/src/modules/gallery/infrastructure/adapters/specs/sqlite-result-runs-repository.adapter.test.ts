@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SqliteDatabase } from '~/core/database/infrastructure/sqlite-database';
+import type { PhotoSetRecordType } from '~/modules/gallery/domain/types/photo-set.type';
 import type { NewResultRunType } from '~/modules/gallery/domain/types/result-run.type';
 import { SqlitePhotoSetsRepositoryAdapter } from '~/modules/gallery/infrastructure/adapters/sqlite-photo-sets-repository.adapter';
 import { SqliteResultRunsRepositoryAdapter } from '~/modules/gallery/infrastructure/adapters/sqlite-result-runs-repository.adapter';
@@ -37,12 +38,14 @@ describe('SqliteResultRunsRepositoryAdapter', () => {
     database = new SqliteDatabase(createConfigStub({ DATABASE_PATH: ':memory:' }));
     photoSets = new SqlitePhotoSetsRepositoryAdapter(database);
     runs = new SqliteResultRunsRepositoryAdapter(database);
-    setId = (await photoSets.create({
-      name: 'Осень',
-      ownerId: 'maria-id',
-      ownerLogin: 'maria',
-      storagePrefix: 'upload/Осень',
-    }))!.id;
+    setId = (
+      (await photoSets.create({
+        name: 'Осень',
+        ownerId: 'maria-id',
+        ownerLogin: 'maria',
+        storagePrefix: 'upload/Осень',
+      })) as PhotoSetRecordType
+    ).id;
   });
 
   afterEach(() => {

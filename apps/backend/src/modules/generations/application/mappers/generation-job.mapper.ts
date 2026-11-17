@@ -46,7 +46,12 @@ export const toGenerationJobSummary = (
   status: job.status,
   queuePosition: job.queuePosition,
   ownerLogin: job.ownerLogin,
-  results: { setId: job.resultsSet.id, setName: job.resultsSet.name, folder: job.resultsFolder },
+  results: {
+    setId: job.resultsSet.id,
+    setName: job.resultsSet.name,
+    runId: job.resultsRunId,
+    folder: job.resultsFolder,
+  },
   createdAt: job.createdAt.toISOString(),
   startedAt: job.startedAt?.toISOString() ?? null,
   finishedAt: job.finishedAt?.toISOString() ?? null,

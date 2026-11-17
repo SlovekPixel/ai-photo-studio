@@ -6,7 +6,15 @@ import {
 import { describe, expect, it } from 'vitest';
 import { nbpBranchOf } from '~/modules/generations/domain/rules/comfy-workflow.rule';
 import type { ComfyWorkflowType } from '~/modules/generations/domain/types/comfy.type';
+import {
+  buildGptEditWorkflow,
+  GPT_EDIT_SAVE_NODE,
+} from '~/modules/generations/domain/workflows/gpt-edit.workflow';
 import { buildGptPairWorkflow } from '~/modules/generations/domain/workflows/gpt-pair.workflow';
+import {
+  buildNbpEditWorkflow,
+  NBP_EDIT_SAVE_NODE,
+} from '~/modules/generations/domain/workflows/nbp-edit.workflow';
 import {
   buildNbpCoversWorkflow,
   nbpCoversSaveNode,
@@ -37,6 +45,8 @@ const MODEL_NODES: Record<GenerationWorkflowName, [ComfyWorkflowType, string]> =
   'gpt-covers': [gptTemplate, 'OpenAIGPTImageNodeV2'],
   'gpt-funnel-adaptive': [gptTemplate, 'OpenAIGPTImageNodeV2'],
   'seedvr2-upscale': [upscaleTemplate, 'SeedVR2LoadDiTModel'],
+  'nbp-edit': [nbpFunnelTemplate, 'GeminiImage2Node'],
+  'gpt-edit': [gptTemplate, 'OpenAIGPTImageNodeV2'],
 };
 
 describe('Модель на странице сценария', () => {
@@ -176,6 +186,40 @@ describe('Сборка workflow из шаблонов', () => {
     expect(workflow['10']!.inputs.image).toBe('photo.png');
     expect(workflow['6']!.inputs.prompt).toBe('перекрась');
     expect(gptTemplate['9'].inputs.image).not.toBe('base.png');
+  });
+
+  describe('Правка результата', () => {
+    it('NBP: одно изображение напрямую, промпт и соотношение сторон исходного', () => {
+      const workflow = buildNbpEditWorkflow({ imageName: 'result.png', prompt: 'убери надпись' });
+
+      expect(workflow['766']!.inputs.image).toBe('result.png');
+      expect(workflow['787']!.inputs).toMatchObject({
+        prompt: 'убери надпись',
+        images: ['766', 0],
+        aspect_ratio: 'auto',
+        resolution: '2K',
+      });
+      expect(NBP_EDIT_SAVE_NODE).toBe('790');
+      for (const node of ['768', '782', '792', '791', '796', '795', '794', '793'])
+        expect(workflow).not.toHaveProperty(node);
+      // шаблон воронки не тронут
+      expect(nbpFunnelTemplate['787'].inputs.aspect_ratio).toBe('3:4');
+    });
+
+    it('GPT: одно изображение без второго, размер — по исходному', () => {
+      const workflow = buildGptEditWorkflow({ imageName: 'result.png', prompt: 'убери надпись' });
+
+      expect(workflow['9']!.inputs.image).toBe('result.png');
+      expect(workflow).not.toHaveProperty('10');
+      expect(workflow['6']!.inputs).toMatchObject({
+        prompt: 'убери надпись',
+        'model.images.image_1': ['9', 0],
+        'model.custom_width': ['12', 0],
+      });
+      expect(workflow['6']!.inputs).not.toHaveProperty('model.images.image_2');
+      expect(GPT_EDIT_SAVE_NODE).toBe('11');
+      expect(gptTemplate['6'].inputs).toHaveProperty('model.images.image_2');
+    });
   });
 
   it('SeedVR2: должен подставлять изображение и минимальную ширину', () => {

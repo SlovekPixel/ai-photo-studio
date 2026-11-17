@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SqliteDatabase } from '~/core/database/infrastructure/sqlite-database';
 import type { PhotoSetsLimitsType } from '~/modules/gallery/application/ports/photo-sets-repository.port';
-import type { NewPhotoSetType, NewPhotoType } from '~/modules/gallery/domain/types/photo-set.type';
+import type {
+  NewPhotoSetType,
+  NewPhotoType,
+  PhotoSetRecordType,
+} from '~/modules/gallery/domain/types/photo-set.type';
 import { SqlitePhotoSetsRepositoryAdapter } from '~/modules/gallery/infrastructure/adapters/sqlite-photo-sets-repository.adapter';
 import { createConfigStub } from '~/shared/test-utils/create-config-stub';
 
@@ -34,7 +38,8 @@ describe('SqlitePhotoSetsRepositoryAdapter', () => {
     database.onModuleDestroy();
   });
 
-  const createSet = async (name = 'Осень') => (await repository.create(newSet(name)))!;
+  const createSet = async (name = 'Осень') =>
+    (await repository.create(newSet(name))) as PhotoSetRecordType;
 
   it('Должен создавать пустой набор и считать название уникальным без учёта регистра, и для кириллицы', async () => {
     const set = await createSet('Осень');
@@ -47,8 +52,40 @@ describe('SqlitePhotoSetsRepositoryAdapter', () => {
       totalBytes: 0,
       runsCount: 0,
     });
-    await expect(repository.create(newSet('ОСЕНЬ'))).resolves.toBeNull();
+    await expect(repository.create(newSet('ОСЕНЬ'))).resolves.toBe('name-taken');
     await expect(repository.findById(set.id)).resolves.toEqual(set);
+  });
+
+  it('Должен переименовывать набор, не трогая его папку, и не отдавать занятое название', async () => {
+    const autumn = await createSet('Осень');
+    await createSet('Весна');
+
+    await expect(repository.rename(autumn.id, 'Зима')).resolves.toEqual({
+      ...autumn,
+      name: 'Зима',
+    });
+    await expect(repository.rename(autumn.id, 'ВЕСНА')).resolves.toBe('name-taken');
+    // своё же название в другом регистре — не занято
+    await expect(repository.rename(autumn.id, 'ЗИМА')).resolves.toMatchObject({ name: 'ЗИМА' });
+    await expect(repository.rename('0b9d6a3e-6f3c-4a59-9a8f-2f8f7f0d1c11', 'Лето')).resolves.toBe(
+      'set-not-found',
+    );
+    expect((await repository.findAll()).map(({ name }) => name)).toEqual(['Весна', 'ЗИМА']);
+  });
+
+  it('Должен освобождать старое название, но не папку переименованного набора', async () => {
+    const autumn = await createSet('Осень');
+    await repository.rename(autumn.id, 'Зима');
+
+    // название свободно, а папка upload/Осень всё ещё у переименованного набора — без учёта регистра
+    await expect(repository.create(newSet('ОСЕНЬ'))).resolves.toBe('prefix-taken');
+    await expect(
+      repository.create({ ...newSet('Осень'), storagePrefix: 'upload/Осень_2' }),
+    ).resolves.toMatchObject({ name: 'Осень', storagePrefix: 'upload/Осень_2' });
+    await expect(repository.findById(autumn.id)).resolves.toMatchObject({
+      name: 'Зима',
+      storagePrefix: 'upload/Осень',
+    });
   });
 
   it('Должен отдавать наборы по названию с числом фото и объёмом', async () => {

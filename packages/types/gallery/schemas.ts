@@ -22,18 +22,22 @@ export const photoSetNameSchema = z
   .meta({
     title: 'Название набора',
     description:
-      'Оно же «папка» набора в бакете S3: upload/<название>/. Не повторяется без учёта регистра',
+      'При создании — оно же «папка» набора в бакете S3: upload/<название>/; переименование папку не меняет. ' +
+      'Не повторяется без учёта регистра',
     example: 'Осень 2026',
   });
 
 export const createPhotoSetSchema = z.object({ name: photoSetNameSchema });
+
+/** Новое название набора: файлы остаются в прежней «папке» бакета. */
+export const renamePhotoSetSchema = z.object({ name: photoSetNameSchema });
 
 export const photoSetSchema = z.object({
   id: z.uuid().meta({ title: 'ID набора' }),
   name: z.string().meta({ title: 'Название набора', example: 'Осень 2026' }),
   ownerLogin: z.string().meta({ title: 'Кто создал', example: 'maria' }),
   canManage: z.boolean().meta({
-    title: 'Может ли текущий пользователь догружать фото и удалить набор',
+    title: 'Может ли текущий пользователь догружать фото, переименовать и удалить набор',
     description: 'Автор набора и администратор',
   }),
   photosCount: z.number().int().meta({ title: 'Сколько фото' }),

@@ -66,6 +66,22 @@ export const upscaleGenerationSchema = z.object({
     .meta({ title: 'Минимальная ширина итогового изображения', example: 3000 }),
 });
 
+/**
+ * Точечная правка одного результата генерации: результат с промптом уходит в модель,
+ * а правленый файл ложится в папку той же генерации рядом с исходным — <имя>_edit1.png.
+ */
+export const editGenerationSchema = z.object({
+  runId: z.uuid('Некорректный ID генерации').meta({
+    title: 'Генерация, чей результат правится',
+    description: 'Правка ляжет в её папку в results/ набора',
+  }),
+  fileId: z.uuid('Некорректный ID результата').meta({ title: 'Результат, который правится' }),
+  prompt: promptSchema.meta({
+    title: 'Что поменять',
+    example: 'Убери надпись в правом верхнем углу, остальное не трогай',
+  }),
+});
+
 // --- Задача генерации и её ход
 
 export const generationItemStatusSchema = z
@@ -98,7 +114,7 @@ export const generationInputFieldSchema = z
   .enum(GENERATION_INPUT_FIELDS)
   .meta({ title: 'Изображение из формы запуска' });
 
-/** Что ушло на вход задачи: фото набора или изображение из формы. */
+/** Что ушло на вход задачи: фото набора, изображение из формы или результат генерации (у правки). */
 export const generationSourceSchema = z.discriminatedUnion('kind', [
   z
     .object({
@@ -116,6 +132,23 @@ export const generationSourceSchema = z.discriminatedUnion('kind', [
     title: 'Изображение из формы',
     description: 'Файл — GET /generations/jobs/{id}/inputs/{field}',
   }),
+  z
+    .object({
+      kind: z.literal('result'),
+      setId: z.uuid(),
+      setName: z.string().meta({ title: 'Набор — на момент запуска', example: 'Осень 2026' }),
+      runId: z.uuid().meta({ title: 'Генерация, чей это результат' }),
+      fileId: z.uuid(),
+      name: z.string().meta({
+        title: 'Путь результата в папке генерации',
+        example: 'IMG_0001_00001_.png',
+      }),
+    })
+    .meta({
+      title: 'Результат генерации',
+      description:
+        'Вход правки. Файл — GET /photo-sets/{setId}/runs/{runId}/files/{fileId}, пока его не удалили',
+    }),
 ]);
 
 export const generationItemResultSchema = z.object({
@@ -126,7 +159,7 @@ export const generationItemResultSchema = z.object({
   fileId: z.uuid().nullable().meta({
     title: 'ID сохранённого результата',
     description:
-      'Файл — GET /photo-sets/{results.setId}/runs/{id генерации}/files/{fileId}; null — ещё не сохранён, не получился или удалён',
+      'Файл — GET /photo-sets/{results.setId}/runs/{results.runId}/files/{fileId}; null — ещё не сохранён, не получился или удалён',
   }),
   deleted: z.boolean().meta({
     title: 'Результат удалён',
@@ -162,6 +195,12 @@ export const generationCountsSchema = z.object({
 export const generationResultsSchema = z.object({
   setId: z.uuid().meta({ title: 'Набор, в который ложатся результаты' }),
   setName: z.string().meta({ example: 'Осень 2026' }),
+  runId: z.uuid().meta({
+    title: 'Генерация, в чьей папке лежат результаты',
+    description:
+      'Обычно — сама генерация. У правки — генерация, чей результат правили: правка ложится в её папку. ' +
+      'Результаты в галерее — ?set={setId}&run={runId}',
+  }),
   folder: z.string().nullable().meta({
     title: 'Папка генерации в results/ набора',
     description: 'Появляется, когда генерация начала выполняться; null — ещё в очереди',

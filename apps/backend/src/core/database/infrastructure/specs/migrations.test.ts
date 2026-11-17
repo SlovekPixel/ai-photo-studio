@@ -4,6 +4,8 @@ import { runMigrations } from '~/core/database/infrastructure/migrations';
 
 /** Версия схемы до появления owner_id у папок результатов. */
 const BEFORE_RUN_OWNER_ID = 5;
+/** Версия схемы до переименования наборов: папка набора всегда была upload/<название>. */
+const BEFORE_SET_RENAME = 7;
 
 describe('Миграции', () => {
   it('Должен заполнять автора у папок результатов, созданных до появления owner_id', () => {
@@ -28,5 +30,30 @@ describe('Миграции', () => {
       // генерации нет — удалить такую папку сможет только администратор
       { id: 'run-orphan', owner_id: '' },
     ]);
+  });
+
+  it('Должен заводить ключ папки у наборов, созданных до переименования, и не давать двум наборам одну папку', () => {
+    const db = new DatabaseSync(':memory:');
+    runMigrations(db, BEFORE_SET_RENAME);
+    db.exec(`
+      INSERT INTO photo_sets (id, name, name_key, owner_id, owner_login, storage_prefix, created_at)
+      VALUES
+        ('set-1', 'Осень', 'осень', 'ivan-id', 'ivan', 'upload/Осень', 0),
+        ('set-2', 'Summer', 'summer', 'ivan-id', 'ivan', 'upload/Summer', 0);
+    `);
+
+    runMigrations(db);
+
+    expect(db.prepare('SELECT id, storage_prefix_key FROM photo_sets ORDER BY id').all()).toEqual([
+      { id: 'set-1', storage_prefix_key: 'upload/осень' },
+      { id: 'set-2', storage_prefix_key: 'upload/summer' },
+    ]);
+    expect(() =>
+      db.exec(`
+        INSERT INTO photo_sets
+          (id, name, name_key, owner_id, owner_login, storage_prefix, storage_prefix_key, created_at)
+        VALUES ('set-3', 'Зима', 'зима', 'ivan-id', 'ivan', 'upload/ОСЕНЬ', 'upload/осень', 0);
+      `),
+    ).toThrow(/UNIQUE/);
   });
 });

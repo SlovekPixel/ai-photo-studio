@@ -30,6 +30,13 @@ export const storedImagesOf = (input: StoredGenerationInputType): StoredInputFil
 export const hasStoredImages = (input: StoredGenerationInputType): boolean =>
   storedImagesOf(input).length > 0;
 
+/**
+ * В чьей папке results/ лежат результаты генерации. Обычно — в своей: у папки и генерации один ID.
+ * Правка пишет в папку генерации, чей результат правит, — её ID у правки во входе.
+ */
+export const resultsRunOf = (jobId: string, input: StoredGenerationInputType): string =>
+  'runId' in input ? input.runId : jobId;
+
 /** Общие настройки генерации для истории: промпт (у воронки он у каждой задачи свой) и ширина апскейла. */
 export const describeInput = (
   input: StoredGenerationInputType,

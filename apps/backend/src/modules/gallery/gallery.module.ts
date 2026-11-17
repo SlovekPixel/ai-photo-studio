@@ -17,15 +17,18 @@ import { DeletePhotoSetUseCase } from '~/modules/gallery/application/use-cases/d
 import { DeletePhotoUseCase } from '~/modules/gallery/application/use-cases/delete-photo.use-case';
 import { DeleteResultFileUseCase } from '~/modules/gallery/application/use-cases/delete-result-file.use-case';
 import { DeleteResultRunUseCase } from '~/modules/gallery/application/use-cases/delete-result-run.use-case';
+import { DeleteRunFilesUseCase } from '~/modules/gallery/application/use-cases/delete-run-files.use-case';
 import { DiscardEmptyResultRunUseCase } from '~/modules/gallery/application/use-cases/discard-empty-result-run.use-case';
 import { GetPhotoFileUseCase } from '~/modules/gallery/application/use-cases/get-photo-file.use-case';
 import { GetPhotoSetSourcesUseCase } from '~/modules/gallery/application/use-cases/get-photo-set-sources.use-case';
 import { GetPhotoSetUseCase } from '~/modules/gallery/application/use-cases/get-photo-set.use-case';
+import { GetResultFileSourceUseCase } from '~/modules/gallery/application/use-cases/get-result-file-source.use-case';
 import { GetPhotoSetsUseCase } from '~/modules/gallery/application/use-cases/get-photo-sets.use-case';
 import { GetResultFileUseCase } from '~/modules/gallery/application/use-cases/get-result-file.use-case';
 import { GetResultRunArchiveUseCase } from '~/modules/gallery/application/use-cases/get-result-run-archive.use-case';
 import { GetStorageUsageUseCase } from '~/modules/gallery/application/use-cases/get-storage-usage.use-case';
 import { GetResultRunUseCase } from '~/modules/gallery/application/use-cases/get-result-run.use-case';
+import { RenamePhotoSetUseCase } from '~/modules/gallery/application/use-cases/rename-photo-set.use-case';
 import { SaveResultFileUseCase } from '~/modules/gallery/application/use-cases/save-result-file.use-case';
 import { UploadPhotosUseCase } from '~/modules/gallery/application/use-cases/upload-photos.use-case';
 import { RedisArchiveTicketsStoreAdapter } from '~/modules/gallery/infrastructure/adapters/redis-archive-tickets-store.adapter';
@@ -37,7 +40,7 @@ import { PhotoSetsController } from '~/modules/gallery/presentation/http/photo-s
 /**
  * Галерея: наборы фото, общие для всех вошедших. Папка с компьютера пользователя грузится частями,
  * каждое фото проверяется по содержимому. Генерации кладут результаты в results/ набора,
- * их можно скачать одним ZIP. Опись и объёмы — в SQLite, файлы — в бакете S3 Selectel (core/storage),
+ * их можно скачать одним ZIP, а точечные правки ложатся в папку той же генерации. Опись и объёмы — в SQLite, файлы — в бакете S3 Selectel (core/storage),
  * пропуска на скачивание — в Redis.
  */
 @Module({
@@ -48,6 +51,7 @@ import { PhotoSetsController } from '~/modules/gallery/presentation/http/photo-s
     GetStorageUsageUseCase,
     CreatePhotoSetUseCase,
     GetPhotoSetUseCase,
+    RenamePhotoSetUseCase,
     UploadPhotosUseCase,
     CopyPhotosUseCase,
     GetPhotoFileUseCase,
@@ -59,11 +63,13 @@ import { PhotoSetsController } from '~/modules/gallery/presentation/http/photo-s
     CreateResultRunArchiveTicketUseCase,
     GetResultRunArchiveUseCase,
     GetPhotoSetSourcesUseCase,
+    GetResultFileSourceUseCase,
     CreateResultRunUseCase,
     AttachRunInputsUseCase,
     SaveResultFileUseCase,
     DiscardEmptyResultRunUseCase,
     DeleteResultRunUseCase,
+    DeleteRunFilesUseCase,
     PhotoSetWriterService,
     { provide: PHOTO_SETS_REPOSITORY_PORT, useClass: SqlitePhotoSetsRepositoryAdapter },
     { provide: RESULT_RUNS_REPOSITORY_PORT, useClass: SqliteResultRunsRepositoryAdapter },
@@ -80,6 +86,9 @@ import { PhotoSetsController } from '~/modules/gallery/presentation/http/photo-s
     DeleteResultRunUseCase,
     // результат по одному удаляют через генерации: так и история знает, что файла больше нет
     DeleteResultFileUseCase,
+    // точечная правка берёт результат генерации и кладёт правленый файл в ту же папку
+    GetResultFileSourceUseCase,
+    DeleteRunFilesUseCase,
   ],
 })
 export class GalleryModule {}

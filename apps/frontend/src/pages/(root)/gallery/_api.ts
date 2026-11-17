@@ -1,3 +1,4 @@
+import type { GenerationEditWorkflowName } from 'constants/generations';
 import type {
   CopyPhotosType,
   CreatePhotoSetType,
@@ -6,10 +7,12 @@ import type {
   PhotoSetsListType,
   PhotoSetType,
   PhotosUploadResultType,
+  RenamePhotoSetType,
   ResultFileDeletionResultType,
   ResultRunArchiveTicketType,
   ResultRunDetailsType,
 } from 'types/gallery';
+import type { EditGenerationType, GenerationJobType } from 'types/generations';
 import { api, type ApiContext } from '~/apiInstance';
 
 // часть папки до 64 МБ по медленной сети идёт дольше стандартных 10 секунд ky
@@ -28,6 +31,10 @@ export const getPhotoSet = async (id: string) =>
 
 export const createPhotoSet = async (payload: CreatePhotoSetType) =>
   api.post('photo-sets', { json: payload }).json<PhotoSetType>();
+
+/** Новое название; файлы остаются в прежней папке бакета. */
+export const renamePhotoSet = async (id: string, payload: RenamePhotoSetType) =>
+  api.patch(`photo-sets/${id}`, { json: payload }).json<PhotoSetType>();
 
 export const deletePhotoSet = async (id: string) => {
   await api.delete(`photo-sets/${id}`, { timeout: DELETE_TIMEOUT_MS });
@@ -76,6 +83,21 @@ export const getFileBlob = async (path: string, signal: AbortSignal, context: Ap
 
 export const getResultRun = async (setId: string, runId: string) =>
   api.get(`photo-sets/${setId}/runs/${runId}`).json<ResultRunDetailsType>();
+
+/**
+ * Точечная правка одного результата — генерация, которая кладёт правленый файл в папку той же генерации.
+ * Встаёт в очередь, как любая генерация.
+ */
+export const startResultEdit = async (
+  workflow: GenerationEditWorkflowName,
+  payload: EditGenerationType,
+) => api.post(`generations/${workflow}`, { json: payload }).json<GenerationJobType>();
+
+/** Ход правки опросом: поток событий для одной короткой задачи не нужен. Ошибки опроса не всплывают. */
+export const getGenerationJob = async (id: string) =>
+  api
+    .get(`generations/jobs/${id}`, { context: { skipErrorToast: true } })
+    .json<GenerationJobType>();
 
 /** Одноразовый пропуск на скачивание архива результатов — ссылку на архив собирает toRunArchiveUrl. */
 export const createRunArchiveTicket = async (setId: string, runId: string) =>

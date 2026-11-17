@@ -9,6 +9,7 @@ import type {
   photoSetsListSchema,
   photosUploadResultSchema,
   rejectedPhotoSchema,
+  renamePhotoSetSchema,
   resultFileDeletionResultSchema,
   resultRunArchiveTicketSchema,
   resultRunDetailsSchema,
@@ -17,6 +18,7 @@ import type {
 } from './schemas';
 
 export type CreatePhotoSetType = z.infer<typeof createPhotoSetSchema>;
+export type RenamePhotoSetType = z.infer<typeof renamePhotoSetSchema>;
 export type PhotoSetType = z.infer<typeof photoSetSchema>;
 export type StorageUsageType = z.infer<typeof storageUsageSchema>;
 export type PhotoSetsListType = z.infer<typeof photoSetsListSchema>;

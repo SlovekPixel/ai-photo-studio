@@ -52,7 +52,12 @@ const summary = (overrides: Partial<GenerationJobSummaryType> = {}): GenerationJ
   status: 'running',
   ownerLogin: 'admin',
   queuePosition: null,
-  results: { setId: AUTUMN.id, setName: 'Осень', folder: 'gpt-covers_2026-10-29_10-00-00' },
+  results: {
+    setId: AUTUMN.id,
+    setName: 'Осень',
+    runId: 'job-1',
+    folder: 'gpt-covers_2026-10-29_10-00-00',
+  },
   createdAt: '2026-10-29T10:00:00.000Z',
   startedAt: '2026-10-29T10:00:00.000Z',
   finishedAt: null,
@@ -343,7 +348,7 @@ describe('Генерация изображений', () => {
         status: 'queued',
         queuePosition: 2,
         startedAt: null,
-        results: { setId: AUTUMN.id, setName: 'Осень', folder: null },
+        results: { setId: AUTUMN.id, setName: 'Осень', runId: 'job-1', folder: null },
       });
       vi.mocked(generationsApi.startCovers).mockResolvedValue(queued);
       vi.mocked(generationsApi.watchGenerationJob).mockImplementation(

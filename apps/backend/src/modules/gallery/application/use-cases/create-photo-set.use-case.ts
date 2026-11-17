@@ -9,6 +9,9 @@ import {
 } from '~/modules/gallery/application/ports/photo-sets-repository.port';
 import { toPhotoSetPrefix } from '~/modules/gallery/domain/rules/photo-set-storage.rule';
 
+// папку с именем нового набора занимает разве что набор, переименованный из этого названия, — больше попыток не нужно
+const MAX_PREFIX_ATTEMPTS = 20;
+
 /** Пустой набор: фото в него догружаются частями (UploadPhotosUseCase). */
 @Injectable()
 export class CreatePhotoSetUseCase {
@@ -20,17 +23,25 @@ export class CreatePhotoSetUseCase {
   ) {}
 
   async execute({ name }: CreatePhotoSetType, user: AuthUserType): Promise<PhotoSetType> {
-    // название проверено схемой: в нём нет точек и слэшей, поэтому оно годится в имя папки
-    const set = await this.photoSets.create({
-      name,
-      ownerId: user.id,
-      ownerLogin: user.login,
-      storagePrefix: toPhotoSetPrefix(name),
-    });
-    if (!set) throw createNameTakenError();
+    for (let attempt = 1; attempt <= MAX_PREFIX_ATTEMPTS; attempt++) {
+      // название проверено схемой: в нём нет точек и слэшей, поэтому оно годится в имя папки
+      const set = await this.photoSets.create({
+        name,
+        ownerId: user.id,
+        ownerLogin: user.login,
+        storagePrefix: toPhotoSetPrefix(name, attempt),
+      });
 
-    this.logger.log(`Набор «${name}» создан пользователем ${user.login}`);
+      if (set === 'name-taken') throw createNameTakenError();
+      if (set === 'prefix-taken') continue;
 
-    return toPhotoSet(set, user);
+      this.logger.log(`Набор «${name}» создан пользователем ${user.login}`);
+
+      return toPhotoSet(set, user);
+    }
+
+    throw new Error(
+      `Нет свободной папки для набора «${name}» после ${MAX_PREFIX_ATTEMPTS} попыток`,
+    );
   }
 }

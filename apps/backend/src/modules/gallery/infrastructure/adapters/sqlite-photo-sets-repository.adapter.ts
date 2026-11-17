@@ -6,8 +6,10 @@ import { z } from 'zod';
 import { SqliteDatabase } from '~/core/database/infrastructure/sqlite-database';
 import type {
   AddPhotosResultType,
+  CreatePhotoSetResultType,
   IPhotoSetsRepositoryPort,
   PhotoSetsLimitsType,
+  RenamePhotoSetResultType,
 } from '~/modules/gallery/application/ports/photo-sets-repository.port';
 import { toNameKey } from '~/modules/gallery/domain/rules/photo-set-storage.rule';
 import type {
@@ -40,6 +42,7 @@ const photoRowSchema = z.object({
 });
 
 const totalRowSchema = z.object({ total: z.number() });
+const idRowSchema = z.object({ id: z.string() });
 
 const toPhotoSet = (row: unknown): PhotoSetRecordType => {
   const set = photoSetRowSchema.parse(row);
@@ -89,12 +92,18 @@ export const SELECT_USED_BYTES = `
     + (SELECT coalesce(sum(size), 0) FROM result_files) AS total
 `;
 
-/** Таблицы photo_sets и photos в SQLite. Фото удаляются вместе с набором (ON DELETE CASCADE). */
+/**
+ * Таблицы photo_sets и photos в SQLite. Фото удаляются вместе с набором (ON DELETE CASCADE).
+ * Название и «папка» набора уникальны по ключам в нижнем регистре: COLLATE NOCASE не знает кириллицы.
+ */
 @Injectable()
 export class SqlitePhotoSetsRepositoryAdapter implements IPhotoSetsRepositoryPort {
   private readonly selectAllStatement: StatementSync;
   private readonly selectByIdStatement: StatementSync;
+  private readonly selectIdByNameStatement: StatementSync;
+  private readonly selectIdByPrefixStatement: StatementSync;
   private readonly insertSetStatement: StatementSync;
+  private readonly renameSetStatement: StatementSync;
   private readonly deleteSetStatement: StatementSync;
   private readonly selectPhotosStatement: StatementSync;
   private readonly selectPhotoStatement: StatementSync;
@@ -111,13 +120,22 @@ export class SqlitePhotoSetsRepositoryAdapter implements IPhotoSetsRepositoryPor
     this.selectByIdStatement = database.prepare(
       `${SELECT_SETS_WITH_TOTALS} WHERE s.id = :id GROUP BY s.id`,
     );
-    // занятое название — не исключение, а пустой результат: решение принимает use-case
+    this.selectIdByNameStatement = database.prepare(
+      'SELECT id FROM photo_sets WHERE name_key = :nameKey',
+    );
+    this.selectIdByPrefixStatement = database.prepare(
+      'SELECT id FROM photo_sets WHERE storage_prefix_key = :prefixKey',
+    );
+    // занятые название и папка проверяются в той же транзакции: решение принимает use-case
     this.insertSetStatement = database.prepare(`
-      INSERT INTO photo_sets (id, name, name_key, owner_id, owner_login, storage_prefix, created_at)
-      VALUES (:id, :name, :nameKey, :ownerId, :ownerLogin, :storagePrefix, :createdAt)
-      ON CONFLICT (name_key) DO NOTHING
+      INSERT INTO photo_sets
+        (id, name, name_key, owner_id, owner_login, storage_prefix, storage_prefix_key, created_at)
+      VALUES (:id, :name, :nameKey, :ownerId, :ownerLogin, :storagePrefix, :prefixKey, :createdAt)
       RETURNING *, 0 AS photos_count, 0 AS total_bytes, 0 AS runs_count
     `);
+    this.renameSetStatement = database.prepare(
+      'UPDATE photo_sets SET name = :name, name_key = :nameKey WHERE id = :id',
+    );
     this.deleteSetStatement = database.prepare('DELETE FROM photo_sets WHERE id = :id');
     // BINARY-сравнение UTF-8 — порядок кодов символов, как сортировка файлов в генерациях
     this.selectPhotosStatement = database.prepare(
@@ -154,18 +172,41 @@ export class SqlitePhotoSetsRepositoryAdapter implements IPhotoSetsRepositoryPor
     ownerId,
     ownerLogin,
     storagePrefix,
-  }: NewPhotoSetType): Promise<PhotoSetRecordType | null> {
-    return toPhotoSetOrNull(
-      this.insertSetStatement.get({
-        id: randomUUID(),
-        name,
-        nameKey: toNameKey(name),
-        ownerId,
-        ownerLogin,
-        storagePrefix,
-        createdAt: Date.now(),
-      }),
-    );
+  }: NewPhotoSetType): Promise<CreatePhotoSetResultType> {
+    return this.database.transaction((): CreatePhotoSetResultType => {
+      const nameKey = toNameKey(name);
+      const prefixKey = toNameKey(storagePrefix);
+
+      if (this.selectIdByNameStatement.get({ nameKey }) !== undefined) return 'name-taken';
+      if (this.selectIdByPrefixStatement.get({ prefixKey }) !== undefined) return 'prefix-taken';
+
+      return toPhotoSet(
+        this.insertSetStatement.get({
+          id: randomUUID(),
+          name,
+          nameKey,
+          ownerId,
+          ownerLogin,
+          storagePrefix,
+          prefixKey,
+          createdAt: Date.now(),
+        }),
+      );
+    });
+  }
+
+  async rename(id: string, name: string): Promise<RenamePhotoSetResultType> {
+    return this.database.transaction((): RenamePhotoSetResultType => {
+      const nameKey = toNameKey(name);
+      const holder = this.selectIdByNameStatement.get({ nameKey });
+
+      // своё же название в другом регистре — не занято
+      if (holder !== undefined && idRowSchema.parse(holder).id !== id) return 'name-taken';
+      if (Number(this.renameSetStatement.run({ id, name, nameKey }).changes) === 0)
+        return 'set-not-found';
+
+      return toPhotoSet(this.selectByIdStatement.get({ id }));
+    });
   }
 
   async delete(id: string): Promise<boolean> {

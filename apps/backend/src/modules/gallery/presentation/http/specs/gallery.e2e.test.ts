@@ -46,6 +46,7 @@ describe('Gallery API (e2e)', () => {
     return {
       get: (url: string) => http.get(url).set('Authorization', auth),
       post: (url: string) => http.post(url).set('Authorization', auth),
+      patch: (url: string) => http.patch(url).set('Authorization', auth),
       delete: (url: string) => http.delete(url).set('Authorization', auth),
     };
   };
@@ -108,6 +109,7 @@ describe('Gallery API (e2e)', () => {
       createClient(app).get('/api/photo-sets/usage'),
       createClient(app).post('/api/photo-sets').send({ name: 'Осень' }),
       createClient(app).get(`/api/photo-sets/${id}`),
+      createClient(app).patch(`/api/photo-sets/${id}`).send({ name: 'Зима' }),
       createClient(app).post(`/api/photo-sets/${id}/photos`).attach('files', PNG, 'a.png'),
       createClient(app).get(`/api/photo-sets/${id}/photos/${id}`),
       createClient(app).delete(`/api/photo-sets/${id}/photos/${id}`),
@@ -296,6 +298,67 @@ describe('Gallery API (e2e)', () => {
     ).toBe(404);
     // название снова свободно
     await createSet('Удаляемый');
+  });
+
+  describe('Переименование набора', () => {
+    it('Должен переименовывать набор автору и администратору, не перенося файлы', async () => {
+      const set = await createSet('Черновик');
+      const [photo] = await upload(set.id, [[JPEG, 'a.jpg']]);
+
+      const forbidden = await as('ivan').patch(`/api/photo-sets/${set.id}`).send({ name: 'Чужой' });
+      expect(forbidden.status).toBe(403);
+
+      const renamed = (
+        await as('maria')
+          .patch(`/api/photo-sets/${set.id}`)
+          .send({ name: ' Чистовик ' })
+          .expect(200)
+      ).body as PhotoSetType;
+      expect(renamed).toMatchObject({ id: set.id, name: 'Чистовик', photosCount: 1 });
+      await as('admin').patch(`/api/photo-sets/${set.id}`).send({ name: 'Чистовик 2' }).expect(200);
+
+      // файл на месте и открывается по-прежнему
+      expect(s3.objects.has('upload/Черновик/a.jpg')).toBe(true);
+      await as('maria').get(`/api/photo-sets/${set.id}/photos/${photo!.id}`).expect(200);
+      expect(((await as('ivan').get('/api/photo-sets')).body as PhotoSetsListType).items).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: set.id, name: 'Чистовик 2' })]),
+      );
+    });
+
+    it('Должен не отдавать занятое название и проверять его, как при создании', async () => {
+      const first = await createSet('Первый');
+      await createSet('Второй');
+
+      const taken = await as('maria').patch(`/api/photo-sets/${first.id}`).send({ name: 'второй' });
+      expect(taken.status).toBe(409);
+      expect(taken.body.message).toBe('Набор с таким названием уже есть');
+      expect(
+        (await as('maria').patch(`/api/photo-sets/${first.id}`).send({ name: 'a/b' })).status,
+      ).toBe(400);
+      // своё же название в другом регистре — можно
+      await as('maria').patch(`/api/photo-sets/${first.id}`).send({ name: 'ПЕРВЫЙ' }).expect(200);
+    });
+
+    it('Должен класть новый набор со старым названием в свою папку, а не в папку переименованного', async () => {
+      const old = await createSet('Папка');
+      await upload(old.id, [[JPEG, 'a.jpg']]);
+      await as('maria')
+        .patch(`/api/photo-sets/${old.id}`)
+        .send({ name: 'Папка старая' })
+        .expect(200);
+
+      const fresh = await createSet('Папка');
+      await upload(fresh.id, [[PNG, 'a.jpg']]);
+      await as('maria').delete(`/api/photo-sets/${fresh.id}`).expect(204);
+
+      // новый набор писал в upload/Папка_2 и удалился вместе с ней — файл старого цел
+      expect(s3.objects.get('upload/Папка/a.jpg')?.body).toEqual(JPEG);
+      expect([...s3.objects.keys()].some((key) => key.startsWith('upload/Папка_2/'))).toBe(false);
+      expect(
+        ((await as('maria').get(`/api/photo-sets/${old.id}`)).body as PhotoSetDetailsType)
+          .photosCount,
+      ).toBe(1);
+    });
   });
 
   describe('Удаление фото', () => {

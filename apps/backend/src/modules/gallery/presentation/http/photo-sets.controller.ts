@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   Post,
   Query,
   Res,
@@ -45,6 +46,7 @@ import { GetResultFileUseCase } from '~/modules/gallery/application/use-cases/ge
 import { GetResultRunArchiveUseCase } from '~/modules/gallery/application/use-cases/get-result-run-archive.use-case';
 import { GetResultRunUseCase } from '~/modules/gallery/application/use-cases/get-result-run.use-case';
 import { GetStorageUsageUseCase } from '~/modules/gallery/application/use-cases/get-storage-usage.use-case';
+import { RenamePhotoSetUseCase } from '~/modules/gallery/application/use-cases/rename-photo-set.use-case';
 import { UploadPhotosUseCase } from '~/modules/gallery/application/use-cases/upload-photos.use-case';
 import { PhotosUpload } from '~/modules/gallery/presentation/http/decorators/photos-upload.decorator';
 import { CopyPhotosDto } from '~/modules/gallery/presentation/http/dto/copy-photos.dto';
@@ -56,6 +58,7 @@ import { PhotoSetIdParamDto } from '~/modules/gallery/presentation/http/dto/phot
 import { PhotoSetDto } from '~/modules/gallery/presentation/http/dto/photo-set.dto';
 import { PhotoSetsListDto } from '~/modules/gallery/presentation/http/dto/photo-sets-list.dto';
 import { PhotosUploadResultDto } from '~/modules/gallery/presentation/http/dto/photos-upload-result.dto';
+import { RenamePhotoSetDto } from '~/modules/gallery/presentation/http/dto/rename-photo-set.dto';
 import { ResultFileParamDto } from '~/modules/gallery/presentation/http/dto/result-file-param.dto';
 import { ResultRunArchiveQueryDto } from '~/modules/gallery/presentation/http/dto/result-run-archive-query.dto';
 import { ResultRunArchiveTicketDto } from '~/modules/gallery/presentation/http/dto/result-run-archive-ticket.dto';
@@ -75,12 +78,13 @@ import { GetResultFileSwagger } from '~/modules/gallery/presentation/http/swagge
 import { GetResultRunArchiveSwagger } from '~/modules/gallery/presentation/http/swagger/get-result-run-archive.swagger';
 import { GetResultRunSwagger } from '~/modules/gallery/presentation/http/swagger/get-result-run.swagger';
 import { GetStorageUsageSwagger } from '~/modules/gallery/presentation/http/swagger/get-storage-usage.swagger';
+import { RenamePhotoSetSwagger } from '~/modules/gallery/presentation/http/swagger/rename-photo-set.swagger';
 import { UploadPhotosSwagger } from '~/modules/gallery/presentation/http/swagger/upload-photos.swagger';
 import { toDownloadResponse, toFileResponse } from '~/shared/http/file-response';
 
 /**
  * Наборы фото галереи и результаты генераций в них. Смотрят все вошедшие;
- * догружают и удаляют — автор набора и администратор.
+ * догружают, переименовывают и удаляют — автор набора и администратор.
  */
 @ApiTags('Gallery')
 @Controller('photo-sets')
@@ -90,6 +94,7 @@ export class PhotoSetsController implements IPhotoSetsControllerPort {
     private readonly getStorageUsageUseCase: GetStorageUsageUseCase,
     private readonly createPhotoSetUseCase: CreatePhotoSetUseCase,
     private readonly getPhotoSetUseCase: GetPhotoSetUseCase,
+    private readonly renamePhotoSetUseCase: RenamePhotoSetUseCase,
     private readonly uploadPhotosUseCase: UploadPhotosUseCase,
     private readonly getPhotoFileUseCase: GetPhotoFileUseCase,
     private readonly deletePhotoSetUseCase: DeletePhotoSetUseCase,
@@ -139,6 +144,22 @@ export class PhotoSetsController implements IPhotoSetsControllerPort {
     @CurrentUser() user: AuthUserType,
   ): Promise<PhotoSetDetailsType> {
     return this.getPhotoSetUseCase.execute(id, user);
+  }
+
+  @Patch(':id')
+  @RenamePhotoSetSwagger()
+  @ZodResponse({ status: HttpStatus.OK, type: PhotoSetDto })
+  async rename(
+    @Param() { id }: PhotoSetIdParamDto,
+    @Body() body: RenamePhotoSetDto,
+    @CurrentUser() user: AuthUserType,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<PhotoSetType> {
+    const { previousName, set } = await this.renamePhotoSetUseCase.execute(id, body, user);
+
+    setLogComment(response, `Набор фото «${previousName}» переименован в «${set.name}»`);
+
+    return set;
   }
 
   // Части одной папки в журнал не пишутся — их сотни; создание и удаление набора пишутся

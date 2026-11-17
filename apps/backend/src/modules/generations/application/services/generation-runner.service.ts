@@ -142,14 +142,17 @@ export class GenerationRunnerService implements OnModuleInit, OnModuleDestroy {
       if (plan.items.length > MAX_GENERATION_ITEMS)
         throw createTooManyItemsError(plan.items.length);
 
-      resultsFolder = await this.createResultRun.execute({
-        runId: job.id,
-        setId: plan.resultsSet.id,
-        workflow: job.workflow,
-        ownerId: job.ownerId,
-        ownerLogin: job.ownerLogin,
-        startedAt,
-      });
+      // правка пишет в готовую папку правимой генерации, остальные заводят свою
+      resultsFolder =
+        plan.resultsRun?.folder ??
+        (await this.createResultRun.execute({
+          runId: job.id,
+          setId: plan.resultsSet.id,
+          workflow: job.workflow,
+          ownerId: job.ownerId,
+          ownerLogin: job.ownerLogin,
+          startedAt,
+        }));
       // изображения формы остаются с генерацией — для истории; место в хранилище они занимают с этой минуты
       await this.attachRunInputs.execute(
         job.id,
@@ -204,6 +207,7 @@ export class GenerationRunnerService implements OnModuleInit, OnModuleDestroy {
     run: RunStateType,
   ): Promise<void> {
     const update = (patch: GenerationJobPatchType) => this.jobs.update(job.id, patch);
+    const resultsRunId = plan.resultsRun?.id ?? job.id;
 
     const context: GenerationRunContextType = {
       signal: run.controller.signal,
@@ -218,7 +222,7 @@ export class GenerationRunnerService implements OnModuleInit, OnModuleDestroy {
         if (error instanceof ComfyError && error.isFatal) run.fatal ??= generationError;
       },
       saveResult: async (index, name, data) => {
-        const fileId = await this.saveResultFile.execute(job.id, name, data);
+        const fileId = await this.saveResultFile.execute(resultsRunId, name, data);
         await this.jobs.setItemResult(job.id, index, fileId);
       },
     };
@@ -230,7 +234,8 @@ export class GenerationRunnerService implements OnModuleInit, OnModuleDestroy {
     }
 
     // уборка — до итогового статуса: тот, кто дождался «готово», не застанет хвостов.
-    // Изображения формы остаются: по ним история показывает вход
+    // Изображения формы остаются: по ним история показывает вход. Папку правимой генерации
+    // правка не трогает: своей у неё нет, а по ID правки убирать нечего
     await this.discardEmptyResultRun.execute(job.id);
     await this.finish(job, run);
   }
