@@ -11,8 +11,10 @@ export const UsersPage = () => {
   const users = useUsers();
   const invites = useInvites();
 
-  // как на бэкенде: администратор + учётные записи + неиспользованные ссылки
-  const occupied = 1 + users.users.length + invites.invites.length;
+  // как на бэкенде: администратор + учётные записи + неиспользованные ссылки;
+  // администратор есть и в списке, но считается один раз — и пока список грузится
+  const accounts = users.users.filter(({ isAdmin }) => !isAdmin);
+  const occupied = 1 + accounts.length + invites.invites.length;
   const isFull = occupied >= MAX_USERS;
   // одновременно действует одна ссылка — защита от спама ссылками
   const activeInvite =

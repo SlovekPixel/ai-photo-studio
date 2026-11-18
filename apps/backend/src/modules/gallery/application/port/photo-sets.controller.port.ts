@@ -2,8 +2,8 @@ import type { StreamableFile } from '@nestjs/common';
 import type { Response } from 'express';
 import type { AuthUserType } from 'types/auth';
 import type {
-  CopyPhotosType,
   CreatePhotoSetType,
+  DeletePhotosType,
   PhotoDeletionResultType,
   PhotoSetDetailsType,
   PhotoSetsListType,
@@ -45,16 +45,12 @@ export interface IPhotoSetsControllerPort {
     user: AuthUserType,
   ): Promise<PhotosUploadResultType>;
   getPhotoFile(params: PhotoParamType, response: Response): Promise<StreamableFile>;
-  deletePhoto(
-    params: PhotoParamType,
+  deletePhotos(
+    params: PhotoSetIdParamType,
+    body: DeletePhotosType,
     user: AuthUserType,
     response: Response,
   ): Promise<PhotoDeletionResultType>;
-  copyPhotos(
-    params: PhotoSetIdParamType,
-    body: CopyPhotosType,
-    user: AuthUserType,
-  ): Promise<PhotosUploadResultType>;
   getResultRun(params: ResultRunParamType, user: AuthUserType): Promise<ResultRunDetailsType>;
   getResultFile(params: ResultFileParamType, response: Response): Promise<StreamableFile>;
   createResultRunArchiveTicket(

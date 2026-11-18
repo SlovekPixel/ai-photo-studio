@@ -5,7 +5,7 @@ import { getPhotoSets } from '../_api';
 
 const EMPTY: PhotoSetType[] = [];
 
-/** Наборы галереи для форм: по названию, как в галерее. */
+/** Наборы галереи для форм: по пути — подкатегория, папка, название. */
 export const usePhotoSetOptions = () => {
   const { data, loading } = useRequest(getPhotoSets, {
     // набор могли загрузить в соседней вкладке, пока здесь заполняли форму
@@ -14,7 +14,10 @@ export const usePhotoSetOptions = () => {
     onError: () => undefined,
   });
   const sets = useMemo(
-    () => (data?.items ?? EMPTY).toSorted((a, b) => a.name.localeCompare(b.name, 'ru')),
+    () =>
+      (data?.items ?? EMPTY).toSorted((a, b) =>
+        a.path.join('/').localeCompare(b.path.join('/'), 'ru'),
+      ),
     [data],
   );
 

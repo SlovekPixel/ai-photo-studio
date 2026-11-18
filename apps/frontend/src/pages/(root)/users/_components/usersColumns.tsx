@@ -27,6 +27,7 @@ export const USERS_COLUMNS: TableColumnsType<UserType> = [
   {
     title: 'Создан',
     dataIndex: 'createdAt',
-    render: formatDateTime,
+    // администратор не создаётся — он из env
+    render: (createdAt: string | null) => (createdAt ? formatDateTime(createdAt) : '—'),
   },
 ];

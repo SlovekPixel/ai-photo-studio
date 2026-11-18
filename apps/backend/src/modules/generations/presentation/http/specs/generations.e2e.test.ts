@@ -21,6 +21,9 @@ import { createClient, createTestAppWithEnv } from '~/shared/test-utils/create-t
 const ADMIN = { login: 'admin', password: 'admin' };
 const PASSWORD = 'secret-password';
 const MISSING_ID = '0b9d6a3e-6f3c-4a59-9a8f-2f8f7f0d1c11';
+/** Подкатегория «Джинсы» — её заводит миграция; набор исходников лежит в ней. */
+const JEANS_ID = '1f3a2685-4c07-4c1f-919f-84c3e03ac2e6';
+const SET_FOLDER = 'Исходные фото товара/Джинсы/Осень';
 
 type FakeComfyType = Awaited<ReturnType<typeof startFakeComfy>>;
 
@@ -132,7 +135,11 @@ describe('Generations API (e2e)', () => {
     maria = { accessToken, id: users.items.find(({ login }) => login === 'maria')!.id };
 
     // набор галереи — исходники генераций
-    photos = (await asAdmin().post('/api/photo-sets').send({ name: 'Осень' })).body as PhotoSetType;
+    photos = (
+      await asAdmin()
+        .post('/api/photo-sets')
+        .send({ section: 'product', categoryId: JEANS_ID, wbFolder: null, name: 'Осень' })
+    ).body as PhotoSetType;
     await asAdmin()
       .post(`/api/photo-sets/${photos.id}/photos`)
       .attach('files', PNG_BYTES, 'a.png')
@@ -179,7 +186,7 @@ describe('Generations API (e2e)', () => {
     expect(job).toMatchObject({
       workflow: 'gpt-covers',
       ownerLogin: 'admin',
-      results: { setId: photos.id, setName: 'Осень' },
+      results: { setId: photos.id, setName: 'Джинсы / Осень' },
       counts: { total: 2 },
       items: [{ label: 'a.png' }, { label: 'b.jpg' }],
     });
@@ -196,8 +203,8 @@ describe('Generations API (e2e)', () => {
     expect(folder).toMatch(/^gpt-covers_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$/);
 
     // результаты — рядом с исходниками, в папке генерации
-    expect(s3.objects.get(`upload/Осень/results/${folder}/a.png`)?.body).toEqual(RESULT_BYTES);
-    expect(s3.objects.get(`upload/Осень/results/${folder}/b.jpg`)?.body).toEqual(RESULT_BYTES);
+    expect(s3.objects.get(`${SET_FOLDER}/results/${folder}/a.png`)?.body).toEqual(RESULT_BYTES);
+    expect(s3.objects.get(`${SET_FOLDER}/results/${folder}/b.jpg`)?.body).toEqual(RESULT_BYTES);
     // базовое изображение осталось с генерацией — для истории
     expect(
       [...s3.objects.keys()].filter((key) => key.startsWith(`generations/${job.id}/`)),
@@ -255,7 +262,7 @@ describe('Generations API (e2e)', () => {
     expect(submitted[0].extra_data).toEqual({ api_key_comfy_org: 'e2e-key' });
     expect(submitted.map(({ prompt }) => Object.keys(prompt).length)).toEqual(Array(5).fill(3));
 
-    const prefix = `upload/Осень/results/${finished.job.results.folder}/`;
+    const prefix = `${SET_FOLDER}/results/${finished.job.results.folder}/`;
     // задачи идут параллельно — файлы появляются в порядке готовности
     expect(
       [...s3.objects.keys()]
@@ -326,7 +333,7 @@ describe('Generations API (e2e)', () => {
 
     it('Должен перезапускать задачу тем же сценарием в папку той же генерации', async () => {
       const covers = await jobOf(coversJobId);
-      const resultKey = `upload/Осень/results/${covers.results.folder}/a_2.png`;
+      const resultKey = `${SET_FOLDER}/results/${covers.results.folder}/a_2.png`;
       const before = fake.received('POST', '/api/prompt').length;
 
       // обложки запускал администратор — Марии их задачи не перезапустить
@@ -341,7 +348,7 @@ describe('Generations API (e2e)', () => {
         workflow: 'gpt-covers',
         prompt: 'Перекрась водолазку в синий',
         rerunOf: { jobId: coversJobId, itemIndex: 0 },
-        results: { setId: photos.id, setName: 'Осень', runId: coversJobId },
+        results: { setId: photos.id, setName: 'Джинсы / Осень', runId: coversJobId },
         // тот же вход: базовое изображение генерации и фото набора
         inputs: covers.inputs,
         items: [{ label: 'a.png', sources: covers.items[0]!.sources, result: { name: 'a_2.png' } }],
@@ -392,6 +399,43 @@ describe('Generations API (e2e)', () => {
     });
   });
 
+  it('Должен генерировать по отобранным в галерее фото и брать базовое изображение оттуда же', async () => {
+    const set = (await asAdmin().get(`/api/photo-sets/${photos.id}`)).body as PhotoSetDetailsType;
+    const [first, second] = set.photos;
+
+    const started = await asAdmin()
+      .post('/api/generations/gpt-covers')
+      .field('setId', photos.id)
+      // multipart: отбор — строкой через запятую
+      .field('photoIds', [first!.id].join(','))
+      .field('baseImagePhotoId', second!.id)
+      .field('prompt', 'Обложка из галереи')
+      .expect(201);
+    const job = started.body as GenerationJobType;
+
+    expect(job).toMatchObject({
+      counts: { total: 1 },
+      inputs: [{ field: 'baseImage', name: second!.name }],
+      items: [{ label: first!.name }],
+    });
+    await watch(adminToken, adminIp, job.id);
+    // фото галереи скопировано к генерации
+    expect(
+      [...s3.objects.keys()].filter((key) => key.startsWith(`generations/${job.id}/`)),
+    ).toHaveLength(1);
+
+    const wrong = await asAdmin()
+      .post('/api/generations/gpt-covers')
+      .field('setId', photos.id)
+      .field('photoIds', 'not-a-uuid')
+      .field('prompt', 'x')
+      .attach('baseImage', PNG_BYTES, 'base.png');
+    expect(wrong.status).toBe(400);
+
+    // история других тестов считает генерации — эта своё отработала
+    await asAdmin().delete(`/api/generations/jobs/${job.id}`).expect(204);
+  });
+
   describe('История', () => {
     it('Должен показывать генерации всех пользователей постранично, mine — только свои', async () => {
       const all = (await asMaria().get('/api/generations/jobs?pageSize=1'))
@@ -435,7 +479,13 @@ describe('Generations API (e2e)', () => {
           prompt: null,
           sources: [
             { kind: 'input', field: 'baseImage' },
-            { kind: 'photo', setId: photos.id, setName: 'Осень', photoId: photoIds[index], name },
+            {
+              kind: 'photo',
+              setId: photos.id,
+              setName: 'Джинсы / Осень',
+              photoId: photoIds[index],
+              name,
+            },
           ],
           result: {
             name,
@@ -492,7 +542,7 @@ describe('Generations API (e2e)', () => {
       const result = response.body as ResultFileDeletionResultType;
       expect(result.run).toMatchObject({ id: funnelJobId, filesCount: 4 });
       expect(result.usage.usedBytes).toBe(usedBefore - RESULT_BYTES.length);
-      expect(s3.objects.has(`upload/Осень/results/${funnel.results.folder}/${name}`)).toBe(false);
+      expect(s3.objects.has(`${SET_FOLDER}/results/${funnel.results.folder}/${name}`)).toBe(false);
       // в галерее его больше нет
       const run = (await asMaria().get(`/api/photo-sets/${photos.id}/runs/${funnelJobId}`))
         .body as ResultRunDetailsType;
@@ -538,7 +588,7 @@ describe('Generations API (e2e)', () => {
         [...s3.objects.keys()].filter(
           (key) =>
             key.startsWith(`generations/${coversJobId}/`) ||
-            key.startsWith(`upload/Осень/results/${run.folder}/`),
+            key.startsWith(`${SET_FOLDER}/results/${run.folder}/`),
         ),
       ).toEqual([]);
       // освободилось место результатов и базового изображения

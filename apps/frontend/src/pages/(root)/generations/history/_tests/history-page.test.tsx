@@ -412,6 +412,10 @@ describe('История генераций', () => {
         set: {
           id: SET_ID,
           name: 'Осень',
+          section: 'product',
+          categoryId: '1f3a2685-4c07-4c1f-919f-84c3e03ac2e6',
+          wbFolder: null,
+          path: ['Исходные фото товара', 'Джинсы', 'Осень'],
           ownerLogin: 'maria',
           canManage: true,
           photosCount: 3,

@@ -1,6 +1,7 @@
 import type { GenerationWorkflowName } from 'constants/generations';
 import type { PhotoSetType } from 'types/gallery';
 import type { GenerationJobType } from 'types/generations';
+import type { GenerationDraftType } from '~/helpers/generationDraft';
 import { CoversForm } from './forms/CoversForm';
 import { FunnelAdaptiveForm } from './forms/FunnelAdaptiveForm';
 import { FunnelForm } from './forms/FunnelForm';
@@ -11,6 +12,8 @@ interface WorkflowFormProps {
   /** Наборы галереи — исходники и место для результатов. */
   photoSets: PhotoSetType[];
   photoSetsLoading: boolean;
+  /** Фото, отправленные из галереи: встают в поля формы. */
+  draft: GenerationDraftType | null;
   disabled: boolean;
   onStarted: (job: GenerationJobType) => void;
 }

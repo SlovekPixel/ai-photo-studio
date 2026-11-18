@@ -34,11 +34,10 @@ import type {
   IPhotoSetsControllerPort,
   UploadedPhotoFileType,
 } from '~/modules/gallery/application/port/photo-sets.controller.port';
-import { CopyPhotosUseCase } from '~/modules/gallery/application/use-cases/copy-photos.use-case';
 import { CreatePhotoSetUseCase } from '~/modules/gallery/application/use-cases/create-photo-set.use-case';
 import { CreateResultRunArchiveTicketUseCase } from '~/modules/gallery/application/use-cases/create-result-run-archive-ticket.use-case';
 import { DeletePhotoSetUseCase } from '~/modules/gallery/application/use-cases/delete-photo-set.use-case';
-import { DeletePhotoUseCase } from '~/modules/gallery/application/use-cases/delete-photo.use-case';
+import { DeletePhotosUseCase } from '~/modules/gallery/application/use-cases/delete-photos.use-case';
 import { GetPhotoFileUseCase } from '~/modules/gallery/application/use-cases/get-photo-file.use-case';
 import { GetPhotoSetUseCase } from '~/modules/gallery/application/use-cases/get-photo-set.use-case';
 import { GetPhotoSetsUseCase } from '~/modules/gallery/application/use-cases/get-photo-sets.use-case';
@@ -49,8 +48,8 @@ import { GetStorageUsageUseCase } from '~/modules/gallery/application/use-cases/
 import { RenamePhotoSetUseCase } from '~/modules/gallery/application/use-cases/rename-photo-set.use-case';
 import { UploadPhotosUseCase } from '~/modules/gallery/application/use-cases/upload-photos.use-case';
 import { PhotosUpload } from '~/modules/gallery/presentation/http/decorators/photos-upload.decorator';
-import { CopyPhotosDto } from '~/modules/gallery/presentation/http/dto/copy-photos.dto';
 import { CreatePhotoSetDto } from '~/modules/gallery/presentation/http/dto/create-photo-set.dto';
+import { DeletePhotosDto } from '~/modules/gallery/presentation/http/dto/delete-photos.dto';
 import { PhotoDeletionResultDto } from '~/modules/gallery/presentation/http/dto/photo-deletion-result.dto';
 import { PhotoParamDto } from '~/modules/gallery/presentation/http/dto/photo-param.dto';
 import { PhotoSetDetailsDto } from '~/modules/gallery/presentation/http/dto/photo-set-details.dto';
@@ -66,11 +65,10 @@ import { ResultRunDetailsDto } from '~/modules/gallery/presentation/http/dto/res
 import { ResultRunParamDto } from '~/modules/gallery/presentation/http/dto/result-run-param.dto';
 import { StorageUsageDto } from '~/modules/gallery/presentation/http/dto/storage-usage.dto';
 import { toIncomingPhotos } from '~/modules/gallery/presentation/http/helpers/incoming-photos';
-import { CopyPhotosSwagger } from '~/modules/gallery/presentation/http/swagger/copy-photos.swagger';
 import { CreatePhotoSetSwagger } from '~/modules/gallery/presentation/http/swagger/create-photo-set.swagger';
 import { CreateResultRunArchiveTicketSwagger } from '~/modules/gallery/presentation/http/swagger/create-result-run-archive-ticket.swagger';
 import { DeletePhotoSetSwagger } from '~/modules/gallery/presentation/http/swagger/delete-photo-set.swagger';
-import { DeletePhotoSwagger } from '~/modules/gallery/presentation/http/swagger/delete-photo.swagger';
+import { DeletePhotosSwagger } from '~/modules/gallery/presentation/http/swagger/delete-photos.swagger';
 import { GetPhotoFileSwagger } from '~/modules/gallery/presentation/http/swagger/get-photo-file.swagger';
 import { GetPhotoSetSwagger } from '~/modules/gallery/presentation/http/swagger/get-photo-set.swagger';
 import { GetPhotoSetsSwagger } from '~/modules/gallery/presentation/http/swagger/get-photo-sets.swagger';
@@ -98,8 +96,7 @@ export class PhotoSetsController implements IPhotoSetsControllerPort {
     private readonly uploadPhotosUseCase: UploadPhotosUseCase,
     private readonly getPhotoFileUseCase: GetPhotoFileUseCase,
     private readonly deletePhotoSetUseCase: DeletePhotoSetUseCase,
-    private readonly deletePhotoUseCase: DeletePhotoUseCase,
-    private readonly copyPhotosUseCase: CopyPhotosUseCase,
+    private readonly deletePhotosUseCase: DeletePhotosUseCase,
     private readonly getResultRunUseCase: GetResultRunUseCase,
     private readonly getResultFileUseCase: GetResultFileUseCase,
     private readonly createResultRunArchiveTicketUseCase: CreateResultRunArchiveTicketUseCase,
@@ -131,7 +128,7 @@ export class PhotoSetsController implements IPhotoSetsControllerPort {
   ): Promise<PhotoSetType> {
     const set = await this.createPhotoSetUseCase.execute(body, user);
 
-    setLogComment(response, `Набор фото «${set.name}» создан`);
+    setLogComment(response, `Набор фото «${set.path.join(' / ')}» создан`);
 
     return set;
   }
@@ -184,31 +181,26 @@ export class PhotoSetsController implements IPhotoSetsControllerPort {
     return toFileResponse(response, await this.getPhotoFileUseCase.execute(id, photoId));
   }
 
-  @Delete(':id/photos/:photoId')
-  @DeletePhotoSwagger()
+  // удаление — действие, а не ресурс: список ID — в теле, а у DELETE тела не бывает
+  @Post(':id/photos/delete')
+  @HttpCode(HttpStatus.OK)
+  @DeletePhotosSwagger()
   @ZodResponse({ status: HttpStatus.OK, type: PhotoDeletionResultDto })
-  async deletePhoto(
-    @Param() { id, photoId }: PhotoParamDto,
+  async deletePhotos(
+    @Param() { id }: PhotoSetIdParamDto,
+    @Body() body: DeletePhotosDto,
     @CurrentUser() user: AuthUserType,
     @Res({ passthrough: true }) response: Response,
   ): Promise<PhotoDeletionResultType> {
-    const { photo, result } = await this.deletePhotoUseCase.execute(id, photoId, user);
+    const { photos, result } = await this.deletePhotosUseCase.execute(id, body, user);
 
-    setLogComment(response, `Фото «${photo.name}» удалено из набора «${result.set.name}»`);
+    setLogComment(
+      response,
+      `Из набора «${result.set.path.join(' / ')}» удалено фото: ${photos.length} — ` +
+        photos.map(({ name }) => name).join(', '),
+    );
 
     return result;
-  }
-
-  // Части одного копирования в журнал не пишутся, как и части загрузки: создание набора пишется
-  @Post(':id/photos/copy')
-  @CopyPhotosSwagger()
-  @ZodResponse({ status: HttpStatus.CREATED, type: PhotosUploadResultDto })
-  copyPhotos(
-    @Param() { id }: PhotoSetIdParamDto,
-    @Body() body: CopyPhotosDto,
-    @CurrentUser() user: AuthUserType,
-  ): Promise<PhotosUploadResultType> {
-    return this.copyPhotosUseCase.execute(id, body, user);
   }
 
   @Get(':id/runs/:runId')

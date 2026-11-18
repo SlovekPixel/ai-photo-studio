@@ -33,6 +33,9 @@ export const GENERATIONS_MESSAGES = {
   secondSetEmpty: 'Во втором наборе нет фото',
   resultsSetNotFound: 'Набор для результатов не найден',
   promptsNotFound: 'Не найдено ни одного промпта',
+  pickedPhotosGone: 'Отобранных фото больше нет в наборе',
+  galleryImageGone: 'Изображения из галереи больше нет',
+  galleryImageGoneDetails: 'Его удалили — выберите другое',
 
   // перезапуск задачи с другим промптом
   notRerunManager: 'Перезапускать задачи генерации может её автор или администратор',

@@ -10,8 +10,8 @@ export const SET_ERRORS = {
   [HttpStatus.NOT_FOUND]: 'Набора нет',
 } as const;
 
-/** Догрузить фото, переименовать и удалить набор могут только его автор и администратор. */
+/** Галерею меняет только администратор. */
 export const MANAGE_ERRORS = {
   ...SET_ERRORS,
-  [HttpStatus.FORBIDDEN]: 'Набор чужой: менять его может автор или администратор',
+  [HttpStatus.FORBIDDEN]: 'Менять галерею может только администратор',
 } as const;

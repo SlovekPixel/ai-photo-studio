@@ -9,6 +9,7 @@ import type { AttachRunInputsUseCase } from '~/modules/gallery/application/use-c
 import type { CreateResultRunUseCase } from '~/modules/gallery/application/use-cases/create-result-run.use-case';
 import type { DeleteResultRunUseCase } from '~/modules/gallery/application/use-cases/delete-result-run.use-case';
 import type { DiscardEmptyResultRunUseCase } from '~/modules/gallery/application/use-cases/discard-empty-result-run.use-case';
+import type { GetGalleryPhotoUseCase } from '~/modules/gallery/application/use-cases/get-gallery-photo.use-case';
 import type { GetPhotoSetSourcesUseCase } from '~/modules/gallery/application/use-cases/get-photo-set-sources.use-case';
 import type { GetResultRunFileNamesUseCase } from '~/modules/gallery/application/use-cases/get-result-run-file-names.use-case';
 import type { SaveResultFileUseCase } from '~/modules/gallery/application/use-cases/save-result-file.use-case';
@@ -104,6 +105,7 @@ export const createGenerationsKit = async (overrides: Partial<ConfigSchemaType> 
   const storage = new InMemoryFileStorage();
   const cloud = mock<IComfyCloudPort>();
   const photoSetSources = mock<GetPhotoSetSourcesUseCase>();
+  const galleryPhoto = mock<GetGalleryPhotoUseCase>();
   const runFileNames = mock<GetResultRunFileNamesUseCase>();
   const createResultRun = mock<CreateResultRunUseCase>();
   const attachRunInputs = mock<AttachRunInputsUseCase>();
@@ -113,7 +115,7 @@ export const createGenerationsKit = async (overrides: Partial<ConfigSchemaType> 
   const checkUserActive = mock<CheckUserActiveUseCase>();
   checkUserActive.execute.mockResolvedValue(true);
 
-  const inputs = new GenerationInputsService(photoSetSources);
+  const inputs = new GenerationInputsService(photoSetSources, galleryPhoto);
   const cloudTasks = new CloudTaskService(config, cloud, storage);
   const scenarios = new GenerationScenariosService(
     new NbpCoversScenario(inputs, cloudTasks),
@@ -158,6 +160,15 @@ export const createGenerationsKit = async (overrides: Partial<ConfigSchemaType> 
     sets.set(id, { id, name, photos });
   };
   photoSetSources.execute.mockImplementation(async (id) => sets.get(id) ?? null);
+  // фото галереи по ID — для изображений формы, взятых из галереи
+  galleryPhoto.execute.mockImplementation(async (photoId) => {
+    for (const set of sets.values()) {
+      const photo = set.photos.find(({ id }) => id === photoId);
+      if (photo) return { ...photo, size: PNG_BYTES.length };
+    }
+
+    return null;
+  });
 
   /** Папки генераций в галерее: ID генерации → набор и имя папки. */
   const runs = new Map<string, { setId: string; folder: string }>();
@@ -208,6 +219,7 @@ export const createGenerationsKit = async (overrides: Partial<ConfigSchemaType> 
     storage,
     cloud,
     photoSetSources,
+    galleryPhoto,
     runFileNames,
     runs,
     createResultRun,

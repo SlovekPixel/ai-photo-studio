@@ -1,43 +1,51 @@
 import { useRequest } from 'ahooks';
 import { Form, Input } from 'antd';
 import type { PhotoSetType } from 'types/gallery';
-import type { CoversGenerationType, GenerationJobType } from 'types/generations';
-import { startCovers } from '../../_api';
+import type { GenerationJobType } from 'types/generations';
+import type { GenerationDraftType } from '~/helpers/generationDraft';
+import { type CoversFormValuesType, startCovers } from '../../_api';
 import { imageRules, photoSetRules, promptRules } from '../../_constants';
+import { draftValues, resetPickedPhotos } from '../../_helpers/draftValues';
 import { ImageField } from '../ImageField';
 import { PhotoSetSelect } from '../PhotoSetSelect';
+import { PickedPhotosField } from '../PickedPhotosField';
 import { StartButton } from './StartButton';
-
-type CoversFormValues = CoversGenerationType & { baseImage: File };
 
 interface CoversFormProps {
   workflow: 'nbp-covers' | 'gpt-covers';
   photoSets: PhotoSetType[];
   photoSetsLoading: boolean;
+  /** Фото, отправленные из галереи. */
+  draft: GenerationDraftType | null;
   disabled: boolean;
   onStarted: (job: GenerationJobType) => void;
 }
 
-/** Обложки: базовое изображение с каждым фото набора. */
+/** Обложки: базовое изображение с каждым фото набора — или только с отобранными в галерее. */
 export const CoversForm = ({
   workflow,
   photoSets,
   photoSetsLoading,
+  draft,
   disabled,
   onStarted,
 }: CoversFormProps) => {
+  const [form] = Form.useForm<CoversFormValuesType>();
   const { run, loading } = useRequest(
-    (values: CoversFormValues) => startCovers(workflow, values),
+    (values: CoversFormValuesType) => startCovers(workflow, values),
     // текст ошибки уже показан глобальным toast из apiInstance
     { manual: true, onSuccess: onStarted, onError: () => undefined },
   );
 
   return (
-    <Form<CoversFormValues>
+    <Form<CoversFormValuesType>
+      form={form}
       name={workflow}
       layout="vertical"
       requiredMark={false}
       disabled={disabled}
+      initialValues={draftValues(draft)}
+      onValuesChange={(changed) => resetPickedPhotos(form, changed)}
       onFinish={run}
     >
       <Form.Item
@@ -51,6 +59,7 @@ export const CoversForm = ({
         name="setId"
         label="Набор с фотографиями"
         rules={photoSetRules('Выберите набор с фотографиями')}
+        extra={<PickedPhotosField name="photoIds" />}
       >
         <PhotoSetSelect sets={photoSets} loading={photoSetsLoading} />
       </Form.Item>

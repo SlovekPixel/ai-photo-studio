@@ -3,6 +3,7 @@ import {
   PHOTO_SETS_REPOSITORY_PORT,
   type IPhotoSetsRepositoryPort,
 } from '~/modules/gallery/application/ports/photo-sets-repository.port';
+import { toPhotoSetLabel } from '~/modules/gallery/domain/rules/photo-set-storage.rule';
 import type { PhotoSetSourcesType } from '~/modules/gallery/domain/types/result-run.type';
 
 /** Фото набора как исходники генерации (нужен modules/generations). null — набора нет. */
@@ -22,7 +23,8 @@ export class GetPhotoSetSourcesUseCase {
 
     return {
       id: set.id,
-      name: set.name,
+      // подкатегория и папка видны и в генерациях: «Джинсы / PK-010»
+      name: toPhotoSetLabel(set),
       photos: photos.map(({ id, name, storageKey, mimeType }) => ({
         id,
         name,

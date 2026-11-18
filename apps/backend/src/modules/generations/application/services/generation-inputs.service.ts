@@ -1,11 +1,16 @@
 import { extname } from 'node:path';
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, HttpStatus, Injectable } from '@nestjs/common';
+import {
+  type GalleryPhotoType,
+  GetGalleryPhotoUseCase,
+} from '~/modules/gallery/application/use-cases/get-gallery-photo.use-case';
 import { GetPhotoSetSourcesUseCase } from '~/modules/gallery/application/use-cases/get-photo-set-sources.use-case';
 import type { PhotoSetSourcesType } from '~/modules/gallery/domain/types/result-run.type';
 import { GENERATIONS_MESSAGES } from '~/modules/generations/application/constants/generations-messages';
 import { buildInputImageName } from '~/modules/generations/domain/rules/image-file.rule';
 import type { ComfyImageUploadType } from '~/modules/generations/domain/types/comfy.type';
 import type { UploadedImageType } from '~/modules/generations/domain/types/generation-input.type';
+import { ErrorWithDetails } from '~/shared/errors/error-with-details';
 import { detectImageMimeType } from '~/shared/utils/detect-image-mime-type';
 
 interface PhotoSetMessagesType {
@@ -40,19 +45,34 @@ export interface SourceSetType {
 /** Проверки входа — как require_* в Python-версии. Ошибки — 400 с понятным текстом. */
 @Injectable()
 export class GenerationInputsService {
-  constructor(private readonly getPhotoSetSources: GetPhotoSetSourcesUseCase) {}
+  constructor(
+    private readonly getPhotoSetSources: GetPhotoSetSourcesUseCase,
+    private readonly getGalleryPhoto: GetGalleryPhotoUseCase,
+  ) {}
 
-  /** Набор с фото — исходники генерации. */
-  async requirePhotoSet(setId: string, messages: PhotoSetMessagesType): Promise<SourceSetType> {
+  /**
+   * Набор с фото — исходники генерации. photoIds — отобранные в галерее: берутся только они,
+   * в порядке набора; удалённые с тех пор пропускаются.
+   */
+  async requirePhotoSet(
+    setId: string,
+    messages: PhotoSetMessagesType,
+    photoIds?: readonly string[],
+  ): Promise<SourceSetType> {
     const set = await this.getPhotoSetSources.execute(setId);
-
     if (!set) throw new BadRequestException(messages.notFound);
-    if (set.photos.length === 0) throw new BadRequestException(messages.empty);
+
+    const picked = photoIds ? new Set(photoIds) : null;
+    const photos = picked ? set.photos.filter(({ id }) => picked.has(id)) : set.photos;
+    if (photos.length === 0)
+      throw new BadRequestException(
+        picked ? GENERATIONS_MESSAGES.pickedPhotosGone : messages.empty,
+      );
 
     return {
       id: set.id,
       name: set.name,
-      photos: set.photos.map((photo) => ({
+      photos: photos.map((photo) => ({
         ...photo,
         stem: photo.name.slice(0, photo.name.length - extname(photo.name).length),
       })),
@@ -82,6 +102,19 @@ export class GenerationInputsService {
       );
 
     return { ...photo, stem: photo.name.slice(0, photo.name.length - extname(photo.name).length) };
+  }
+
+  /** Изображение формы, взятое из галереи вместо файла: фото ещё на месте. */
+  async requireGalleryImage(photoId: string): Promise<GalleryPhotoType> {
+    const photo = await this.getGalleryPhoto.execute(photoId);
+    if (!photo)
+      throw new ErrorWithDetails({
+        status: HttpStatus.BAD_REQUEST,
+        message: GENERATIONS_MESSAGES.galleryImageGone,
+        details: GENERATIONS_MESSAGES.galleryImageGoneDetails,
+      });
+
+    return photo;
   }
 
   /** Загруженное изображение с уникальным именем — под ним оно ляжет во входную папку ComfyUI. */

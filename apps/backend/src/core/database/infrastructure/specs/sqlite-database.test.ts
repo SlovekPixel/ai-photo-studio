@@ -31,6 +31,7 @@ describe('SqliteDatabase', () => {
     expect(
       database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all(),
     ).toEqual([
+      { name: 'gallery_categories' },
       { name: 'generation_job_items' },
       { name: 'generation_jobs' },
       { name: 'logs' },

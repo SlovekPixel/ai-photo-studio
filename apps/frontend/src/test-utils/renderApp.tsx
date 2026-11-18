@@ -1,12 +1,12 @@
 import { render } from '@testing-library/react';
 import { App as AntdApp } from 'antd';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { createMemoryRouter, type InitialEntry, RouterProvider } from 'react-router';
 import type { AuthSessionType, AuthUserType } from 'types/auth';
 import { routes } from '~/router/routes';
 
-/** Всё приложение (роуты generouted) на memory-роутере, начиная с `path`. */
-export const renderApp = (path: string) => {
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
+/** Всё приложение (роуты generouted) на memory-роутере, начиная с `entry` — адреса или адреса со state. */
+export const renderApp = (entry: InitialEntry) => {
+  const router = createMemoryRouter(routes, { initialEntries: [entry] });
 
   render(
     <AntdApp>

@@ -1,10 +1,12 @@
 import { useMemoizedFn, useRequest } from 'ahooks';
 import { PHOTO_STORAGE_LIMIT_BYTES } from 'constants/gallery';
-import type { PhotoSetType, StorageUsageType } from 'types/gallery';
+import type { CategoryType, PhotoSetType, StorageUsageType } from 'types/gallery';
 import { useStorageUsageStore } from '~/stores/storageUsageStore';
 import { deletePhotoSet, getPhotoSets } from '../_api';
 
 const EMPTY_USAGE: StorageUsageType = { usedBytes: 0, limitBytes: PHOTO_STORAGE_LIMIT_BYTES };
+const EMPTY_SETS: PhotoSetType[] = [];
+const EMPTY_CATEGORIES: CategoryType[] = [];
 
 /**
  * Наборы и занятое место. После создания, загрузки и удаления список правится на месте, без перезапроса.
@@ -15,7 +17,7 @@ export const usePhotoSets = () => {
   const setUsage = useStorageUsageStore((state) => state.setUsage);
   const refreshUsage = useStorageUsageStore((state) => state.refresh);
 
-  const { data, loading, refresh, mutate } = useRequest(getPhotoSets, {
+  const { data, loading, refresh, refreshAsync, mutate } = useRequest(getPhotoSets, {
     // наборы общие: другие пользователи могли загрузить новые, пока вкладка была в фоне
     refreshOnWindowFocus: true,
     onSuccess: (list) => setUsage(list.usage),
@@ -31,6 +33,7 @@ export const usePhotoSets = () => {
 
       return {
         items: index === -1 ? [...items, set] : items.with(index, set),
+        categories: current?.categories ?? [],
         usage: changedUsage ?? current?.usage ?? EMPTY_USAGE,
         storageConfigured: current?.storageConfigured ?? true,
       };
@@ -52,15 +55,27 @@ export const usePhotoSets = () => {
     forget(id);
   };
 
+  /**
+   * Подкатегории меняются редко, а от них зависят и пути наборов —
+   * после создания, переименования и удаления галерея перечитывается целиком.
+   */
+  const refreshAfterCategoryChange = useMemoizedFn(async () => {
+    // подкатегория уже изменена — сбой перечитывания не должен выглядеть её ошибкой; toast уже показан
+    await refreshAsync().catch(() => undefined);
+  });
+
   return {
-    sets: data?.items ?? [],
+    sets: data?.items ?? EMPTY_SETS,
+    categories: data?.categories ?? EMPTY_CATEGORIES,
     usage,
     // пока список не пришёл, предупреждение не показываем
     storageConfigured: data?.storageConfigured ?? true,
-    loading,
+    // пока список не пришёл, папку из адреса не найти
+    ready: data !== undefined || !loading,
     refresh,
     upsert,
     forget,
     remove,
+    refreshAfterCategoryChange,
   };
 };

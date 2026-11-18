@@ -13,7 +13,7 @@ import {
   type IResultRunsRepositoryPort,
   RESULT_RUNS_REPOSITORY_PORT,
 } from '~/modules/gallery/application/ports/result-runs-repository.port';
-import { canManagePhotoSet } from '~/modules/gallery/domain/rules/photo-set-access.rule';
+import { canManageGallery } from '~/modules/gallery/domain/rules/photo-set-access.rule';
 import type { PhotoSetRecordType } from '~/modules/gallery/domain/types/photo-set.type';
 
 /** Удаляет набор целиком — файлы и опись. Место в хранилище освобождается. */
@@ -34,7 +34,7 @@ export class DeletePhotoSetUseCase {
   async execute(id: string, user: AuthUserType): Promise<PhotoSetRecordType> {
     const set = await this.photoSets.findById(id);
     if (!set) throw new NotFoundException(GALLERY_MESSAGES.setNotFound);
-    if (!canManagePhotoSet(user, set)) throw new ForbiddenException(GALLERY_MESSAGES.notManager);
+    if (!canManageGallery(user)) throw new ForbiddenException(GALLERY_MESSAGES.notManager);
 
     // Сначала файлы: если хранилище подведёт, набор останется и удаление можно повторить.
     // Пока набор в описи, его название занято — новый набор в эту же папку не попадёт.

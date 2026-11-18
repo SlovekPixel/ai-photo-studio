@@ -13,14 +13,12 @@ import {
   Typography,
 } from 'antd';
 import { GENERATION_WORKFLOW_TITLES } from 'constants/generations';
-import dayjs from 'dayjs';
 import type { GenerationJobSummaryType, GenerationJobType } from 'types/generations';
 import { stopGenerationJob } from '../_api';
-import { DATE_TIME_FORMAT, JOB_STATUS_META } from '../_constants';
+import { JOB_STATUS_META } from '../_constants';
 import { isJobActive } from '../_helpers/applyJobEvent';
 import { useJobProgress } from '../_hooks/useJobProgress';
 import { Link } from '~/router/router';
-import { JobItemsTable } from './JobItemsTable';
 
 interface JobProgressProps {
   jobId: string | null;
@@ -55,42 +53,9 @@ const ProgressDetails = ({ job }: { job: GenerationJobType }) => {
           ...(counts.skipped > 0
             ? [{ key: 'skipped', label: 'Не запущены', children: counts.skipped }]
             : []),
-          {
-            key: 'createdAt',
-            label: 'Поставлена',
-            children: `${dayjs(job.createdAt).format(DATE_TIME_FORMAT)}, ${job.ownerLogin}`,
-          },
-          ...(job.startedAt
-            ? [
-                {
-                  key: 'startedAt',
-                  label: 'Началась',
-                  children: dayjs(job.startedAt).format(DATE_TIME_FORMAT),
-                },
-              ]
-            : []),
         ]}
       />
-      <ResultsLine job={job} />
     </>
-  );
-};
-
-/** Куда легли результаты: папка генерации в наборе галереи (у перезапуска — исходной) — со ссылкой на неё. */
-const ResultsLine = ({ job }: { job: GenerationJobType }) => {
-  const { setId, setName, runId, folder } = job.results;
-
-  return (
-    <Typography.Text>
-      <Typography.Text type="secondary">Результаты: </Typography.Text>
-      {folder ? (
-        <Link to={{ pathname: '/gallery', search: `?set=${setId}&run=${runId}` }}>
-          «{setName}» → results/{folder}
-        </Link>
-      ) : (
-        `лягут в results/ набора «${setName}»`
-      )}
-    </Typography.Text>
   );
 };
 
@@ -189,7 +154,6 @@ export const JobProgress = ({ jobId, onChange }: JobProgressProps) => {
       ) : null}
 
       <ProgressDetails job={job} />
-      <JobItemsTable items={job.items} />
     </Flex>
   );
 };

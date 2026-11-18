@@ -1,0 +1,131 @@
+import { HttpStatus, type HttpException } from '@nestjs/common';
+import { describe, expect, it } from 'vitest';
+import { storedImagesOf } from '~/modules/generations/domain/rules/stored-input.rule';
+import {
+  createGenerationsKit,
+  MARIA,
+  PNG_BYTES,
+  photoIdOf,
+  SET_IDS,
+  uploadedPng,
+} from '~/modules/generations/specs/generations-test-kit';
+
+const catchError = (promise: Promise<unknown>) =>
+  promise.then(
+    () => {
+      throw new Error('Ожидалась ошибка');
+    },
+    (error: unknown) => error as HttpException,
+  );
+
+/** Набор фото товара и набор обложек WB, как их отбирают в галерее. */
+const setup = async () => {
+  const kit = await createGenerationsKit();
+  kit.addSet(SET_IDS.photos, 'Осень', 'a.png', 'b.png', 'c.png');
+  kit.addSet(SET_IDS.refs, 'Обложки', 'cover.png');
+
+  return kit;
+};
+
+describe('Отобранные в галерее фото', () => {
+  it('Должен генерировать только по отобранным фото набора, в порядке набора', async () => {
+    const kit = await setup();
+
+    const job = await kit.run(MARIA, 'gpt-covers', {
+      setId: SET_IDS.photos,
+      photoIds: [photoIdOf('Осень', 'c.png'), photoIdOf('Осень', 'a.png')],
+      prompt: 'Обложка',
+      baseImage: uploadedPng(),
+    });
+
+    expect(job.items.map(({ label }) => label)).toEqual(['a.png', 'c.png']);
+    expect(kit.saved.map(({ name }) => name).sort()).toEqual(['a.png', 'c.png']);
+    // отбор — во входе: и при запуске из очереди, и при перезапуске берётся он же
+    expect(job.input).toMatchObject({
+      photoIds: [photoIdOf('Осень', 'c.png'), photoIdOf('Осень', 'a.png')],
+    });
+  });
+
+  it('Должен брать отбор и во втором наборе адаптива, и в апскейле', async () => {
+    const kit = await setup();
+
+    const adaptive = await kit.run(MARIA, 'gpt-funnel-adaptive', {
+      firstSetId: SET_IDS.photos,
+      firstPhotoIds: [photoIdOf('Осень', 'b.png')],
+      secondSetId: SET_IDS.photos,
+      secondPhotoIds: [photoIdOf('Осень', 'a.png'), photoIdOf('Осень', 'c.png')],
+      prompt: 'Адаптив',
+    });
+    expect(adaptive.items.map(({ label }) => label)).toEqual(['b.png + a.png', 'b.png + c.png']);
+
+    const upscale = await kit.run(MARIA, 'seedvr2-upscale', {
+      setId: SET_IDS.photos,
+      photoIds: [photoIdOf('Осень', 'b.png')],
+      width: 3000,
+    });
+    expect(upscale.items.map(({ label }) => label)).toEqual(['b.png']);
+  });
+
+  it('Должен объяснять, что отобранных фото больше нет в наборе', async () => {
+    const kit = await setup();
+
+    const error = await catchError(
+      kit.startGeneration.execute(MARIA, 'seedvr2-upscale', {
+        setId: SET_IDS.photos,
+        photoIds: ['0b9d6a3e-6f3c-4a59-9a8f-0000000000aa'],
+        width: 3000,
+      }),
+    );
+
+    expect(error.getStatus()).toBe(HttpStatus.BAD_REQUEST);
+    expect(error.message).toBe('Отобранных фото больше нет в наборе');
+  });
+
+  it('Должен брать базовое изображение из галереи — копией у генерации, как загруженное', async () => {
+    const kit = await setup();
+
+    const job = await kit.run(MARIA, 'nbp-covers', {
+      setId: SET_IDS.photos,
+      baseImagePhotoId: photoIdOf('Обложки', 'cover.png'),
+      prompt: 'Обложка',
+    });
+
+    const [base] = storedImagesOf(job.input);
+    expect(base).toMatchObject({
+      field: 'baseImage',
+      image: { originalName: 'cover.png', mimeType: 'image/png', size: PNG_BYTES.length },
+    });
+    expect(base!.image.key).toMatch(new RegExp(`^generations/${job.id}/input_.+\\.png$`));
+    // копия, а не ссылка на галерею: удаление фото из набора историю не заденет
+    expect(kit.storage.objects.get(base!.image.key)?.data).toEqual(PNG_BYTES);
+    expect(kit.storage.objects.has('upload/Обложки/cover.png')).toBe(true);
+    expect(job.status).toBe('completed');
+  });
+
+  it('Должен брать изображения воронки из галереи и объяснять, что фото уже удалили', async () => {
+    const kit = await setup();
+
+    const job = await kit.run(MARIA, 'nbp-funnel', {
+      setId: SET_IDS.photos,
+      prompts: 'один',
+      image1PhotoId: photoIdOf('Обложки', 'cover.png'),
+      image2PhotoId: photoIdOf('Осень', 'a.png'),
+    });
+    expect(
+      storedImagesOf(job.input).map(({ field, image }) => [field, image.originalName]),
+    ).toEqual([
+      ['firstImage', 'cover.png'],
+      ['secondImage', 'a.png'],
+    ]);
+
+    const gone = await catchError(
+      kit.startGeneration.execute(MARIA, 'nbp-funnel', {
+        setId: SET_IDS.photos,
+        prompts: 'один',
+        image1PhotoId: '0b9d6a3e-6f3c-4a59-9a8f-0000000000aa',
+      }),
+    );
+    expect(gone.getStatus()).toBe(HttpStatus.BAD_REQUEST);
+    expect(gone.message).toBe('Изображения из галереи больше нет');
+  });
+});

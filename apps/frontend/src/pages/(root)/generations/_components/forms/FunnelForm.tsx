@@ -2,18 +2,20 @@ import { useRequest } from 'ahooks';
 import { Form, Input } from 'antd';
 import { PROMPTS_SEPARATOR } from 'constants/generations';
 import type { PhotoSetType } from 'types/gallery';
-import type { FunnelGenerationType, GenerationJobType } from 'types/generations';
-import { startFunnel } from '../../_api';
+import type { GenerationJobType } from 'types/generations';
+import type { GenerationDraftType } from '~/helpers/generationDraft';
+import { type FunnelFormValuesType, startFunnel } from '../../_api';
 import { imageRules, photoSetRules, promptRules } from '../../_constants';
+import { draftValues } from '../../_helpers/draftValues';
 import { ImageField } from '../ImageField';
 import { PhotoSetSelect } from '../PhotoSetSelect';
 import { StartButton } from './StartButton';
 
-type FunnelFormValues = FunnelGenerationType & { image1: File; image2?: File };
-
 interface FunnelFormProps {
   photoSets: PhotoSetType[];
   photoSetsLoading: boolean;
+  /** Фото, отправленные из галереи. */
+  draft: GenerationDraftType | null;
   disabled: boolean;
   onStarted: (job: GenerationJobType) => void;
 }
@@ -26,10 +28,11 @@ const countPrompts = (text: string | undefined) =>
 export const FunnelForm = ({
   photoSets,
   photoSetsLoading,
+  draft,
   disabled,
   onStarted,
 }: FunnelFormProps) => {
-  const [form] = Form.useForm<FunnelFormValues>();
+  const [form] = Form.useForm<FunnelFormValuesType>();
   const promptsCount = countPrompts(Form.useWatch('prompts', form));
 
   const { run, loading } = useRequest(startFunnel, {
@@ -40,12 +43,13 @@ export const FunnelForm = ({
   });
 
   return (
-    <Form<FunnelFormValues>
+    <Form<FunnelFormValuesType>
       form={form}
       name="nbp-funnel"
       layout="vertical"
       requiredMark={false}
       disabled={disabled}
+      initialValues={draftValues(draft)}
       onFinish={run}
     >
       <Form.Item

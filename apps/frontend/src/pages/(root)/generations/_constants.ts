@@ -43,8 +43,9 @@ export const promptRules = (requiredMessage: string): FormRule[] => [
 export const imageRules = (requiredMessage?: string): FormRule[] => [
   ...(requiredMessage ? [{ required: true, message: requiredMessage }] : []),
   {
-    validator: async (_, file: File | undefined) => {
-      if (!file) return;
+    // фото из галереи сервер проверил при загрузке — здесь проверяется только файл с компьютера
+    validator: async (_, file: unknown) => {
+      if (!(file instanceof File)) return;
       if (!(IMAGE_MIME_TYPES as readonly string[]).includes(file.type))
         throw new Error('Нужно изображение PNG, JPEG или WebP');
       if (file.size > IMAGE_MAX_SIZE_BYTES)

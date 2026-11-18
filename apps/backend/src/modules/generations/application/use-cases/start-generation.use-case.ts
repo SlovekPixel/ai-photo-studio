@@ -38,16 +38,18 @@ import {
   toStoredImageKey,
   toStoredInputsPrefix,
 } from '~/modules/generations/domain/rules/stored-input.rule';
-import type { ComfyImageUploadType } from '~/modules/generations/domain/types/comfy.type';
+import { buildInputImageName } from '~/modules/generations/domain/rules/image-file.rule';
 import type {
   GenerationRequestsType,
   StoredGenerationInputType,
   StoredImageType,
+  UploadedImageType,
 } from '~/modules/generations/domain/types/generation-input.type';
 
+/** Изображение формы на пути в хранилище: что записать и как — файл с компьютера или копия фото галереи. */
 interface StoredUploadType {
   stored: StoredImageType;
-  data: Buffer;
+  write: () => Promise<void>;
 }
 
 /**
@@ -80,7 +82,7 @@ export class StartGenerationUseCase {
     await this.checkCanStart(owner);
 
     const id = randomUUID();
-    const { input, uploads } = this.toStoredInput(id, workflow, request);
+    const { input, uploads } = await this.toStoredInput(id, workflow, request);
 
     return this.enqueue(owner, workflow, id, input, uploads);
   }
@@ -115,9 +117,7 @@ export class StartGenerationUseCase {
     if (plan.items.length > MAX_GENERATION_ITEMS) throw createTooManyItemsError(plan.items.length);
 
     // изображения формы ждут запуска в хранилище, а потом остаются с генерацией для истории
-    await Promise.all(
-      uploads.map(({ stored, data }) => this.storage.put(stored.key, data, stored.mimeType)),
-    );
+    await Promise.all(uploads.map(({ write }) => write()));
 
     const created = await this.jobs.create({
       id,
@@ -164,47 +164,77 @@ export class StartGenerationUseCase {
     return toGenerationJob(job, owner);
   }
 
-  /** Файлы формы → проверенные изображения с ключами в хранилище. Остальные поля — как пришли. */
-  private toStoredInput(
+  /**
+   * Изображения формы → проверенные изображения с ключами в хранилище. Каждое — файл с компьютера
+   * или фото галереи (его ID): фото копируется к генерации, как загруженный файл, — история не зависит
+   * от того, что потом станет с галереей. Остальные поля — как пришли.
+   */
+  private async toStoredInput(
     jobId: string,
     workflow: GenerationWorkflowType,
     request: GenerationRequestsType[GenerationWorkflowType],
-  ): { input: StoredGenerationInputType; uploads: StoredUploadType[] } {
-    const toUpload = (image: ComfyImageUploadType, originalName: string): StoredUploadType => ({
-      stored: {
-        key: toStoredImageKey(jobId, image.fileName),
-        fileName: image.fileName,
-        originalName,
-        mimeType: image.mimeType,
-        size: image.data.length,
-      },
-      data: image.data,
-    });
+  ): Promise<{ input: StoredGenerationInputType; uploads: StoredUploadType[] }> {
+    /** Изображение поля формы; null — его нет, а оно необязательно. */
+    const toUpload = async (
+      file: UploadedImageType | undefined,
+      galleryPhotoId: string | undefined,
+      missingMessage: string | null,
+    ): Promise<StoredUploadType | null> => {
+      if (galleryPhotoId) {
+        const photo = await this.inputs.requireGalleryImage(galleryPhotoId);
+        const fileName = buildInputImageName(photo.mimeType);
+        const key = toStoredImageKey(jobId, fileName);
+
+        return {
+          stored: {
+            key,
+            fileName,
+            originalName: photo.name,
+            mimeType: photo.mimeType,
+            size: photo.size,
+          },
+          write: () => this.storage.copy(photo.storageKey, key),
+        };
+      }
+      if (!file && missingMessage === null) return null;
+
+      const image = this.inputs.requireImage(file, missingMessage ?? '');
+      const key = toStoredImageKey(jobId, image.fileName);
+
+      return {
+        stored: {
+          key,
+          fileName: image.fileName,
+          originalName: file!.originalName,
+          mimeType: image.mimeType,
+          size: image.data.length,
+        },
+        write: () => this.storage.put(key, image.data, image.mimeType),
+      };
+    };
 
     switch (workflow) {
       case 'nbp-covers':
       case 'gpt-covers': {
-        const { baseImage, ...fields } = request as GenerationRequestsType['nbp-covers'];
-        const base = toUpload(
-          this.inputs.requireImage(baseImage, GENERATIONS_MESSAGES.baseImageRequired),
-          baseImage!.originalName,
-        );
+        const { baseImage, baseImagePhotoId, ...fields } =
+          request as GenerationRequestsType['nbp-covers'];
+        const base = (await toUpload(
+          baseImage,
+          baseImagePhotoId,
+          GENERATIONS_MESSAGES.baseImageRequired,
+        ))!;
 
         return { input: { ...fields, baseImage: base.stored }, uploads: [base] };
       }
       case 'nbp-funnel': {
-        const { firstImage, secondImage, ...fields } =
+        const { firstImage, secondImage, image1PhotoId, image2PhotoId, ...fields } =
           request as GenerationRequestsType['nbp-funnel'];
-        const first = toUpload(
-          this.inputs.requireImage(firstImage, GENERATIONS_MESSAGES.firstImageRequired),
-          firstImage!.originalName,
-        );
-        const second = secondImage
-          ? toUpload(
-              this.inputs.requireImage(secondImage, GENERATIONS_MESSAGES.notAnImage),
-              secondImage.originalName,
-            )
-          : null;
+        const first = (await toUpload(
+          firstImage,
+          image1PhotoId,
+          GENERATIONS_MESSAGES.firstImageRequired,
+        ))!;
+        const second = await toUpload(secondImage, image2PhotoId, null);
 
         return {
           input: { ...fields, firstImage: first.stored, secondImage: second?.stored ?? null },

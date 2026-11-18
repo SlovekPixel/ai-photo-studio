@@ -13,13 +13,27 @@ import type {
 } from 'types/generations';
 import { api, type ApiContext } from '~/apiInstance';
 import { openEventStream } from '~/eventStream';
+import type { GalleryPhotoRefType } from '~/helpers/generationDraft';
 
-/** Поля формы и файлы → multipart. Пустые необязательные файлы не отправляются. */
-const toFormData = (fields: Record<string, string>, files: Record<string, File | undefined>) => {
+/** Изображение формы: файл с компьютера или фото, отобранное в галерее. */
+export type FormImageType = File | GalleryPhotoRefType;
+
+/**
+ * Поля формы и изображения → multipart. Изображение-файл уходит файлом, фото галереи — своим ID
+ * в поле <имя>PhotoId; пустые необязательные поля не отправляются, отбор фото — строкой через запятую.
+ */
+const toFormData = (
+  fields: Record<string, string | string[] | undefined>,
+  images: Record<string, { photoIdField: string; image: FormImageType | undefined }>,
+) => {
   const formData = new FormData();
 
-  for (const [name, value] of Object.entries(fields)) formData.append(name, value);
-  for (const [name, file] of Object.entries(files)) if (file) formData.append(name, file);
+  for (const [name, value] of Object.entries(fields))
+    if (value !== undefined) formData.append(name, Array.isArray(value) ? value.join(',') : value);
+  for (const [name, { photoIdField, image }] of Object.entries(images)) {
+    if (image instanceof File) formData.append(name, image);
+    else if (image) formData.append(photoIdField, image.id);
+  }
 
   return formData;
 };
@@ -64,12 +78,20 @@ export const deleteGenerationResult = async (id: string, fileId: string) =>
 export const getFileBlob = async (path: string, signal: AbortSignal, context: ApiContext = {}) =>
   api.get(path, { signal, timeout: FILE_TIMEOUT_MS, context }).blob();
 
+export type CoversFormValuesType = Omit<CoversGenerationType, 'baseImagePhotoId'> & {
+  baseImage: FormImageType;
+};
+
 export const startCovers = async (
   workflow: 'nbp-covers' | 'gpt-covers',
-  { baseImage, ...fields }: CoversGenerationType & { baseImage: File },
+  { baseImage, ...fields }: CoversFormValuesType,
 ) =>
   api
-    .post(`generations/${workflow}`, { body: toFormData(fields, { baseImage }) })
+    .post(`generations/${workflow}`, {
+      body: toFormData(fields, {
+        baseImage: { photoIdField: 'baseImagePhotoId', image: baseImage },
+      }),
+    })
     .json<GenerationJobType>();
 
 export const startFunnelAdaptive = async (
@@ -77,13 +99,19 @@ export const startFunnelAdaptive = async (
   values: FunnelAdaptiveGenerationType,
 ) => api.post(`generations/${workflow}`, { json: values }).json<GenerationJobType>();
 
-export const startFunnel = async ({
-  image1,
-  image2,
-  ...fields
-}: FunnelGenerationType & { image1: File; image2?: File }) =>
+export type FunnelFormValuesType = Omit<FunnelGenerationType, 'image1PhotoId' | 'image2PhotoId'> & {
+  image1: FormImageType;
+  image2?: FormImageType;
+};
+
+export const startFunnel = async ({ image1, image2, ...fields }: FunnelFormValuesType) =>
   api
-    .post('generations/nbp-funnel', { body: toFormData(fields, { image1, image2 }) })
+    .post('generations/nbp-funnel', {
+      body: toFormData(fields, {
+        image1: { photoIdField: 'image1PhotoId', image: image1 },
+        image2: { photoIdField: 'image2PhotoId', image: image2 },
+      }),
+    })
     .json<GenerationJobType>();
 
 export const startUpscale = async (values: UpscaleGenerationType) =>

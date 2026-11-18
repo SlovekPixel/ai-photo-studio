@@ -1,17 +1,17 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { PHOTO_STORAGE_LIMIT_BYTES } from 'constants/gallery';
 import type {
+  CategoryType,
   PhotoSetDetailsType,
+  PhotoSetsListType,
   PhotoSetType,
-  PhotosUploadResultType,
   PhotoType,
   ResultRunType,
 } from 'types/gallery';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { GenerationDraftStateType } from '~/helpers/generationDraft';
 import { useAuthStore } from '~/pages/(auth)/_store';
 import { useStorageUsageStore } from '~/stores/storageUsageStore';
-import * as storageUsageApi from '~/stores/storageUsageApi';
 import { createSession, renderApp } from '~/test-utils/renderApp';
 import * as galleryApi from '../_api';
 
@@ -19,16 +19,26 @@ vi.mock('../_api', () => ({
   getPhotoSets: vi.fn(),
   getPhotoSet: vi.fn(),
   createPhotoSet: vi.fn(),
+  renamePhotoSet: vi.fn(),
   deletePhotoSet: vi.fn(),
+  createCategory: vi.fn(),
+  renameCategory: vi.fn(),
+  deleteCategory: vi.fn(),
   uploadPhotos: vi.fn(),
+  deletePhotos: vi.fn(),
+  deleteResultFile: vi.fn(),
+  deleteGeneration: vi.fn(),
   getFileBlob: vi.fn(),
   getResultRun: vi.fn(),
   createRunArchiveTicket: vi.fn(),
-  deletePhoto: vi.fn(),
-  copyPhotos: vi.fn(),
-  deleteGeneration: vi.fn(),
-  deleteResultFile: vi.fn(),
-  renamePhotoSet: vi.fn(),
+}));
+
+// страница генерации, куда уходят выбранные фото, своих запросов не дождётся — тесту они не нужны
+vi.mock('../../generations/_api', () => ({
+  getPhotoSets: vi.fn(() => new Promise(() => {})),
+  getGenerationsStatus: vi.fn(() => new Promise(() => {})),
+  getGenerationJobs: vi.fn(() => new Promise(() => {})),
+  getFileBlob: vi.fn(() => new Promise(() => {})),
 }));
 
 // своя сверка шкалы в шапке не отвечает: её число приходит из ответов галереи
@@ -38,10 +48,25 @@ vi.mock('~/stores/storageUsageApi', () => ({
 
 const GB = 1024 ** 3;
 
+const JEANS: CategoryType = {
+  id: '1f3a2685-4c07-4c1f-919f-84c3e03ac2e6',
+  name: 'Джинсы',
+  setsCount: 2,
+};
+const POLO: CategoryType = {
+  id: '5205f440-f1ce-4b6d-97af-f89c8217095d',
+  name: 'Поло',
+  setsCount: 0,
+};
+
 const photoSet = (name: string, overrides: Partial<PhotoSetType> = {}): PhotoSetType => ({
   id: `${name}-id`,
   name,
-  ownerLogin: 'maria',
+  section: 'product',
+  categoryId: JEANS.id,
+  wbFolder: null,
+  path: ['Исходные фото товара', 'Джинсы', name],
+  ownerLogin: 'admin',
   canManage: true,
   photosCount: 2,
   totalBytes: 2048,
@@ -58,9 +83,9 @@ const details = (
   runs: ResultRunType[] = [],
 ): PhotoSetDetailsType => ({ ...set, photos, runs });
 
-const resultRun = (id: string, folder: string, canDelete = false): ResultRunType => ({
+const resultRun = (id: string, canDelete = false): ResultRunType => ({
   id,
-  folder,
+  folder: 'gpt-covers_2026-11-01_14-05-07',
   workflow: 'gpt-covers',
   ownerLogin: 'ivan',
   canDelete,
@@ -68,6 +93,27 @@ const resultRun = (id: string, folder: string, canDelete = false): ResultRunType
   totalBytes: 2048,
   createdAt: '2026-11-01T14:05:07.000Z',
 });
+
+const article = photoSet('PK-010');
+const funnel = photoSet('Лето', {
+  section: 'wb',
+  wbFolder: 'funnels',
+  path: ['Исходный контент для Вайлдберис', 'Джинсы', 'Воронки', 'Лето'],
+});
+
+const listOf = (
+  items: PhotoSetType[],
+  overrides: Partial<PhotoSetsListType> = {},
+): PhotoSetsListType => ({
+  items,
+  categories: [JEANS, POLO],
+  usage: { usedBytes: GB, limitBytes: 10 * GB },
+  storageConfigured: true,
+  ...overrides,
+});
+
+const PRODUCT_JEANS = `/gallery?section=product&category=${JEANS.id}`;
+const WB_FUNNELS = `/gallery?section=wb&category=${JEANS.id}&wb=funnels`;
 
 /** Файл, выбранный через <input webkitdirectory>. */
 const fileAt = (path: string, size?: number) => {
@@ -78,22 +124,32 @@ const fileAt = (path: string, size?: number) => {
   return file;
 };
 
-const autumn = photoSet('Осень');
-const winter = photoSet('Зима', { ownerLogin: 'ivan', canManage: false });
+const pickedFile = (name: string) => new File(['photo'], name, { type: 'image/jpeg' });
 
-const renderGallery = async () => {
-  renderApp('/gallery');
+const renderGallery = async (path = '/gallery') => {
+  const router = renderApp(path);
   await screen.findByRole('heading', { name: 'Галерея' });
 
-  return userEvent.setup();
+  return { router, user: userEvent.setup() };
 };
 
-const chooseFolder = async (user: ReturnType<typeof userEvent.setup>, files: File[]) =>
-  user.upload(screen.getByLabelText('Папка с фото'), files);
+/** Содержимое открытой папки — без дерева слева. */
+const folderView = () => within(screen.getByRole('region', { name: 'Папка' }));
 
-const openSet = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
-  await user.click(screen.getByRole('combobox', { name: 'Набор фото' }));
-  await user.click(await screen.findByTitle(name));
+// заголовок окна подтверждения antd рисует дважды — видимый и для экранного диктора
+const CONFIRM_TITLE = { selector: '.ant-modal-confirm-title' };
+
+/** Адрес открытой папки — без кодирования, как его читает страница. */
+const paramsOf = (router: ReturnType<typeof renderApp>) =>
+  Object.fromEntries(new URLSearchParams(router.state.location.search));
+
+/** Последняя кнопка «Удалить» — в окне или всплывающем подтверждении, оно рисуется в конце страницы. */
+const confirmDelete = async (user: ReturnType<typeof userEvent.setup>) =>
+  user.click((await screen.findAllByRole('button', { name: 'Удалить' })).at(-1)!);
+
+const openMenuItem = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+  await user.click(folderView().getByRole('button', { name: 'Ещё' }));
+  await user.click(await screen.findByRole('menuitem', { name: new RegExp(name) }));
 };
 
 describe('Галерея', () => {
@@ -114,34 +170,33 @@ describe('Галерея', () => {
   beforeEach(() => {
     vi.mocked(galleryApi.getPhotoSets)
       .mockReset()
-      .mockResolvedValue({
-        items: [autumn, winter],
-        usage: { usedBytes: GB, limitBytes: 10 * GB },
-        storageConfigured: true,
-      });
+      .mockResolvedValue(listOf([article, funnel]));
     vi.mocked(galleryApi.getPhotoSet).mockReset();
     vi.mocked(galleryApi.createPhotoSet).mockReset();
+    vi.mocked(galleryApi.renamePhotoSet).mockReset();
     vi.mocked(galleryApi.deletePhotoSet).mockReset().mockResolvedValue(undefined);
+    vi.mocked(galleryApi.createCategory).mockReset();
+    vi.mocked(galleryApi.renameCategory).mockReset();
+    vi.mocked(galleryApi.deleteCategory).mockReset().mockResolvedValue(undefined);
     vi.mocked(galleryApi.uploadPhotos).mockReset();
+    vi.mocked(galleryApi.deletePhotos).mockReset();
+    vi.mocked(galleryApi.deleteResultFile).mockReset();
+    vi.mocked(galleryApi.deleteGeneration).mockReset().mockResolvedValue(undefined);
     vi.mocked(galleryApi.getResultRun).mockReset();
     vi.mocked(galleryApi.createRunArchiveTicket).mockReset();
-    vi.mocked(galleryApi.deletePhoto).mockReset();
-    vi.mocked(galleryApi.copyPhotos).mockReset();
-    vi.mocked(galleryApi.deleteGeneration).mockReset().mockResolvedValue(undefined);
-    vi.mocked(galleryApi.deleteResultFile).mockReset();
-    vi.mocked(galleryApi.renamePhotoSet).mockReset();
     // имя blob'а — последний кусок пути: по нему тест видит, какой файл показан
     vi.mocked(galleryApi.getFileBlob)
       .mockReset()
       .mockImplementation(async (path) => new File(['x'], path.split('/').at(-1)!));
     localStorage.clear();
     useStorageUsageStore.setState({ usage: null });
-    useAuthStore
-      .getState()
-      .setSession(createSession({ id: 'maria-id', login: 'maria', isAdmin: false }));
+    useAuthStore.getState().setSession(createSession());
   });
 
   it('Должен открываться из бургер-меню у обычного пользователя', async () => {
+    useAuthStore
+      .getState()
+      .setSession(createSession({ id: 'maria-id', login: 'maria', isAdmin: false }));
     const router = renderApp('/');
     const user = userEvent.setup();
 
@@ -154,122 +209,252 @@ describe('Галерея', () => {
     expect(router.state.location.pathname).toBe('/gallery');
   });
 
-  it('Должен показывать, сколько места занято', async () => {
-    await renderGallery();
-
-    expect(await screen.findByText('Занято 1 ГБ из 10 ГБ на все наборы')).toBeInTheDocument();
-  });
-
   it('Должен объяснять, что S3 не настроен, и не давать загружать', async () => {
-    vi.mocked(galleryApi.getPhotoSets).mockResolvedValue({
-      items: [autumn],
-      usage: { usedBytes: 0, limitBytes: 10 * GB },
-      storageConfigured: false,
-    });
-    await renderGallery();
+    vi.mocked(galleryApi.getPhotoSets).mockResolvedValue(
+      listOf([article], { storageConfigured: false }),
+    );
+    await renderGallery(PRODUCT_JEANS);
 
     expect(await screen.findByText('Хранилище S3 не настроено')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Загрузить/ })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Выбрать папку/ })).toBeDisabled();
+    expect(folderView().getByRole('button', { name: /Загрузить артикул/ })).toBeDisabled();
   });
 
-  describe('Новый набор', () => {
-    it('Должен разбирать папку, подставлять её имя и загружать только фото из неё', async () => {
-      const created = photoSet('Осень 2026', { photosCount: 0, totalBytes: 0 });
-      vi.mocked(galleryApi.createPhotoSet).mockResolvedValue(created);
-      vi.mocked(galleryApi.uploadPhotos).mockImplementation(async (_, files) => ({
-        set: { ...created, photosCount: files.length },
-        uploaded: files.map(({ name }) => photo(name)),
-        rejected: [],
-        usage: { usedBytes: GB + 10, limitBytes: PHOTO_STORAGE_LIMIT_BYTES },
-      }));
-      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(
-        details(created, [photo('a.png'), photo('b.jpg')]),
-      );
-      const user = await renderGallery();
+  describe('Папки', () => {
+    it('Должен вести по папкам: раздел, подкатегория, папка WB, набор — и обратно по крошкам', async () => {
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(funnel, [photo('1.jpg')]));
+      const { router, user } = await renderGallery();
 
-      await chooseFolder(user, [
-        fileAt('Осень 2026/b.jpg'),
-        fileAt('Осень 2026/a.png'),
-        fileAt('Осень 2026/notes.txt'),
-        fileAt('Осень 2026/sub/c.jpg'),
+      await user.click(
+        await folderView().findByRole('link', { name: 'Исходный контент для Вайлдберис' }),
+      );
+      expect(folderView().getByRole('link', { name: 'Поло' })).toBeInTheDocument();
+      await user.click(folderView().getByRole('link', { name: 'Джинсы' }));
+      // в подкатегории контента WB — свои папки, они есть всегда
+      expect(folderView().getByRole('link', { name: 'Обложки' })).toBeInTheDocument();
+      await user.click(folderView().getByRole('link', { name: 'Воронки' }));
+      await user.click(folderView().getByRole('link', { name: 'Лето' }));
+
+      expect(await folderView().findByRole('img', { name: '1.jpg' })).toBeInTheDocument();
+      expect(paramsOf(router)).toEqual({
+        section: 'wb',
+        category: JEANS.id,
+        wb: 'funnels',
+        set: funnel.id,
+      });
+
+      await user.click(folderView().getByRole('link', { name: 'Воронки' }));
+      expect(paramsOf(router)).toEqual({ section: 'wb', category: JEANS.id, wb: 'funnels' });
+      expect(await folderView().findByRole('link', { name: 'Лето' })).toBeInTheDocument();
+    });
+
+    it('Должен раскрывать в дереве путь к папке, открытой по ссылке', async () => {
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(article, [photo('1.jpg')]));
+      await renderGallery(`/gallery?set=${article.id}`);
+
+      const tree = within(await screen.findByRole('tree', { name: 'Папки галереи' }));
+      expect(await tree.findByText('PK-010')).toBeInTheDocument();
+      expect(tree.getByText('Джинсы')).toBeInTheDocument();
+    });
+
+    it('Должен давать обычному пользователю только смотреть', async () => {
+      useAuthStore
+        .getState()
+        .setSession(createSession({ id: 'maria-id', login: 'maria', isAdmin: false }));
+      const readOnly = { ...article, canManage: false };
+      vi.mocked(galleryApi.getPhotoSets).mockResolvedValue(listOf([readOnly]));
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(readOnly, [photo('1.jpg')]));
+      const { user } = await renderGallery('/gallery?section=product');
+
+      await folderView().findByRole('link', { name: 'Джинсы' });
+      expect(folderView().queryByRole('button', { name: /подкатегория/ })).not.toBeInTheDocument();
+
+      await user.click(folderView().getByRole('link', { name: 'Джинсы' }));
+      expect(folderView().queryByRole('button', { name: /Загрузить/ })).not.toBeInTheDocument();
+      expect(folderView().queryByRole('button', { name: 'Ещё' })).not.toBeInTheDocument();
+
+      await user.click(folderView().getByRole('link', { name: 'PK-010' }));
+      await folderView().findByRole('img', { name: '1.jpg' });
+      expect(folderView().queryByRole('button', { name: /Добавить фото/ })).not.toBeInTheDocument();
+      expect(folderView().queryByRole('button', { name: 'Удалить' })).not.toBeInTheDocument();
+      // в генерацию отправлять может каждый
+      expect(folderView().getByRole('button', { name: /Отправить в генерацию/ })).toBeDisabled();
+    });
+  });
+
+  describe('Подкатегории', () => {
+    it('Должен создавать подкатегорию — она сразу появляется в разделе', async () => {
+      const shorts: CategoryType = {
+        id: 'b8e2c3f4-0000-4000-8000-000000000001',
+        name: 'Шорты',
+        setsCount: 0,
+      };
+      vi.mocked(galleryApi.createCategory).mockResolvedValue(shorts);
+      const { user } = await renderGallery('/gallery?section=product');
+      await folderView().findByRole('link', { name: 'Джинсы' });
+      vi.mocked(galleryApi.getPhotoSets).mockResolvedValue({
+        ...listOf([article]),
+        categories: [JEANS, POLO, shorts],
+      });
+
+      await user.click(folderView().getByRole('button', { name: /Новая подкатегория/ }));
+      await user.type(await screen.findByLabelText('Название'), 'Шорты');
+      await user.click(screen.getByRole('button', { name: 'Создать' }));
+
+      expect(galleryApi.createCategory).toHaveBeenCalledWith({ name: 'Шорты' });
+      expect(await folderView().findByRole('link', { name: 'Шорты' })).toBeInTheDocument();
+    });
+
+    it('Должен переименовывать подкатегорию', async () => {
+      vi.mocked(galleryApi.renameCategory).mockResolvedValue({ ...JEANS, name: 'Брюки' });
+      const { user } = await renderGallery(PRODUCT_JEANS);
+      await folderView().findByRole('link', { name: 'PK-010' });
+      vi.mocked(galleryApi.getPhotoSets).mockResolvedValue({
+        ...listOf([article]),
+        categories: [{ ...JEANS, name: 'Брюки' }, POLO],
+      });
+
+      await openMenuItem(user, 'Переименовать');
+      const name = await screen.findByLabelText('Название');
+      expect(name).toHaveValue('Джинсы');
+      await user.clear(name);
+      await user.type(name, 'Брюки');
+      await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+      expect(galleryApi.renameCategory).toHaveBeenCalledWith(JEANS.id, { name: 'Брюки' });
+      expect(
+        await screen.findByText('Брюки', { selector: '.ant-breadcrumb *' }),
+      ).toBeInTheDocument();
+    });
+
+    it('Должен удалять подкатегорию после подтверждения и возвращать в раздел', async () => {
+      const { router, user } = await renderGallery(`/gallery?section=product&category=${POLO.id}`);
+      await folderView().findByText('Пусто');
+      vi.mocked(galleryApi.getPhotoSets).mockResolvedValue({
+        ...listOf([article]),
+        categories: [JEANS],
+      });
+
+      await openMenuItem(user, 'Удалить');
+      expect(await screen.findByText('Удалить «Поло»?', CONFIRM_TITLE)).toBeInTheDocument();
+      await confirmDelete(user);
+
+      expect(galleryApi.deleteCategory).toHaveBeenCalledWith(POLO.id);
+      await waitFor(() => expect(paramsOf(router)).toEqual({ section: 'product' }));
+      expect(folderView().queryByRole('link', { name: 'Поло' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Загрузка', () => {
+    it('Должен загружать артикул в подкатегорию, показывая путь, и сразу открывать его', async () => {
+      const created = photoSet('PK-011', { photosCount: 0, totalBytes: 0 });
+      vi.mocked(galleryApi.createPhotoSet).mockResolvedValue(created);
+      let stored: PhotoType[] = [];
+      vi.mocked(galleryApi.uploadPhotos).mockImplementation(async (_, files) => {
+        stored = files.map(({ name }) => photo(name));
+
+        return {
+          set: { ...created, photosCount: files.length },
+          uploaded: stored,
+          rejected: [],
+          usage: { usedBytes: GB + 10, limitBytes: 10 * GB },
+        };
+      });
+      vi.mocked(galleryApi.getPhotoSet).mockImplementation(async () => details(created, stored));
+      const { router, user } = await renderGallery(PRODUCT_JEANS);
+
+      await user.click(await folderView().findByRole('button', { name: /Загрузить артикул/ }));
+      expect(await screen.findByText('Исходные фото товара / Джинсы')).toBeInTheDocument();
+      await user.upload(screen.getByLabelText('Папка с фото'), [
+        fileAt('PK-011/b.jpg'),
+        fileAt('PK-011/a.png'),
+        fileAt('PK-011/notes.txt'),
       ]);
 
-      expect(screen.getByText(/Осень 2026: 2 фото/)).toBeInTheDocument();
-      expect(screen.getByText(/notes.txt — не PNG, JPEG или WebP/)).toBeInTheDocument();
-      expect(
-        screen.getByText('Вложенные папки не загружаются: пропущено файлов — 1'),
-      ).toBeInTheDocument();
-      expect(screen.getByLabelText('Название набора')).toHaveValue('Осень 2026');
+      expect(screen.getByLabelText('Наименование артикула')).toHaveValue('PK-011');
+      expect(screen.getByText('Исходные фото товара / Джинсы / PK-011')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Загрузить' }));
 
-      await user.click(screen.getByRole('button', { name: /Загрузить/ }));
-
-      expect(galleryApi.createPhotoSet).toHaveBeenCalledWith({ name: 'Осень 2026' });
+      expect(galleryApi.createPhotoSet).toHaveBeenCalledWith({
+        section: 'product',
+        categoryId: JEANS.id,
+        wbFolder: null,
+        name: 'PK-011',
+      });
       await waitFor(() => expect(galleryApi.uploadPhotos).toHaveBeenCalledTimes(1));
       expect(vi.mocked(galleryApi.uploadPhotos).mock.calls[0]![1].map(({ name }) => name)).toEqual([
         'a.png',
         'b.jpg',
       ]);
-      expect(await screen.findByText('Набор «Осень 2026» загружен: 2 фото')).toBeInTheDocument();
-      // загруженный набор сразу открыт в просмотре
-      expect(await screen.findByRole('img', { name: 'a.png' })).toHaveAttribute(
+      expect(await screen.findByText('Загружено в «PK-011»: 2 фото')).toBeInTheDocument();
+      expect(paramsOf(router)).toMatchObject({ category: JEANS.id, set: created.id });
+      // фото дочитаны, как только загрузка кончилась
+      expect(await folderView().findByRole('img', { name: 'a.png' })).toHaveAttribute(
         'src',
         'blob:a.png-id',
       );
-      expect(screen.getByLabelText('Название набора')).toHaveValue('');
     });
 
-    it('Должен перечислять файлы, которые не принял бэкенд', async () => {
-      const created = photoSet('Весна', { photosCount: 0 });
+    it('Должен загружать папку в «Воронки» контента WB', async () => {
+      const created = photoSet('Осень', { section: 'wb', wbFolder: 'funnels' });
       vi.mocked(galleryApi.createPhotoSet).mockResolvedValue(created);
       vi.mocked(galleryApi.uploadPhotos).mockResolvedValue({
         set: created,
         uploaded: [photo('a.jpg')],
-        rejected: [{ name: 'b.jpg', reason: 'Файл не похож на изображение PNG, JPEG или WebP' }],
+        rejected: [],
         usage: { usedBytes: GB, limitBytes: 10 * GB },
-      } satisfies PhotosUploadResultType);
+      });
       vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(created, [photo('a.jpg')]));
-      const user = await renderGallery();
+      const { user } = await renderGallery(WB_FUNNELS);
 
-      await chooseFolder(user, [fileAt('Весна/a.jpg'), fileAt('Весна/b.jpg')]);
-      await user.click(screen.getByRole('button', { name: /Загрузить/ }));
-
-      expect(await screen.findByText('Набор «Весна» загружен: 1 из 2 фото')).toBeInTheDocument();
+      await user.click(await folderView().findByRole('button', { name: /Загрузить папку/ }));
+      await user.upload(screen.getByLabelText('Папка с фото'), [fileAt('Осень/a.jpg')]);
       expect(
-        screen.getByText(/b.jpg — Файл не похож на изображение PNG, JPEG или WebP/),
+        screen.getByText('Исходный контент для Вайлдберис / Джинсы / Воронки / Осень'),
       ).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Загрузить' }));
+
+      expect(galleryApi.createPhotoSet).toHaveBeenCalledWith({
+        section: 'wb',
+        categoryId: JEANS.id,
+        wbFolder: 'funnels',
+        name: 'Осень',
+      });
+      expect(await screen.findByText('Загружено в «Осень»: 1 фото')).toBeInTheDocument();
     });
 
-    it('Должен удалять пустой набор, если бэкенд не принял ни одного фото', async () => {
-      const created = photoSet('Пусто', { photosCount: 0 });
+    it('Должен удалять пустой артикул и возвращать в подкатегорию, если не принято ни одного фото', async () => {
+      const created = photoSet('PK-012', { photosCount: 0 });
       vi.mocked(galleryApi.createPhotoSet).mockResolvedValue(created);
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(created, []));
       vi.mocked(galleryApi.uploadPhotos).mockResolvedValue({
         set: created,
         uploaded: [],
         rejected: [{ name: 'a.jpg', reason: 'Файл не похож на изображение PNG, JPEG или WebP' }],
         usage: { usedBytes: GB, limitBytes: 10 * GB },
       });
-      const user = await renderGallery();
+      const { router, user } = await renderGallery(PRODUCT_JEANS);
 
-      await chooseFolder(user, [fileAt('Пусто/a.jpg')]);
-      await user.click(screen.getByRole('button', { name: /Загрузить/ }));
+      await user.click(await folderView().findByRole('button', { name: /Загрузить артикул/ }));
+      await user.upload(screen.getByLabelText('Папка с фото'), [fileAt('PK-012/a.jpg')]);
+      await user.click(screen.getByRole('button', { name: 'Загрузить' }));
 
       expect(await screen.findByText('Ни одно фото не принято')).toBeInTheDocument();
       expect(galleryApi.deletePhotoSet).toHaveBeenCalledWith(created.id);
-      expect(screen.getByText('Набор не создан')).toBeInTheDocument();
+      // снова видна подкатегория — без удалённого артикула
+      expect(await folderView().findByRole('link', { name: 'PK-010' })).toBeInTheDocument();
+      expect(folderView().queryByRole('link', { name: 'PK-012' })).not.toBeInTheDocument();
+      expect(paramsOf(router)).toMatchObject({ section: 'product', category: JEANS.id });
     });
 
     it('Должен не начинать загрузку, если фото не влезают в свободное место', async () => {
-      vi.mocked(galleryApi.getPhotoSets).mockResolvedValue({
-        items: [],
-        usage: { usedBytes: 10 * GB - 1024, limitBytes: 10 * GB },
-        storageConfigured: true,
-      });
-      const user = await renderGallery();
-      await screen.findByText(/Занято 10 ГБ из 10 ГБ/);
+      vi.mocked(galleryApi.getPhotoSets).mockResolvedValue(
+        listOf([], { usage: { usedBytes: 10 * GB - 1024, limitBytes: 10 * GB } }),
+      );
+      const { user } = await renderGallery(PRODUCT_JEANS);
 
-      await chooseFolder(user, [fileAt('Лето/a.jpg', 2048)]);
-      await user.click(screen.getByRole('button', { name: /Загрузить/ }));
+      await user.click(await folderView().findByRole('button', { name: /Загрузить артикул/ }));
+      await user.upload(screen.getByLabelText('Папка с фото'), [fileAt('PK-013/a.jpg', 2048)]);
+      await user.click(screen.getByRole('button', { name: 'Загрузить' }));
 
       expect(
         await screen.findByText('Не хватает места: фото занимают 2 КБ, а свободно 1 КБ'),
@@ -277,11 +462,12 @@ describe('Галерея', () => {
       expect(galleryApi.createPhotoSet).not.toHaveBeenCalled();
     });
 
-    it('Должен проверять название ещё на фронте', async () => {
-      const user = await renderGallery();
+    it('Должен проверять наименование артикула ещё на фронте', async () => {
+      const { user } = await renderGallery(PRODUCT_JEANS);
 
-      await chooseFolder(user, [fileAt('my.photos/a.jpg')]);
-      await user.click(screen.getByRole('button', { name: /Загрузить/ }));
+      await user.click(await folderView().findByRole('button', { name: /Загрузить артикул/ }));
+      await user.upload(screen.getByLabelText('Папка с фото'), [fileAt('PK.010/a.jpg')]);
+      await user.click(screen.getByRole('button', { name: 'Загрузить' }));
 
       expect(
         await screen.findByText(
@@ -290,112 +476,233 @@ describe('Галерея', () => {
       ).toBeInTheDocument();
       expect(galleryApi.createPhotoSet).not.toHaveBeenCalled();
     });
-
-    it('Должен требовать папку, в которой есть фото', async () => {
-      const user = await renderGallery();
-
-      await chooseFolder(user, [fileAt('Документы/notes.txt')]);
-      await user.click(screen.getByRole('button', { name: /Загрузить/ }));
-
-      expect(await screen.findByText('В папке нет фото PNG, JPEG или WebP')).toBeInTheDocument();
-      expect(galleryApi.createPhotoSet).not.toHaveBeenCalled();
-    });
   });
 
-  describe('Просмотр', () => {
-    it('Должен листать фото набора кнопками и стрелками клавиатуры', async () => {
+  describe('Фото артикула', () => {
+    it('Должен показывать все фото сразу сеткой', async () => {
       vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(
-        details(winter, [photo('1.jpg'), photo('2.jpg'), photo('3.jpg')]),
+        details(article, [photo('1.jpg'), photo('2.jpg'), photo('3.jpg')]),
       );
-      const user = await renderGallery();
+      await renderGallery(`/gallery?set=${article.id}`);
 
-      await openSet(user, 'Зима');
-
-      expect(galleryApi.getPhotoSet).toHaveBeenCalledWith(winter.id);
-      expect(await screen.findByRole('img', { name: '1.jpg' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Предыдущее фото' })).toBeDisabled();
-
-      await user.click(screen.getByRole('button', { name: 'Следующее фото' }));
-      expect(await screen.findByRole('img', { name: '2.jpg' })).toBeInTheDocument();
-
-      await user.keyboard('{ArrowRight}');
-      expect(await screen.findByRole('img', { name: '3.jpg' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Следующее фото' })).toBeDisabled();
-
-      await user.keyboard('{ArrowLeft}');
-      expect(await screen.findByRole('img', { name: '2.jpg' })).toBeInTheDocument();
-    });
-
-    it('Должен прятать удаление чужого набора', async () => {
-      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(winter, [photo('1.jpg')]));
-      const user = await renderGallery();
-
-      await openSet(user, 'Зима');
-      await screen.findByRole('img', { name: '1.jpg' });
-
-      expect(screen.queryByRole('button', { name: /Удалить набор/ })).not.toBeInTheDocument();
-      // подпись под выбором — с датой, в отличие от пункта списка
-      expect(screen.getByText('2 фото · 2 КБ · ivan · 30.10.2026')).toBeInTheDocument();
-    });
-
-    it('Должен удалять свой набор после подтверждения', async () => {
-      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(autumn, [photo('1.jpg')]));
-      const user = await renderGallery();
-
-      await openSet(user, 'Осень');
-      await user.click(await screen.findByRole('button', { name: /Удалить набор/ }));
-      await user.click((await screen.findAllByRole('button', { name: 'Удалить' })).at(-1)!);
-
-      expect(galleryApi.deletePhotoSet).toHaveBeenCalledWith(autumn.id);
-      expect(await screen.findByText('Выберите набор, чтобы листать его фото')).toBeInTheDocument();
-    });
-
-    it('Должен листать результаты генераций набора и открывать их по ссылке из хода генерации', async () => {
-      const older = resultRun('run-old-id', 'gpt-covers_2026-10-31_10-00-00');
-      const newer = resultRun('run-new-id', 'gpt-covers_2026-11-01_14-05-07');
-      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(
-        details(winter, [photo('1.jpg')], [newer, older]),
-      );
-      vi.mocked(galleryApi.getResultRun).mockImplementation(async (_, runId) => ({
-        ...(runId === newer.id ? newer : older),
-        files: [
-          runId === newer.id ? { id: 'r1-id', name: 'new/r1.png', size: 1024 } : photo('old.png'),
-        ],
-      }));
-      const user = await renderGallery();
-
-      await openSet(user, 'Зима');
-      await screen.findByRole('img', { name: '1.jpg' });
-      await user.click(screen.getByText('Результаты (2)'));
-
-      expect(galleryApi.getResultRun).toHaveBeenCalledWith(winter.id, newer.id);
-      expect(await screen.findByRole('img', { name: 'new/r1.png' })).toHaveAttribute(
-        'src',
-        'blob:r1-id',
-      );
+      for (const name of ['1.jpg', '2.jpg', '3.jpg'])
+        expect(await folderView().findByRole('img', { name })).toHaveAttribute(
+          'src',
+          `blob:${name}-id`,
+        );
       expect(galleryApi.getFileBlob).toHaveBeenCalledWith(
-        `photo-sets/${winter.id}/runs/${newer.id}/files/r1-id`,
+        `photo-sets/${article.id}/photos/2.jpg-id`,
         expect.any(AbortSignal),
       );
     });
 
-    it('Должен сразу открывать генерацию по адресу ?set=&run=', async () => {
-      const run = resultRun('run-id', 'nbp-covers_2026-11-01_14-05-07');
-      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(winter, [photo('1.jpg')], [run]));
-      vi.mocked(galleryApi.getResultRun).mockResolvedValue({
-        ...run,
-        files: [photo('a_00001_.png')],
+    it('Должен выбирать фото галочкой и все сразу', async () => {
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(
+        details(article, [photo('1.jpg'), photo('2.jpg')]),
+      );
+      const { user } = await renderGallery(`/gallery?set=${article.id}`);
+
+      await user.click(await folderView().findByRole('checkbox', { name: 'Выбрать «2.jpg»' }));
+      expect(folderView().getByText('Выбрано: 1')).toBeInTheDocument();
+
+      await user.click(folderView().getByRole('checkbox', { name: 'Выбрать все' }));
+      expect(folderView().getByText('Выбрано: 2')).toBeInTheDocument();
+
+      await user.click(folderView().getByRole('checkbox', { name: 'Выбрать все' }));
+      expect(folderView().queryByText(/Выбрано/)).not.toBeInTheDocument();
+      expect(folderView().getByRole('button', { name: /Удалить/ })).toBeDisabled();
+    });
+
+    it('Должен удалять выбранные фото частями после подтверждения', async () => {
+      const photos = Array.from({ length: 101 }, (_, index) => photo(`${index}.jpg`));
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(article, photos));
+      vi.mocked(galleryApi.deletePhotos).mockImplementation(async (_, { photoIds }) => ({
+        set: { ...article, photosCount: 101 - photoIds.length },
+        usage: { usedBytes: GB / 2, limitBytes: 10 * GB },
+      }));
+      const { user } = await renderGallery(`/gallery?set=${article.id}`);
+
+      await folderView().findByRole('img', { name: '0.jpg' });
+      await user.click(folderView().getByRole('checkbox', { name: 'Выбрать все' }));
+      await user.click(folderView().getByRole('button', { name: /Удалить/ }));
+      expect(await screen.findByText('Удалить 101 фото?')).toBeInTheDocument();
+      await confirmDelete(user);
+
+      expect(await screen.findByText('Удалено фото: 101')).toBeInTheDocument();
+      const calls = vi.mocked(galleryApi.deletePhotos).mock.calls;
+      expect(calls.map(([setId, { photoIds }]) => [setId, photoIds.length])).toEqual([
+        [article.id, 100],
+        [article.id, 1],
+      ]);
+      expect(folderView().getByText('Пусто')).toBeInTheDocument();
+    });
+
+    it('Должен отправлять выбранные фото в выбранное поле сценария генерации', async () => {
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(
+        details(article, [photo('1.jpg'), photo('2.jpg'), photo('3.jpg')]),
+      );
+      const { router, user } = await renderGallery(`/gallery?set=${article.id}`);
+
+      await user.click(await folderView().findByRole('checkbox', { name: 'Выбрать «3.jpg»' }));
+      await user.click(folderView().getByRole('checkbox', { name: 'Выбрать «1.jpg»' }));
+      await user.click(folderView().getByRole('button', { name: /Отправить в генерацию/ }));
+
+      // два фото в базовое изображение не встанут
+      expect(await screen.findByRole('radio', { name: 'Набор' })).toBeChecked();
+      expect(screen.getByRole('radio', { name: 'Базовое изображение (до 1)' })).toBeDisabled();
+      await user.click(screen.getByLabelText('Сценарий'));
+      await user.click(await screen.findByTitle('Воронка (Nano Banana 2)'));
+      expect(await screen.findByRole('radio', { name: 'Изображения (до 2)' })).toBeChecked();
+      await user.click(screen.getByRole('button', { name: 'Перейти' }));
+
+      await waitFor(() => expect(router.state.location.pathname).toBe('/generations/nbp-funnel'));
+      expect(router.state.location.state).toEqual({
+        generationDraft: {
+          workflow: 'nbp-funnel',
+          slot: 'images',
+          setId: article.id,
+          // в порядке набора, а не выбора
+          photos: [
+            { id: '1.jpg-id', name: '1.jpg', setId: article.id },
+            { id: '3.jpg-id', name: '3.jpg', setId: article.id },
+          ],
+        },
+      } satisfies GenerationDraftStateType);
+    });
+
+    it('Должен добавлять фото в артикул и сразу показывать их', async () => {
+      vi.mocked(galleryApi.getPhotoSet)
+        .mockResolvedValueOnce(details(article, [photo('1.jpg')]))
+        .mockResolvedValue(
+          details({ ...article, photosCount: 3 }, [photo('1.jpg'), photo('2.jpg'), photo('3.jpg')]),
+        );
+      vi.mocked(galleryApi.uploadPhotos).mockResolvedValue({
+        set: { ...article, photosCount: 3 },
+        uploaded: [photo('2.jpg'), photo('3.jpg')],
+        rejected: [{ name: '1.jpg', reason: 'В наборе уже есть файл с таким именем' }],
+        usage: { usedBytes: GB, limitBytes: 10 * GB },
       });
+      const { user } = await renderGallery(`/gallery?set=${article.id}`);
 
-      renderApp(`/gallery?set=${winter.id}&run=${run.id}`);
+      await folderView().findByRole('img', { name: '1.jpg' });
+      await user.upload(screen.getByLabelText('Фото для добавления'), [
+        pickedFile('3.jpg'),
+        pickedFile('1.jpg'),
+        pickedFile('2.jpg'),
+      ]);
 
-      expect(await screen.findByRole('img', { name: 'a_00001_.png' })).toBeInTheDocument();
-      expect(screen.getByRole('combobox', { name: 'Генерация' })).toBeInTheDocument();
+      await waitFor(() => expect(galleryApi.uploadPhotos).toHaveBeenCalledOnce());
+      const [setId, files] = vi.mocked(galleryApi.uploadPhotos).mock.calls[0]!;
+      expect(setId).toBe(article.id);
+      expect(files.map(({ name }) => name)).toEqual(['1.jpg', '2.jpg', '3.jpg']);
+      expect(await screen.findByText('Добавлено в «PK-010»: 2 из 3 фото')).toBeInTheDocument();
+      expect(screen.getByText(/1.jpg — В наборе уже есть файл с таким именем/)).toBeInTheDocument();
+      expect(galleryApi.createPhotoSet).not.toHaveBeenCalled();
+      expect(await folderView().findByRole('img', { name: '3.jpg' })).toBeInTheDocument();
+    });
+
+    it('Должен не начинать добавление, если папка переполнится', async () => {
+      const full = photoSet('PK-010', { photosCount: 4999 });
+      vi.mocked(galleryApi.getPhotoSets).mockResolvedValue(listOf([full]));
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(full, [photo('1.jpg')]));
+      const { user } = await renderGallery(`/gallery?set=${full.id}`);
+
+      await folderView().findByRole('img', { name: '1.jpg' });
+      await user.upload(screen.getByLabelText('Фото для добавления'), [
+        pickedFile('2.jpg'),
+        pickedFile('3.jpg'),
+      ]);
+
+      expect(
+        await screen.findByText(
+          'В папке может быть не больше 5000 фото: сейчас 4999, добавляется 2',
+        ),
+      ).toBeInTheDocument();
+      expect(galleryApi.uploadPhotos).not.toHaveBeenCalled();
+    });
+
+    it('Должен переименовывать артикул', async () => {
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(article, [photo('1.jpg')]));
+      vi.mocked(galleryApi.renamePhotoSet).mockResolvedValue({ ...article, name: 'PK-011' });
+      const { user } = await renderGallery(`/gallery?set=${article.id}`);
+
+      await folderView().findByRole('img', { name: '1.jpg' });
+      await openMenuItem(user, 'Переименовать');
+      const name = await screen.findByLabelText('Наименование артикула');
+      expect(name).toHaveValue('PK-010');
+      await user.clear(name);
+      await user.type(name, 'PK-011');
+      await user.click(screen.getByRole('button', { name: 'Сохранить' }));
+
+      expect(galleryApi.renamePhotoSet).toHaveBeenCalledWith(article.id, { name: 'PK-011' });
+      expect(
+        await screen.findByText('PK-011', { selector: '.ant-breadcrumb *' }),
+      ).toBeInTheDocument();
+    });
+
+    it('Должен удалять артикул после подтверждения и возвращать в подкатегорию', async () => {
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(article, [photo('1.jpg')]));
+      const { router, user } = await renderGallery(`/gallery?set=${article.id}`);
+
+      await folderView().findByRole('img', { name: '1.jpg' });
+      await openMenuItem(user, 'Удалить');
+      expect(await screen.findByText('Удалить «PK-010»?', CONFIRM_TITLE)).toBeInTheDocument();
+      await confirmDelete(user);
+
+      expect(galleryApi.deletePhotoSet).toHaveBeenCalledWith(article.id);
+      await waitFor(() =>
+        expect(paramsOf(router)).toEqual({ section: 'product', category: JEANS.id }),
+      );
+      expect(folderView().queryByRole('link', { name: 'PK-010' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Результаты генераций', () => {
+    it('Должен сразу открывать генерацию по адресу ?set=&run= — без отправки в генерацию', async () => {
+      const run = resultRun('run-id');
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(
+        details(article, [photo('1.jpg')], [run]),
+      );
+      vi.mocked(galleryApi.getResultRun).mockResolvedValue({ ...run, files: [photo('a.png')] });
+
+      await renderGallery(`/gallery?set=${article.id}&run=${run.id}`);
+
+      expect(await folderView().findByRole('img', { name: 'a.png' })).toHaveAttribute(
+        'src',
+        'blob:a.png-id',
+      );
+      expect(galleryApi.getFileBlob).toHaveBeenCalledWith(
+        `photo-sets/${article.id}/runs/${run.id}/files/a.png-id`,
+        expect.any(AbortSignal),
+      );
+      expect(folderView().getByRole('combobox', { name: 'Генерация' })).toBeInTheDocument();
+      expect(
+        folderView().queryByRole('button', { name: /Отправить в генерацию/ }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('Должен переключаться между фото и результатами', async () => {
+      const run = resultRun('run-id');
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(
+        details(article, [photo('1.jpg')], [run]),
+      );
+      vi.mocked(galleryApi.getResultRun).mockResolvedValue({ ...run, files: [photo('a.png')] });
+      const { user } = await renderGallery(`/gallery?set=${article.id}`);
+
+      await folderView().findByRole('img', { name: '1.jpg' });
+      // пока смотрят фото, архива результатов нет
+      expect(folderView().queryByRole('button', { name: /Скачать ZIP/ })).not.toBeInTheDocument();
+      await user.click(folderView().getByText('Результаты (1)'));
+
+      expect(await folderView().findByRole('img', { name: 'a.png' })).toBeInTheDocument();
+      expect(galleryApi.getResultRun).toHaveBeenCalledWith(article.id, run.id);
     });
 
     it('Должен скачивать результаты генерации одним ZIP силами браузера', async () => {
-      const run = resultRun('run-id', 'nbp-covers_2026-11-01_14-05-07');
-      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(winter, [photo('1.jpg')], [run]));
+      const run = resultRun('run-id');
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(
+        details(article, [photo('1.jpg')], [run]),
+      );
       vi.mocked(galleryApi.getResultRun).mockResolvedValue({ ...run, files: [photo('a.png')] });
       vi.mocked(galleryApi.createRunArchiveTicket).mockResolvedValue({
         ticket: 'ticket-1',
@@ -408,16 +715,15 @@ describe('Галерея', () => {
       ) {
         clicked.push(this);
       });
-      const user = userEvent.setup();
 
       try {
-        renderApp(`/gallery?set=${winter.id}&run=${run.id}`);
-        await user.click(await screen.findByRole('button', { name: /Скачать ZIP/ }));
+        const { user } = await renderGallery(`/gallery?set=${article.id}&run=${run.id}`);
+        await user.click(await folderView().findByRole('button', { name: /Скачать ZIP/ }));
 
         await waitFor(() => expect(clicked).toHaveLength(1));
-        expect(galleryApi.createRunArchiveTicket).toHaveBeenCalledWith(winter.id, run.id);
+        expect(galleryApi.createRunArchiveTicket).toHaveBeenCalledWith(article.id, run.id);
         expect(clicked[0]!.getAttribute('href')).toBe(
-          `/api/photo-sets/${winter.id}/runs/${run.id}/archive?ticket=ticket-1`,
+          `/api/photo-sets/${article.id}/runs/${run.id}/archive?ticket=ticket-1`,
         );
         expect(clicked[0]!.hasAttribute('download')).toBe(true);
         // ссылка временная — в документе не остаётся
@@ -427,163 +733,69 @@ describe('Галерея', () => {
       }
     });
 
-    it('Должен прятать скачивание архива, пока листают фото набора', async () => {
+    it('Должен удалять генерацию её автору и возвращать к фото', async () => {
+      const run = resultRun('run-id', true);
       vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(
-        details(winter, [photo('1.jpg')], [resultRun('run-id', 'gpt-covers_2026-11-01_14-05-07')]),
+        details(article, [photo('1.jpg')], [run]),
       );
-      const user = await renderGallery();
-
-      await openSet(user, 'Зима');
-      await screen.findByRole('img', { name: '1.jpg' });
-
-      expect(screen.queryByRole('button', { name: /Скачать ZIP/ })).not.toBeInTheDocument();
-    });
-
-    it('Должен удалять фото своего набора после подтверждения и показывать следующее', async () => {
-      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(
-        details(autumn, [photo('1.jpg'), photo('2.jpg')]),
-      );
-      vi.mocked(galleryApi.deletePhoto).mockResolvedValue({
-        set: { ...autumn, photosCount: 1, totalBytes: 1024 },
-        usage: { usedBytes: GB / 2, limitBytes: 10 * GB },
-      });
-      const user = await renderGallery();
-
-      await openSet(user, 'Осень');
-      await screen.findByRole('img', { name: '1.jpg' });
-      await user.click(screen.getByRole('button', { name: /Удалить фото/ }));
-      expect(await screen.findByText('Удалить «1.jpg»?')).toBeInTheDocument();
-      await user.click((await screen.findAllByRole('button', { name: 'Удалить' })).at(-1)!);
-
-      expect(galleryApi.deletePhoto).toHaveBeenCalledWith(autumn.id, '1.jpg-id');
-      expect(await screen.findByRole('img', { name: '2.jpg' })).toBeInTheDocument();
-      expect(await screen.findByText('Фото «1.jpg» удалено')).toBeInTheDocument();
-      // шкала в шапке видит освободившееся место сразу, без своего запроса
-      expect(
-        screen.getByRole('link', { name: 'Место в хранилище: занято 512 МБ из 10 ГБ' }),
-      ).toBeInTheDocument();
-      expect(storageUsageApi.getStorageUsage).toHaveBeenCalledOnce();
-      // список не перезапрашивается: фото убрано на месте
-      expect(galleryApi.getPhotoSet).toHaveBeenCalledOnce();
-    });
-
-    it('Должен прятать удаление фото в чужом наборе, но давать отбирать из него', async () => {
-      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(winter, [photo('1.jpg')]));
-      const user = await renderGallery();
-
-      await openSet(user, 'Зима');
-      await screen.findByRole('img', { name: '1.jpg' });
-
-      expect(screen.queryByRole('button', { name: /Удалить фото/ })).not.toBeInTheDocument();
-      expect(screen.getByRole('checkbox', { name: 'Отобрать' })).toBeInTheDocument();
-    });
-
-    it('Должен собирать новый набор из отобранных флажком и пробелом фото', async () => {
-      const photos = [photo('1.jpg'), photo('2.jpg'), photo('3.jpg')];
-      const best = photoSet('Лучшее', { ownerLogin: 'maria', photosCount: 0, totalBytes: 0 });
-      vi.mocked(galleryApi.getPhotoSet).mockImplementation(async (id) =>
-        id === winter.id ? details(winter, photos) : details(best, photos.slice(0, 2)),
-      );
-      vi.mocked(galleryApi.createPhotoSet).mockResolvedValue(best);
-      vi.mocked(galleryApi.copyPhotos).mockImplementation(async (_, { photoIds }) => ({
-        set: { ...best, photosCount: photoIds.length },
-        uploaded: photos.filter(({ id }) => photoIds.includes(id)),
-        rejected: [],
-        usage: { usedBytes: GB, limitBytes: 10 * GB },
-      }));
-      const user = await renderGallery();
-
-      // отбирать можно и из чужого набора
-      await openSet(user, 'Зима');
-      await screen.findByRole('img', { name: '1.jpg' });
-      await user.click(screen.getByRole('checkbox', { name: 'Отобрать' }));
-      (document.activeElement as HTMLElement).blur();
-      await user.keyboard('{ArrowRight}');
-      await screen.findByRole('img', { name: '2.jpg' });
-      await user.keyboard(' ');
-      await user.keyboard('{ArrowRight}');
-      await screen.findByRole('img', { name: '3.jpg' });
-
-      expect(screen.getByText('Отобрано 2 из 3 фото · 2 КБ')).toBeInTheDocument();
-      expect(screen.getByRole('checkbox', { name: 'Отобрать' })).not.toBeChecked();
-
-      await user.click(screen.getByRole('button', { name: /Новый набор из отобранных/ }));
-      const name = await screen.findByLabelText('Название набора', {
-        selector: '#photo-selection-set_name',
-      });
-      expect(name).toHaveValue('Зима отбор');
-      await user.clear(name);
-      await user.type(name, 'Лучшее');
-      await user.click(screen.getByRole('button', { name: 'Создать' }));
-
-      await waitFor(() =>
-        expect(galleryApi.createPhotoSet).toHaveBeenCalledWith({ name: 'Лучшее' }),
-      );
-      expect(galleryApi.copyPhotos).toHaveBeenCalledWith(
-        best.id,
-        { sourceSetId: winter.id, photoIds: ['1.jpg-id', '2.jpg-id'] },
-        expect.any(AbortSignal),
-      );
-      expect(await screen.findByText('Набор «Лучшее» собран: 2 фото')).toBeInTheDocument();
-      // открывается новый набор
-      await waitFor(() => expect(galleryApi.getPhotoSet).toHaveBeenCalledWith(best.id));
-    });
-
-    it('Должен удалять генерацию её автору и возвращать к фото набора', async () => {
-      const run = resultRun('run-id', 'gpt-covers_2026-11-01_14-05-07', true);
-      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(winter, [photo('1.jpg')], [run]));
       vi.mocked(galleryApi.getResultRun).mockResolvedValue({ ...run, files: [photo('a.png')] });
-      const user = userEvent.setup();
+      const { user } = await renderGallery(`/gallery?set=${article.id}&run=${run.id}`);
 
-      renderApp(`/gallery?set=${winter.id}&run=${run.id}`);
-      await screen.findByRole('img', { name: 'a.png' });
-      await user.click(screen.getByRole('button', { name: /Удалить генерацию/ }));
-      await user.click((await screen.findAllByRole('button', { name: 'Удалить' })).at(-1)!);
+      await folderView().findByRole('img', { name: 'a.png' });
+      await user.click(folderView().getByRole('button', { name: /Удалить генерацию/ }));
+      await confirmDelete(user);
 
       expect(galleryApi.deleteGeneration).toHaveBeenCalledWith(run.id);
       expect(await screen.findByText('Генерация удалена')).toBeInTheDocument();
-      expect(await screen.findByRole('img', { name: '1.jpg' })).toBeInTheDocument();
+      expect(await folderView().findByRole('img', { name: '1.jpg' })).toBeInTheDocument();
     });
 
     it('Должен прятать удаление чужой генерации и её результатов', async () => {
-      const run = resultRun('run-id', 'gpt-covers_2026-11-01_14-05-07');
-      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(winter, [photo('1.jpg')], [run]));
+      useAuthStore
+        .getState()
+        .setSession(createSession({ id: 'maria-id', login: 'maria', isAdmin: false }));
+      const run = resultRun('run-id');
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(
+        details(article, [photo('1.jpg')], [run]),
+      );
       vi.mocked(galleryApi.getResultRun).mockResolvedValue({ ...run, files: [photo('a.png')] });
 
-      renderApp(`/gallery?set=${winter.id}&run=${run.id}`);
-      await screen.findByRole('img', { name: 'a.png' });
+      await renderGallery(`/gallery?set=${article.id}&run=${run.id}`);
+      await folderView().findByRole('img', { name: 'a.png' });
 
-      expect(screen.queryByRole('button', { name: /Удалить генерацию/ })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /Удалить фото/ })).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Скачать ZIP/ })).toBeInTheDocument();
+      expect(
+        folderView().queryByRole('button', { name: /Удалить генерацию/ }),
+      ).not.toBeInTheDocument();
+      expect(folderView().queryByRole('button', { name: /Удалить/ })).not.toBeInTheDocument();
+      expect(folderView().getByRole('button', { name: /Скачать ZIP/ })).toBeInTheDocument();
     });
 
-    it('Должен удалять один результат генерации её автору и показывать следующий', async () => {
-      // набор Ивана, но генерацию запускала Мария — её результаты ей и удалять
-      const run = resultRun('run-id', 'gpt-covers_2026-11-01_14-05-07', true);
-      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(winter, [photo('1.jpg')], [run]));
+    it('Должен удалять выбранные результаты её автору — генерация остаётся открытой', async () => {
+      const run = resultRun('run-id', true);
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(
+        details(article, [photo('1.jpg')], [run]),
+      );
       vi.mocked(galleryApi.getResultRun).mockResolvedValue({
         ...run,
         files: [photo('a.png'), photo('b.png')],
       });
       vi.mocked(galleryApi.deleteResultFile).mockResolvedValue({
         run: { ...run, filesCount: 1, totalBytes: 1024 },
-        set: { ...winter, runsCount: 1 },
+        set: { ...article, runsCount: 1 },
         usage: { usedBytes: GB / 2, limitBytes: 10 * GB },
       });
-      const user = userEvent.setup();
+      const { user } = await renderGallery(`/gallery?set=${article.id}&run=${run.id}`);
 
-      renderApp(`/gallery?set=${winter.id}&run=${run.id}`);
-      await screen.findByRole('img', { name: 'a.png' });
-      await user.click(screen.getByRole('button', { name: /Удалить фото/ }));
-      expect(await screen.findByText('Удалить «a.png»?')).toBeInTheDocument();
-      await user.click((await screen.findAllByRole('button', { name: 'Удалить' })).at(-1)!);
+      await user.click(await folderView().findByRole('checkbox', { name: 'Выбрать «a.png»' }));
+      await user.click(folderView().getByRole('button', { name: /Удалить$/ }));
+      await confirmDelete(user);
 
       expect(galleryApi.deleteResultFile).toHaveBeenCalledWith(run.id, 'a.png-id');
-      expect(await screen.findByRole('img', { name: 'b.png' })).toBeInTheDocument();
-      expect(await screen.findByText('Результат «a.png» удалён')).toBeInTheDocument();
-      // генерация остаётся открытой: ZIP скачается уже без удалённого
-      expect(screen.getByRole('button', { name: /Скачать ZIP/ })).toBeInTheDocument();
+      expect(await screen.findByText('Удалено результатов: 1')).toBeInTheDocument();
+      await waitFor(() =>
+        expect(folderView().queryByRole('img', { name: 'a.png' })).not.toBeInTheDocument(),
+      );
+      expect(folderView().getByRole('img', { name: 'b.png' })).toBeInTheDocument();
       expect(
         screen.getByRole('link', { name: 'Место в хранилище: занято 512 МБ из 10 ГБ' }),
       ).toBeInTheDocument();
@@ -591,132 +803,26 @@ describe('Галерея', () => {
       expect(galleryApi.getResultRun).toHaveBeenCalledOnce();
     });
 
-    it('Должен возвращать к фото набора, когда удалён последний результат генерации', async () => {
-      const run = resultRun('run-id', 'gpt-covers_2026-11-01_14-05-07', true);
-      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(winter, [photo('1.jpg')], [run]));
+    it('Должен возвращать к фото, когда удалён последний результат генерации', async () => {
+      const run = resultRun('run-id', true);
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(
+        details(article, [photo('1.jpg')], [run]),
+      );
       vi.mocked(galleryApi.getResultRun).mockResolvedValue({ ...run, files: [photo('a.png')] });
       vi.mocked(galleryApi.deleteResultFile).mockResolvedValue({
         run: { ...run, filesCount: 0, totalBytes: 0 },
-        set: { ...winter, runsCount: 0 },
+        set: { ...article, runsCount: 0 },
         usage: { usedBytes: GB / 2, limitBytes: 10 * GB },
       });
-      const user = userEvent.setup();
+      const { router, user } = await renderGallery(`/gallery?set=${article.id}&run=${run.id}`);
 
-      renderApp(`/gallery?set=${winter.id}&run=${run.id}`);
-      await screen.findByRole('img', { name: 'a.png' });
-      await user.click(screen.getByRole('button', { name: /Удалить фото/ }));
-      await user.click((await screen.findAllByRole('button', { name: 'Удалить' })).at(-1)!);
+      await user.click(await folderView().findByRole('checkbox', { name: 'Выбрать «a.png»' }));
+      await user.click(folderView().getByRole('button', { name: /Удалить$/ }));
+      await confirmDelete(user);
 
-      expect(await screen.findByRole('img', { name: '1.jpg' })).toBeInTheDocument();
-      expect(screen.getByText('Результаты (0)')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /Скачать ZIP/ })).not.toBeInTheDocument();
-    });
-
-    it('Должен показывать пустой набор', async () => {
-      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(autumn, []));
-      const user = await renderGallery();
-
-      await openSet(user, 'Осень');
-
-      expect(await screen.findByText('В наборе нет фото')).toBeInTheDocument();
-    });
-  });
-
-  describe('Свой набор: название и новые фото', () => {
-    /** Файл, выбранный обычным выбором файлов, без пути папки. */
-    const pickedFile = (name: string) => new File(['photo'], name, { type: 'image/jpeg' });
-
-    it('Должен переименовывать свой набор и сразу показывать новое название', async () => {
-      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(autumn, [photo('1.jpg')]));
-      vi.mocked(galleryApi.renamePhotoSet).mockResolvedValue({ ...autumn, name: 'Осень 2026' });
-      const user = await renderGallery();
-
-      await openSet(user, 'Осень');
-      await user.click(await screen.findByRole('button', { name: /Переименовать/ }));
-      expect(await screen.findByText('Переименовать набор «Осень»')).toBeInTheDocument();
-      const input = await screen.findByLabelText('Новое название', {
-        selector: '#rename-photo-set_name',
-      });
-      expect(input).toHaveValue('Осень');
-      await user.clear(input);
-      await user.type(input, 'Осень 2026');
-      await user.click(screen.getByRole('button', { name: 'Сохранить' }));
-
-      expect(galleryApi.renamePhotoSet).toHaveBeenCalledWith(autumn.id, { name: 'Осень 2026' });
-      expect(
-        await screen.findByText('Набор «Осень» переименован в «Осень 2026»'),
-      ).toBeInTheDocument();
-      expect(screen.getByTitle('Осень 2026')).toBeInTheDocument();
-    });
-
-    it('Должен прятать переименование и добавление фото в чужом наборе', async () => {
-      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(winter, [photo('1.jpg')]));
-      const user = await renderGallery();
-
-      await openSet(user, 'Зима');
-      await screen.findByRole('img', { name: '1.jpg' });
-
-      expect(screen.queryByRole('button', { name: /Переименовать/ })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /Добавить фото/ })).not.toBeInTheDocument();
-    });
-
-    it('Должен добавлять фото в свой набор, не создавая нового, и сразу давать их листать', async () => {
-      vi.mocked(galleryApi.getPhotoSet)
-        .mockResolvedValueOnce(details(autumn, [photo('1.jpg')]))
-        .mockResolvedValue(
-          details({ ...autumn, photosCount: 3 }, [photo('1.jpg'), photo('2.jpg'), photo('3.jpg')]),
-        );
-      vi.mocked(galleryApi.uploadPhotos).mockResolvedValue({
-        set: { ...autumn, photosCount: 3 },
-        uploaded: [photo('2.jpg'), photo('3.jpg')],
-        rejected: [{ name: '1.jpg', reason: 'В наборе уже есть файл с таким именем' }],
-        usage: { usedBytes: GB, limitBytes: 10 * GB },
-      });
-      const user = await renderGallery();
-
-      await openSet(user, 'Осень');
-      await screen.findByRole('img', { name: '1.jpg' });
-      await user.upload(screen.getByLabelText('Фото для добавления в набор'), [
-        pickedFile('3.jpg'),
-        pickedFile('1.jpg'),
-        pickedFile('2.jpg'),
-      ]);
-
-      await waitFor(() => expect(galleryApi.uploadPhotos).toHaveBeenCalledOnce());
-      const [setId, files] = vi.mocked(galleryApi.uploadPhotos).mock.calls[0]!;
-      expect(setId).toBe(autumn.id);
-      expect(files.map(({ name }) => name)).toEqual(['1.jpg', '2.jpg', '3.jpg']);
-      expect(await screen.findByText('Добавлено в «Осень»: 2 из 3 фото')).toBeInTheDocument();
-      expect(screen.getByText(/1.jpg — В наборе уже есть файл с таким именем/)).toBeInTheDocument();
-      expect(galleryApi.createPhotoSet).not.toHaveBeenCalled();
-      expect(galleryApi.deletePhotoSet).not.toHaveBeenCalled();
-      // набор дочитан — новые фото листаются
-      await waitFor(() => expect(galleryApi.getPhotoSet).toHaveBeenCalledTimes(2));
-      expect(await screen.findByText('Фото (3)')).toBeInTheDocument();
-    });
-
-    it('Должен не начинать добавление, если набор переполнится', async () => {
-      const full = photoSet('Осень', { photosCount: 4999 });
-      vi.mocked(galleryApi.getPhotoSets).mockResolvedValue({
-        items: [full],
-        usage: { usedBytes: GB, limitBytes: 10 * GB },
-        storageConfigured: true,
-      });
-      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(full, [photo('1.jpg')]));
-      const user = await renderGallery();
-
-      await openSet(user, 'Осень');
-      await user.upload(screen.getByLabelText('Фото для добавления в набор'), [
-        pickedFile('2.jpg'),
-        pickedFile('3.jpg'),
-      ]);
-
-      expect(
-        await screen.findByText(
-          'В наборе может быть не больше 5000 фото: сейчас 4999, добавляется 2',
-        ),
-      ).toBeInTheDocument();
-      expect(galleryApi.uploadPhotos).not.toHaveBeenCalled();
+      expect(await folderView().findByRole('img', { name: '1.jpg' })).toBeInTheDocument();
+      expect(paramsOf(router)).toEqual({ section: 'product', category: JEANS.id, set: article.id });
+      expect(folderView().queryByRole('button', { name: /Скачать ZIP/ })).not.toBeInTheDocument();
     });
   });
 });

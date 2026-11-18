@@ -9,11 +9,15 @@ import { DeletePhotoSetUseCase } from '~/modules/gallery/application/use-cases/d
 import type { PhotoSetRecordType } from '~/modules/gallery/domain/types/photo-set.type';
 
 const MARIA: AuthUserType = { id: 'maria-id', login: 'maria', isAdmin: false };
-const IVAN: AuthUserType = { id: 'ivan-id', login: 'ivan', isAdmin: false };
+const ADMIN: AuthUserType = { id: 'admin', login: 'admin', isAdmin: true };
 
 const SET: PhotoSetRecordType = {
   id: 'set-id',
   name: 'Осень',
+  section: 'product',
+  categoryId: 'category-id',
+  categoryName: 'Джинсы',
+  wbFolder: null,
   ownerId: MARIA.id,
   ownerLogin: MARIA.login,
   storagePrefix: 'upload/Осень',
@@ -38,7 +42,7 @@ describe('DeletePhotoSetUseCase', () => {
   });
 
   it('Должен стирать папку набора, а потом опись', async () => {
-    await expect(useCase.execute(SET.id, MARIA)).resolves.toBe(SET);
+    await expect(useCase.execute(SET.id, ADMIN)).resolves.toBe(SET);
 
     expect(storage.deleteByPrefix).toHaveBeenCalledWith('upload/Осень');
     expect(photoSets.delete).toHaveBeenCalledWith(SET.id);
@@ -50,7 +54,7 @@ describe('DeletePhotoSetUseCase', () => {
   it('Должен стирать и изображения форм генераций набора: они лежат не в его папке', async () => {
     resultRuns.findInputKeysBySet.mockResolvedValue(['generations/job-1/input.png']);
 
-    await useCase.execute(SET.id, MARIA);
+    await useCase.execute(SET.id, ADMIN);
 
     expect(resultRuns.findInputKeysBySet).toHaveBeenCalledWith(SET.id);
     expect(storage.delete).toHaveBeenCalledWith(['generations/job-1/input.png']);
@@ -62,18 +66,18 @@ describe('DeletePhotoSetUseCase', () => {
   it('Должен оставлять набор в описи, если хранилище не удалило файлы: удаление можно повторить', async () => {
     storage.deleteByPrefix.mockRejectedValue(new Error('EBUSY'));
 
-    await expect(useCase.execute(SET.id, MARIA)).rejects.toThrow('EBUSY');
+    await expect(useCase.execute(SET.id, ADMIN)).rejects.toThrow('EBUSY');
     expect(photoSets.delete).not.toHaveBeenCalled();
   });
 
-  it('Должен не давать удалить чужой набор', async () => {
-    await expect(useCase.execute(SET.id, IVAN)).rejects.toBeInstanceOf(ForbiddenException);
+  it('Должен давать удалять наборы только администратору, даже не автору', async () => {
+    await expect(useCase.execute(SET.id, MARIA)).rejects.toBeInstanceOf(ForbiddenException);
     expect(storage.deleteByPrefix).not.toHaveBeenCalled();
   });
 
   it('Должен отвечать 404, если набора нет', async () => {
     photoSets.findById.mockResolvedValue(null);
 
-    await expect(useCase.execute(SET.id, MARIA)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(useCase.execute(SET.id, ADMIN)).rejects.toBeInstanceOf(NotFoundException);
   });
 });

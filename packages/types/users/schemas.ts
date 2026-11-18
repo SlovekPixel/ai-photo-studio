@@ -30,10 +30,20 @@ const loginField = z.string().meta({ title: 'Ник', example: 'maria' });
 const descriptionField = z.string().meta({ title: 'Описание', example: 'Мария, ретушёр' });
 
 export const userSchema = z.object({
-  id: z.uuid().meta({ title: 'ID пользователя' }),
+  id: z.string().meta({
+    title: 'ID пользователя',
+    description: 'UUID учётной записи; у администратора — его ник: он живёт в env, а не в БД',
+  }),
   login: loginField,
   description: descriptionField,
-  createdAt: z.iso.datetime().meta({ title: 'Дата создания' }),
+  isAdmin: z.boolean().meta({
+    title: 'Администратор',
+    description: 'Ник ADMIN_LOGIN из env: его не заблокировать и не удалить',
+  }),
+  createdAt: z.iso
+    .datetime()
+    .nullable()
+    .meta({ title: 'Дата создания', description: 'null — у администратора: он не создаётся' }),
   lastLoginAt: z.iso
     .datetime()
     .nullable()

@@ -28,6 +28,29 @@ globalThis.ResizeObserver = class {
   disconnect() {}
 };
 
+// галерея грузит фото, когда они показались на экране, — в jsdom IntersectionObserver нет: видно всё сразу
+globalThis.IntersectionObserver = class {
+  readonly root = null;
+  readonly rootMargin = '';
+  readonly scrollMargin = '';
+  readonly thresholds = [];
+
+  constructor(private readonly callback: IntersectionObserverCallback) {}
+
+  observe(target: Element) {
+    this.callback(
+      [{ target, isIntersecting: true, intersectionRatio: 1 } as IntersectionObserverEntry],
+      this,
+    );
+  }
+
+  unobserve() {}
+  disconnect() {}
+  takeRecords() {
+    return [];
+  }
+};
+
 // jsdom не умеет getComputedStyle для псевдоэлементов (antd спрашивает про скроллбар) — отвечаем без них
 const { getComputedStyle } = window;
 window.getComputedStyle = (element) => getComputedStyle(element);

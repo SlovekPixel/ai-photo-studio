@@ -13,6 +13,7 @@ import type {
 } from 'types/generations';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '~/pages/(auth)/_store';
+import type { GenerationDraftStateType, GenerationDraftType } from '~/helpers/generationDraft';
 import { createSession, renderApp } from '~/test-utils/renderApp';
 import * as generationsApi from '../_api';
 import { GENERATIONS_STATUS_CACHE_KEY } from '../_hooks/useGenerationsStatus';
@@ -27,6 +28,7 @@ vi.mock('../_api', () => ({
   startFunnel: vi.fn(),
   startUpscale: vi.fn(),
   watchGenerationJob: vi.fn(),
+  getFileBlob: vi.fn(),
 }));
 
 const READY: GenerationsStatusType = {
@@ -38,6 +40,10 @@ const READY: GenerationsStatusType = {
 const AUTUMN: PhotoSetType = {
   id: '0b9d6a3e-6f3c-4a59-9a8f-000000000001',
   name: 'Осень',
+  section: 'product',
+  categoryId: '1f3a2685-4c07-4c1f-919f-84c3e03ac2e6',
+  wbFolder: null,
+  path: ['Исходные фото товара', 'Джинсы', 'Осень'],
   ownerLogin: 'maria',
   canManage: true,
   photosCount: 2,
@@ -113,6 +119,17 @@ const renderPage = async (workflow: GenerationWorkflowName = 'gpt-covers') => {
   return userEvent.setup();
 };
 
+/** Страница сценария с фото, отправленными из галереи. */
+const renderWithDraft = async (draft: GenerationDraftType) => {
+  const state: GenerationDraftStateType = { generationDraft: draft };
+  renderApp({ pathname: `/generations/${draft.workflow}`, state });
+  await screen.findByRole('heading', { name: GENERATION_WORKFLOW_TITLES[draft.workflow] });
+
+  return userEvent.setup();
+};
+
+const galleryPhoto = (name: string) => ({ id: `${name}-id`, name, setId: AUTUMN.id });
+
 const progress = () => within(screen.getByRole('region', { name: 'Ход генерации' }));
 
 /** Набор галереи в поле формы: открыть список и выбрать по названию. */
@@ -131,6 +148,7 @@ describe('Генерация изображений', () => {
       .mockReset()
       .mockResolvedValue({
         items: [AUTUMN],
+        categories: [{ id: AUTUMN.categoryId, name: 'Джинсы', setsCount: 1 }],
         usage: { usedBytes: 0, limitBytes: 1024 },
         storageConfigured: true,
       });
@@ -140,6 +158,9 @@ describe('Генерация изображений', () => {
     vi.mocked(generationsApi.startFunnel).mockReset();
     vi.mocked(generationsApi.startUpscale).mockReset();
     vi.mocked(generationsApi.watchGenerationJob).mockReset().mockImplementation(streamOf());
+    vi.mocked(generationsApi.getFileBlob)
+      .mockReset()
+      .mockResolvedValue(new Blob(['x']));
     useAuthStore.getState().setSession(createSession());
   });
 
@@ -318,7 +339,7 @@ describe('Генерация изображений', () => {
       const image = new File(['png'], 'base.png', { type: 'image/png' });
 
       await user.upload(screen.getByLabelText('Базовое изображение'), image);
-      await chooseSet(user, 'Набор с фотографиями', 'Осень');
+      await chooseSet(user, 'Набор с фотографиями', 'Джинсы / Осень');
       await user.type(screen.getByLabelText('Промпт'), 'Перекрась водолазку');
       await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
 
@@ -335,13 +356,83 @@ describe('Генерация изображений', () => {
         expect.any(AbortSignal),
       );
       expect(await progress().findByText('2 из 2')).toBeInTheDocument();
-      // статус генерации и обе задачи
-      expect(progress().getAllByText('Готово', { selector: '.ant-tag' })).toHaveLength(3);
-      expect(progress().getByRole('cell', { name: 'b.jpg' })).toBeInTheDocument();
-      // результаты — ссылкой на папку генерации в галерее
-      expect(
-        progress().getByRole('link', { name: '«Осень» → results/gpt-covers_2026-10-29_10-00-00' }),
-      ).toHaveAttribute('href', `/gallery?set=${AUTUMN.id}&run=job-1`);
+      expect(progress().getByText('Готово', { selector: '.ant-tag' })).toBeInTheDocument();
+      // ход — только счётчики: без дат, папки результатов и таблицы задач — они в истории
+      expect(progress().queryByText('b.jpg')).not.toBeInTheDocument();
+      expect(progress().queryByText(/Поставлена|Началась|results\//)).not.toBeInTheDocument();
+      expect(progress().getByRole('link', { name: 'Вход и результаты' })).toHaveAttribute(
+        'href',
+        '/generations/history/job-1',
+      );
+    });
+
+    it('Должен подставлять фото, выбранные в галерее, и запускать генерацию только по ним', async () => {
+      vi.mocked(generationsApi.startCovers).mockResolvedValue(job());
+      const user = await renderWithDraft({
+        workflow: 'gpt-covers',
+        slot: 'set',
+        setId: AUTUMN.id,
+        photos: [galleryPhoto('a.jpg'), galleryPhoto('b.jpg')],
+      });
+      const image = new File(['png'], 'base.png', { type: 'image/png' });
+
+      expect(await screen.findByText('Отобрано фото: 2')).toBeInTheDocument();
+      await user.upload(screen.getByLabelText('Базовое изображение'), image);
+      await user.type(screen.getByLabelText('Промпт'), 'Перекрась водолазку');
+      await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
+
+      await waitFor(() =>
+        expect(generationsApi.startCovers).toHaveBeenCalledWith('gpt-covers', {
+          baseImage: image,
+          setId: AUTUMN.id,
+          photoIds: ['a.jpg-id', 'b.jpg-id'],
+          prompt: 'Перекрась водолазку',
+        }),
+      );
+    });
+
+    it('Должен брать базовое изображение из галереи', async () => {
+      vi.mocked(generationsApi.startCovers).mockResolvedValue(job());
+      const user = await renderWithDraft({
+        workflow: 'nbp-covers',
+        slot: 'baseImage',
+        setId: AUTUMN.id,
+        photos: [galleryPhoto('base.jpg')],
+      });
+
+      expect(await screen.findByText('Из галереи')).toBeInTheDocument();
+      await chooseSet(user, 'Набор с фотографиями', 'Джинсы / Осень');
+      await user.type(screen.getByLabelText('Промпт'), 'Перекрась водолазку');
+      await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
+
+      await waitFor(() =>
+        expect(generationsApi.startCovers).toHaveBeenCalledWith(
+          'nbp-covers',
+          expect.objectContaining({ baseImage: galleryPhoto('base.jpg'), setId: AUTUMN.id }),
+        ),
+      );
+    });
+
+    it('Должен снимать отбор фото крестиком — генерация возьмёт весь набор', async () => {
+      vi.mocked(generationsApi.startUpscale).mockResolvedValue(
+        job({ workflow: 'seedvr2-upscale' }),
+      );
+      const user = await renderWithDraft({
+        workflow: 'seedvr2-upscale',
+        slot: 'set',
+        setId: AUTUMN.id,
+        photos: [galleryPhoto('a.jpg')],
+      });
+
+      await user.click(await screen.findByRole('button', { name: 'Взять весь набор' }));
+      expect(screen.queryByText(/Отобрано фото/)).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /Увеличить/ }));
+
+      await waitFor(() => expect(generationsApi.startUpscale).toHaveBeenCalled());
+      expect(vi.mocked(generationsApi.startUpscale).mock.calls[0]![0]).not.toHaveProperty(
+        'photoIds',
+        expect.anything(),
+      );
     });
 
     it('Должен сообщать место в очереди и давать снять генерацию с неё', async () => {
@@ -364,16 +455,13 @@ describe('Генерация изображений', () => {
         screen.getByLabelText('Базовое изображение'),
         new File(['png'], 'base.png', { type: 'image/png' }),
       );
-      await chooseSet(user, 'Набор с фотографиями', 'Осень');
+      await chooseSet(user, 'Набор с фотографиями', 'Джинсы / Осень');
       await user.type(screen.getByLabelText('Промпт'), 'Перекрась');
       await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
 
       expect(await screen.findByText('Генерация в очереди: место 2')).toBeInTheDocument();
       expect(await progress().findByText('В очереди: место 2')).toBeInTheDocument();
       expect(progress().getByText(/Перед ней ещё 1/)).toBeInTheDocument();
-      expect(
-        progress().getByText('лягут в results/ набора «Осень»', { exact: false }),
-      ).toBeInTheDocument();
 
       await user.click(progress().getByRole('button', { name: /Снять с очереди/ }));
       const dialog = within(
@@ -403,7 +491,7 @@ describe('Генерация изображений', () => {
 
       // одновременных задач больше не выбирают: у всех сценариев по 5
       expect(screen.queryByText('Одновременных генераций')).not.toBeInTheDocument();
-      await chooseSet(user, 'Набор с исходными изображениями', 'Осень');
+      await chooseSet(user, 'Набор с исходными изображениями', 'Джинсы / Осень');
       await user.click(screen.getByRole('button', { name: /Увеличить/ }));
 
       await waitFor(() =>
@@ -428,7 +516,7 @@ describe('Генерация изображений', () => {
       const user = await renderPage();
 
       expect(await progress().findByText('1 из 2')).toBeInTheDocument();
-      expect(progress().getByText('Генерируется')).toBeInTheDocument();
+      expect(progress().getByText('Идёт', { selector: '.ant-tag' })).toBeInTheDocument();
       expect(
         within(screen.getByRole('region', { name: 'Мои последние генерации' })).getByText(
           'готово 1 из 2',
@@ -448,7 +536,7 @@ describe('Генерация изображений', () => {
       expect(generationsApi.stopGenerationJob).toHaveBeenCalledWith('job-1');
     });
 
-    it('Должен показывать причину, прервавшую генерацию, и ошибки задач', async () => {
+    it('Должен показывать причину, прервавшую генерацию, и сколько задач не запущено', async () => {
       vi.mocked(generationsApi.getGenerationJobs).mockResolvedValue(
         page([summary({ status: 'failed' })]),
       );
@@ -477,7 +565,7 @@ describe('Генерация изображений', () => {
       expect(
         progress().getByText('Прервана ошибкой', { selector: '.ant-tag' }),
       ).toBeInTheDocument();
-      expect(progress().getByText('Не запущена')).toBeInTheDocument();
+      expect(progress().getByText('Не запущены')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Остановить/ })).not.toBeInTheDocument();
     });
 

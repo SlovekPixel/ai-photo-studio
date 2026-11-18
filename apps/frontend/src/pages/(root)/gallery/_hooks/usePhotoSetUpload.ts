@@ -1,21 +1,16 @@
 import { useMemoizedFn } from 'ahooks';
-import { PHOTO_COPY_BATCH_MAX_FILES } from 'constants/gallery';
 import { useEffect, useRef, useState } from 'react';
 import type {
   PhotoSetType,
   PhotosUploadResultType,
-  PhotoType,
   RejectedPhotoType,
   StorageUsageType,
 } from 'types/gallery';
-import { copyPhotos, createPhotoSet, deletePhotoSet, uploadPhotos } from '../_api';
+import { deletePhotoSet, uploadPhotos } from '../_api';
 import { toUploadBatches } from '../_helpers/folderSelection';
 
-/**
- * Что делаем: новый набор из папки с компьютера, новый набор из отобранных фото другого набора
- * или новые фото с компьютера в уже существующий набор.
- */
-export type UploadActionType = 'upload' | 'copy' | 'append';
+/** Что делаем: новый набор из папки с компьютера или новые фото с компьютера в готовый набор. */
+export type UploadActionType = 'upload' | 'append';
 
 export interface UploadProgressType {
   action: UploadActionType;
@@ -53,11 +48,6 @@ interface UploadBatchType {
 
 const bytesOf = (items: { size: number }[]) => items.reduce((sum, { size }) => sum + size, 0);
 
-const toCopyBatches = (photos: PhotoType[]): PhotoType[][] =>
-  Array.from({ length: Math.ceil(photos.length / PHOTO_COPY_BATCH_MAX_FILES) }, (_, index) =>
-    photos.slice(index * PHOTO_COPY_BATCH_MAX_FILES, (index + 1) * PHOTO_COPY_BATCH_MAX_FILES),
-  );
-
 const toFileBatches = (files: File[]): UploadBatchType[] =>
   toUploadBatches(files).map((batch) => ({
     files: batch.length,
@@ -66,9 +56,8 @@ const toFileBatches = (files: File[]): UploadBatchType[] =>
   }));
 
 /**
- * Новый набор — из папки или из отобранных фото другого набора — или новые фото в готовый набор.
- * Новый набор создаётся пустым; фото уходят частями по очереди — так видно ход, а сбой одной части
- * не губит уже готовое. Отмена прерывает текущую часть.
+ * Фото с компьютера — в новый (только что созданный пустым) или готовый набор. Фото уходят частями
+ * по очереди — так видно ход, а сбой одной части не губит уже готовое. Отмена прерывает текущую часть.
  */
 export const usePhotoSetUpload = ({ onSetChanged, onSetDeleted }: UploadHandlersType) => {
   const [progress, setProgress] = useState<UploadProgressType | null>(null);
@@ -78,19 +67,14 @@ export const usePhotoSetUpload = ({ onSetChanged, onSetDeleted }: UploadHandlers
   // ушли со страницы — загрузку некому показывать, прерываем
   useEffect(() => () => controllerRef.current?.abort(), []);
 
-  /**
-   * openSet — новый набор или готовый. Ошибка создания набора (название занято) — исключением:
-   * форма остаётся заполненной. skipped — файлы, отсеянные ещё до отправки: они попадут в итог.
-   */
+  /** skipped — файлы, отсеянные ещё до отправки: они попадут в итог. */
   const run = async (
     action: UploadActionType,
-    openSet: () => Promise<PhotoSetType>,
+    set: PhotoSetType,
     batches: UploadBatchType[],
     skipped: RejectedPhotoType[] = [],
   ): Promise<UploadReportType> => {
     setReport(null);
-    const set = await openSet();
-    onSetChanged(set);
 
     const totalFiles = batches.reduce((sum, batch) => sum + batch.files, 0);
     const controller = new AbortController();
@@ -156,32 +140,22 @@ export const usePhotoSetUpload = ({ onSetChanged, onSetDeleted }: UploadHandlers
     return finished;
   };
 
-  const start = useMemoizedFn((name: string, files: File[]) =>
-    run('upload', () => createPhotoSet({ name }), toFileBatches(files)),
+  /**
+   * Папка с компьютера — в только что созданный набор: создаёт его страница, чтобы ошибку названия
+   * показать в окне. Не прошло ни одно фото — пустой набор удаляется.
+   */
+  const start = useMemoizedFn((set: PhotoSetType, files: File[]) =>
+    run('upload', set, toFileBatches(files)),
   );
 
   /** Новые фото с компьютера — в готовый набор; skipped — что отсеяно ещё при выборе файлов. */
   const startAppend = useMemoizedFn(
     (set: PhotoSetType, files: File[], skipped: RejectedPhotoType[] = []) =>
-      run('append', async () => set, toFileBatches(files), skipped),
-  );
-
-  /** Копии отобранных фото — в новый набор, со своей папкой на сервере. */
-  const startCopy = useMemoizedFn((name: string, sourceSetId: string, photos: PhotoType[]) =>
-    run(
-      'copy',
-      () => createPhotoSet({ name }),
-      toCopyBatches(photos).map((batch) => ({
-        files: batch.length,
-        bytes: bytesOf(batch),
-        send: (setId, signal) =>
-          copyPhotos(setId, { sourceSetId, photoIds: batch.map(({ id }) => id) }, signal),
-      })),
-    ),
+      run('append', set, toFileBatches(files), skipped),
   );
 
   const cancel = useMemoizedFn(() => controllerRef.current?.abort());
   const dismissReport = useMemoizedFn(() => setReport(null));
 
-  return { progress, report, start, startAppend, startCopy, cancel, dismissReport };
+  return { progress, report, start, startAppend, cancel, dismissReport };
 };

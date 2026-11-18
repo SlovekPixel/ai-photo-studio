@@ -2,7 +2,9 @@ import ReloadOutlined from '@ant-design/icons/es/icons/ReloadOutlined';
 import { Alert, App, Breadcrumb, Button, Card, Col, Flex, Row, Typography } from 'antd';
 import { GENERATION_WORKFLOW_TITLES, type GenerationWorkflowName } from 'constants/generations';
 import { useState } from 'react';
+import { useLocation } from 'react-router';
 import type { GenerationJobType } from 'types/generations';
+import { readGenerationDraft } from '~/helpers/generationDraft';
 import { useAuthStore } from '~/pages/(auth)/_store';
 import { Link } from '~/router/router';
 import { JobProgress } from './_components/JobProgress';
@@ -22,6 +24,9 @@ export const GenerationPage = ({ workflow }: { workflow: GenerationWorkflowName 
   const status = useGenerationsStatus();
   const { jobs, loading, refresh, upsert } = useGenerationJobs();
   const photoSets = usePhotoSetOptions();
+  // фото, отправленные из галереи, — в state навигации
+  const location = useLocation();
+  const draft = readGenerationDraft(location.state, workflow);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // у пользователя одна генерация в очереди или в работе — как и проверяет бэкенд
@@ -69,9 +74,12 @@ export const GenerationPage = ({ workflow }: { workflow: GenerationWorkflowName 
                 />
               ) : null}
               <WorkflowForm
+                // новые фото из галереи — форма заново, с ними
+                key={location.key}
                 workflow={workflow}
                 photoSets={photoSets.sets}
                 photoSetsLoading={photoSets.loading}
+                draft={draft}
                 disabled={apiKeyMissing || queueUnavailable || Boolean(ownActiveJob)}
                 onStarted={handleStarted}
               />

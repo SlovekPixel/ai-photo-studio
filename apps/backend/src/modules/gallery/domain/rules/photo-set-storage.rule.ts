@@ -1,5 +1,8 @@
-/** Корневая «папка» наборов в бакете: ключи фото — upload/<название набора>/<имя файла>. */
-const UPLOAD_PREFIX = 'upload';
+import { GALLERY_SECTION_TITLES, WB_FOLDER_TITLES } from 'constants/gallery';
+import type {
+  PhotoSetLocationType,
+  PhotoSetRecordType,
+} from '~/modules/gallery/domain/types/photo-set.type';
 
 /**
  * Названия наборов и имена фото сравниваются без учёта регистра: ключи S3 регистр различают,
@@ -7,12 +10,39 @@ const UPLOAD_PREFIX = 'upload';
  */
 export const toNameKey = (name: string): string => name.toLowerCase();
 
+/** Папки галереи над набором: раздел, подкатегория и у контента WB — «Воронки» или «Обложки». */
+export const toLocationFolders = (
+  { section, wbFolder }: Pick<PhotoSetLocationType, 'section' | 'wbFolder'>,
+  categoryName: string,
+): string[] => [
+  GALLERY_SECTION_TITLES[section],
+  categoryName,
+  ...(wbFolder ? [WB_FOLDER_TITLES[wbFolder]] : []),
+];
+
+/** Путь набора в галерее — для хлебных крошек: «Исходные фото товара», «Джинсы», «PK-010». */
+export const toPhotoSetPath = (set: PhotoSetRecordType): string[] => [
+  ...toLocationFolders(set, set.categoryName),
+  set.name,
+];
+
 /**
- * «Папка» набора — по названию при создании. Переименование её не меняет, поэтому папка с таким именем
- * может уже принадлежать другому набору: attempt > 1 — следующий свободный вариант, upload/<название>_2…
+ * Подпись набора там, где раздел и так понятен, — в генерациях и их истории: «Джинсы / PK-010»,
+ * у контента WB — «Джинсы / Обложки / Лето».
  */
-export const toPhotoSetPrefix = (setName: string, attempt = 1): string =>
-  `${UPLOAD_PREFIX}/${setName}${attempt > 1 ? `_${attempt}` : ''}`;
+export const toPhotoSetLabel = (set: PhotoSetRecordType): string =>
+  toPhotoSetPath(set).slice(1).join(' / ');
+
+/**
+ * «Папка» набора в бакете — его путь в галерее при создании: «Исходные фото товара/Джинсы/PK-010».
+ * Переименования её не меняют, поэтому папка с таким путём может уже принадлежать другому набору:
+ * attempt > 1 — следующий свободный вариант, …/PK-010_2.
+ */
+export const toPhotoSetPrefix = (
+  folders: readonly string[],
+  setName: string,
+  attempt = 1,
+): string => [...folders, `${setName}${attempt > 1 ? `_${attempt}` : ''}`].join('/');
 
 export const toPhotoKey = (setPrefix: string, fileName: string): string =>
   `${setPrefix}/${fileName}`;

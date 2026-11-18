@@ -1,11 +1,19 @@
 import { PHOTO_STORAGE_LIMIT_BYTES } from 'constants/gallery';
 import type { AuthUserType } from 'types/auth';
-import type { PhotoSetType, PhotoType, ResultRunType, StorageUsageType } from 'types/gallery';
+import type {
+  CategoryType,
+  PhotoSetType,
+  PhotoType,
+  ResultRunType,
+  StorageUsageType,
+} from 'types/gallery';
 import {
   canDeleteResultRun,
-  canManagePhotoSet,
+  canManageGallery,
 } from '~/modules/gallery/domain/rules/photo-set-access.rule';
+import { toPhotoSetPath } from '~/modules/gallery/domain/rules/photo-set-storage.rule';
 import type {
+  CategoryRecordType,
   PhotoRecordType,
   PhotoSetRecordType,
 } from '~/modules/gallery/domain/types/photo-set.type';
@@ -18,12 +26,22 @@ import type {
 export const toPhotoSet = (set: PhotoSetRecordType, user: AuthUserType): PhotoSetType => ({
   id: set.id,
   name: set.name,
+  section: set.section,
+  categoryId: set.categoryId,
+  wbFolder: set.wbFolder,
+  path: toPhotoSetPath(set),
   ownerLogin: set.ownerLogin,
-  canManage: canManagePhotoSet(user, set),
+  canManage: canManageGallery(user),
   photosCount: set.photosCount,
   totalBytes: set.totalBytes,
   runsCount: set.runsCount,
   createdAt: set.createdAt.toISOString(),
+});
+
+export const toCategory = ({ id, name, setsCount }: CategoryRecordType): CategoryType => ({
+  id,
+  name,
+  setsCount,
 });
 
 /** Ключ в хранилище наружу не отдаётся: файл берётся по ID фото. */

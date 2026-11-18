@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { PHOTO_UPLOAD_BATCH_MAX_FILES } from 'constants/gallery';
 import type {
+  CategoryType,
   PhotoDeletionResultType,
+  PhotoSetLocationType,
   PhotoSetDetailsType,
   PhotoSetsListType,
   PhotoSetType,
@@ -32,6 +34,12 @@ const PNG = Buffer.concat([
   Buffer.from('png'),
 ]);
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('jpeg')]);
+
+/** Подкатегория «Джинсы» — её заводит миграция. */
+const JEANS_ID = '1f3a2685-4c07-4c1f-919f-84c3e03ac2e6';
+const JEANS = { section: 'product', categoryId: JEANS_ID, wbFolder: null } as const;
+/** Папка артикулов джинсов в бакете. */
+const PRODUCT = 'Исходные фото товара/Джинсы';
 
 describe('Gallery API (e2e)', () => {
   let app: NestExpressApplication;
@@ -73,11 +81,17 @@ describe('Gallery API (e2e)', () => {
       res.on('end', () => callback(null, Buffer.concat(chunks)));
     });
 
-  const createSet = async (name: string, who: keyof typeof tokens = 'maria') =>
-    (await as(who).post('/api/photo-sets').send({ name }).expect(201)).body as PhotoSetType;
+  /** Наборы заводит администратор; по умолчанию — артикул в «Исходные фото товара / Джинсы». */
+  const createSet = async (name: string, location: Partial<PhotoSetLocationType> = {}) =>
+    (
+      await as('admin')
+        .post('/api/photo-sets')
+        .send({ ...JEANS, ...location, name })
+        .expect(201)
+    ).body as PhotoSetType;
 
   const upload = async (setId: string, files: [Buffer, string][]) => {
-    let request = as('maria').post(`/api/photo-sets/${setId}/photos`);
+    let request = as('admin').post(`/api/photo-sets/${setId}/photos`);
     for (const [data, name] of files) request = request.attach('files', data, name);
 
     return ((await request.expect(201)).body as PhotosUploadResultType).uploaded;
@@ -112,10 +126,12 @@ describe('Gallery API (e2e)', () => {
       createClient(app).patch(`/api/photo-sets/${id}`).send({ name: 'Зима' }),
       createClient(app).post(`/api/photo-sets/${id}/photos`).attach('files', PNG, 'a.png'),
       createClient(app).get(`/api/photo-sets/${id}/photos/${id}`),
-      createClient(app).delete(`/api/photo-sets/${id}/photos/${id}`),
       createClient(app)
-        .post(`/api/photo-sets/${id}/photos/copy`)
-        .send({ sourceSetId: id, photoIds: [id] }),
+        .post(`/api/photo-sets/${id}/photos/delete`)
+        .send({ photoIds: [id] }),
+      createClient(app).post('/api/photo-set-categories').send({ name: 'Шорты' }),
+      createClient(app).patch(`/api/photo-set-categories/${id}`).send({ name: 'Шорты' }),
+      createClient(app).delete(`/api/photo-set-categories/${id}`),
       createClient(app).post(`/api/photo-sets/${id}/runs/${id}/archive-ticket`),
       createClient(app).delete(`/api/photo-sets/${id}`),
     ];
@@ -123,20 +139,101 @@ describe('Gallery API (e2e)', () => {
     for (const response of await Promise.all(requests)) expect(response.status).toBe(401);
   });
 
-  it('Должен создавать набор с уникальным без учёта регистра названием', async () => {
+  it('Должен создавать набор в папке галереи с уникальным в ней названием', async () => {
     const set = await createSet('Лето 2026');
 
     expect(set).toMatchObject({
       name: 'Лето 2026',
-      ownerLogin: 'maria',
+      ...JEANS,
+      path: ['Исходные фото товара', 'Джинсы', 'Лето 2026'],
+      ownerLogin: 'admin',
       canManage: true,
       photosCount: 0,
       totalBytes: 0,
     });
 
-    const duplicate = await as('ivan').post('/api/photo-sets').send({ name: '  лето 2026 ' });
+    const duplicate = await as('admin')
+      .post('/api/photo-sets')
+      .send({ ...JEANS, name: '  лето 2026 ' });
     expect(duplicate.status).toBe(409);
-    expect(duplicate.body.message).toBe('Набор с таким названием уже есть');
+    expect(duplicate.body.message).toBe('В этой папке уже есть набор с таким названием');
+    // остальные только смотрят
+    expect(
+      (
+        await as('maria')
+          .post('/api/photo-sets')
+          .send({ ...JEANS, name: 'Своё' })
+      ).status,
+    ).toBe(403);
+  });
+
+  it('Должен класть контент WB в «Воронки» и «Обложки» подкатегории — в бакете тем же путём', async () => {
+    const covers = await createSet('Лето 2026', { section: 'wb', wbFolder: 'covers' });
+    await upload(covers.id, [[PNG, 'cover.png']]);
+
+    expect(covers.path).toEqual([
+      'Исходный контент для Вайлдберис',
+      'Джинсы',
+      'Обложки',
+      'Лето 2026',
+    ]);
+    expect(
+      s3.objects.has('Исходный контент для Вайлдберис/Джинсы/Обложки/Лето 2026/cover.png'),
+    ).toBe(true);
+    // в фото товара папок WB нет, а в контенте WB без них нельзя
+    for (const location of [
+      { section: 'wb', wbFolder: null },
+      { section: 'product', wbFolder: 'funnels' },
+    ])
+      expect(
+        (
+          await as('admin')
+            .post('/api/photo-sets')
+            .send({ ...JEANS, ...location, name: 'X' })
+        ).status,
+      ).toBe(400);
+  });
+
+  describe('Подкатегории', () => {
+    const categories = async () =>
+      ((await as('ivan').get('/api/photo-sets')).body as PhotoSetsListType).categories;
+
+    it('Должен показывать заведённые подкатегории всем и менять их только администратору', async () => {
+      expect((await categories()).map(({ name }) => name)).toEqual(
+        expect.arrayContaining(['Водолазки', 'Джинсы', 'Поло']),
+      );
+
+      expect(
+        (await as('maria').post('/api/photo-set-categories').send({ name: 'Шорты' })).status,
+      ).toBe(403);
+      const shorts = (
+        await as('admin').post('/api/photo-set-categories').send({ name: 'Шорты' }).expect(201)
+      ).body as CategoryType;
+      expect(shorts).toMatchObject({ name: 'Шорты', setsCount: 0 });
+      const duplicate = await as('admin').post('/api/photo-set-categories').send({ name: 'шорты' });
+      expect(duplicate.status).toBe(409);
+
+      await as('admin')
+        .patch(`/api/photo-set-categories/${shorts.id}`)
+        .send({ name: 'Шорты летние' })
+        .expect(200);
+      expect((await categories()).find(({ id }) => id === shorts.id)?.name).toBe('Шорты летние');
+
+      await as('admin').delete(`/api/photo-set-categories/${shorts.id}`).expect(204);
+      expect((await categories()).some(({ id }) => id === shorts.id)).toBe(false);
+    });
+
+    it('Должен не удалять подкатегорию, в которой есть наборы', async () => {
+      const skirts = (
+        await as('admin').post('/api/photo-set-categories').send({ name: 'Юбки' }).expect(201)
+      ).body as CategoryType;
+      await createSet('Весна', { categoryId: skirts.id, section: 'wb', wbFolder: 'funnels' });
+
+      const response = await as('admin').delete(`/api/photo-set-categories/${skirts.id}`);
+
+      expect(response.status).toBe(409);
+      expect(response.body.message).toBe('В подкатегории есть наборы');
+    });
   });
 
   it('Должен считать занятое место по фото наборов и файлам генераций из 40 ГБ', async () => {
@@ -168,14 +265,16 @@ describe('Gallery API (e2e)', () => {
     );
 
     // удалили набор — место освободилось вместе с его генерациями
-    await as('maria').delete(`/api/photo-sets/${set.id}`).expect(204);
+    await as('admin').delete(`/api/photo-sets/${set.id}`).expect(204);
     expect(await usageNow()).toEqual(before);
   });
 
   it.each(['../evil', 'a/b', 'CON', 'точка.в.конце', ' ', 'x'.repeat(65)])(
     'Должен отклонять название «%s»: оно станет именем папки',
     async (name) => {
-      const response = await as('maria').post('/api/photo-sets').send({ name });
+      const response = await as('admin')
+        .post('/api/photo-sets')
+        .send({ ...JEANS, name });
 
       expect(response.status).toBe(400);
     },
@@ -184,7 +283,7 @@ describe('Gallery API (e2e)', () => {
   it('Должен загружать фото с кириллическими именами и перечислять не-фото', async () => {
     const set = await createSet('Осень');
 
-    const response = await as('maria')
+    const response = await as('admin')
       .post(`/api/photo-sets/${set.id}/photos`)
       .attach('files', PNG, 'b.png')
       .attach('files', JPEG, 'Фото 1.jpg')
@@ -199,13 +298,13 @@ describe('Gallery API (e2e)', () => {
       { name: 'fake.jpg', reason: 'Файл не похож на изображение PNG, JPEG или WebP' },
     ]);
     expect(result.set).toMatchObject({ photosCount: 2, totalBytes: PNG.length + JPEG.length });
-    expect(s3.objects.get('upload/Осень/Фото 1.jpg')).toEqual({
+    expect(s3.objects.get(`${PRODUCT}/Осень/Фото 1.jpg`)).toEqual({
       body: JPEG,
       contentType: 'image/jpeg',
     });
 
     // повторная загрузка того же файла не дублирует его
-    const again = await as('maria')
+    const again = await as('admin')
       .post(`/api/photo-sets/${set.id}/photos`)
       .attach('files', PNG, 'B.PNG');
     expect(again.body.uploaded).toEqual([]);
@@ -214,9 +313,9 @@ describe('Gallery API (e2e)', () => {
     ]);
   });
 
-  it('Должен показывать наборы и фото всем вошедшим, а менять — только автору', async () => {
+  it('Должен показывать наборы и фото всем вошедшим, а менять — только администратору', async () => {
     const set = await createSet('Зима');
-    await as('maria')
+    await as('admin')
       .post(`/api/photo-sets/${set.id}/photos`)
       .attach('files', JPEG, 'z.jpg')
       .attach('files', PNG, 'a.png')
@@ -224,7 +323,7 @@ describe('Gallery API (e2e)', () => {
 
     const list = (await as('ivan').get('/api/photo-sets').expect(200)).body as PhotoSetsListType;
     expect(list.items.find(({ id }) => id === set.id)).toMatchObject({
-      ownerLogin: 'maria',
+      ownerLogin: 'admin',
       canManage: false,
       photosCount: 2,
     });
@@ -249,30 +348,32 @@ describe('Gallery API (e2e)', () => {
     expect(file.headers['cache-control']).toBe('private, max-age=86400, immutable');
     expect(file.body).toEqual(PNG);
 
-    const upload = await as('ivan')
-      .post(`/api/photo-sets/${set.id}/photos`)
-      .attach('files', PNG, 'c.png');
-    expect(upload.status).toBe(403);
-    expect((await as('ivan').delete(`/api/photo-sets/${set.id}`)).status).toBe(403);
+    for (const who of ['ivan', 'maria'] as const) {
+      const denied = await as(who)
+        .post(`/api/photo-sets/${set.id}/photos`)
+        .attach('files', PNG, 'c.png');
+      expect(denied.status).toBe(403);
+      expect((await as(who).delete(`/api/photo-sets/${set.id}`)).status).toBe(403);
+    }
   });
 
   it('Должен отклонять фото больше 30 МБ и больше 20 файлов за раз', async () => {
     const set = await createSet('Большие');
 
-    const huge = await as('maria')
+    const huge = await as('admin')
       .post(`/api/photo-sets/${set.id}/photos`)
       .attach('files', Buffer.alloc(31 * 1024 * 1024), 'huge.jpg');
     expect(huge.status).toBe(413);
     expect(huge.body.message).toBe('Фото слишком большое');
 
-    let many = as('maria').post(`/api/photo-sets/${set.id}/photos`);
+    let many = as('admin').post(`/api/photo-sets/${set.id}/photos`);
     for (let index = 0; index <= PHOTO_UPLOAD_BATCH_MAX_FILES; index++)
       many = many.attach('files', JPEG, `${index}.jpg`);
     const tooMany = await many;
     expect(tooMany.status).toBe(400);
     expect(tooMany.body.message).toBe('Не удалось принять файлы');
 
-    const empty = await as('maria')
+    const empty = await as('admin')
       .post(`/api/photo-sets/${set.id}/photos`)
       .set('Content-Type', 'multipart/form-data; boundary=x')
       .send('--x--\r\n');
@@ -280,10 +381,10 @@ describe('Gallery API (e2e)', () => {
     expect(empty.body.message).toBe('Не выбрано ни одного файла');
   });
 
-  it('Должен давать администратору удалить чужой набор вместе с папкой', async () => {
+  it('Должен удалять набор вместе с папкой', async () => {
     const set = await createSet('Удаляемый');
     const { uploaded } = (
-      await as('maria')
+      await as('admin')
         .post(`/api/photo-sets/${set.id}/photos`)
         .attach('files', JPEG, 'a.jpg')
         .expect(201)
@@ -291,7 +392,9 @@ describe('Gallery API (e2e)', () => {
 
     await as('admin').delete(`/api/photo-sets/${set.id}`).expect(204);
 
-    expect([...s3.objects.keys()].some((key) => key.startsWith('upload/Удаляемый/'))).toBe(false);
+    expect([...s3.objects.keys()].some((key) => key.startsWith(`${PRODUCT}/Удаляемый/`))).toBe(
+      false,
+    );
     expect((await as('maria').get(`/api/photo-sets/${set.id}`)).status).toBe(404);
     expect(
       (await as('maria').get(`/api/photo-sets/${set.id}/photos/${uploaded[0]!.id}`)).status,
@@ -301,15 +404,17 @@ describe('Gallery API (e2e)', () => {
   });
 
   describe('Переименование набора', () => {
-    it('Должен переименовывать набор автору и администратору, не перенося файлы', async () => {
+    it('Должен переименовывать артикул только администратору, не перенося файлы', async () => {
       const set = await createSet('Черновик');
       const [photo] = await upload(set.id, [[JPEG, 'a.jpg']]);
 
-      const forbidden = await as('ivan').patch(`/api/photo-sets/${set.id}`).send({ name: 'Чужой' });
+      const forbidden = await as('maria')
+        .patch(`/api/photo-sets/${set.id}`)
+        .send({ name: 'Чужой' });
       expect(forbidden.status).toBe(403);
 
       const renamed = (
-        await as('maria')
+        await as('admin')
           .patch(`/api/photo-sets/${set.id}`)
           .send({ name: ' Чистовик ' })
           .expect(200)
@@ -318,7 +423,7 @@ describe('Gallery API (e2e)', () => {
       await as('admin').patch(`/api/photo-sets/${set.id}`).send({ name: 'Чистовик 2' }).expect(200);
 
       // файл на месте и открывается по-прежнему
-      expect(s3.objects.has('upload/Черновик/a.jpg')).toBe(true);
+      expect(s3.objects.has(`${PRODUCT}/Черновик/a.jpg`)).toBe(true);
       await as('maria').get(`/api/photo-sets/${set.id}/photos/${photo!.id}`).expect(200);
       expect(((await as('ivan').get('/api/photo-sets')).body as PhotoSetsListType).items).toEqual(
         expect.arrayContaining([expect.objectContaining({ id: set.id, name: 'Чистовик 2' })]),
@@ -329,31 +434,33 @@ describe('Gallery API (e2e)', () => {
       const first = await createSet('Первый');
       await createSet('Второй');
 
-      const taken = await as('maria').patch(`/api/photo-sets/${first.id}`).send({ name: 'второй' });
+      const taken = await as('admin').patch(`/api/photo-sets/${first.id}`).send({ name: 'второй' });
       expect(taken.status).toBe(409);
-      expect(taken.body.message).toBe('Набор с таким названием уже есть');
+      expect(taken.body.message).toBe('В этой папке уже есть набор с таким названием');
       expect(
-        (await as('maria').patch(`/api/photo-sets/${first.id}`).send({ name: 'a/b' })).status,
+        (await as('admin').patch(`/api/photo-sets/${first.id}`).send({ name: 'a/b' })).status,
       ).toBe(400);
       // своё же название в другом регистре — можно
-      await as('maria').patch(`/api/photo-sets/${first.id}`).send({ name: 'ПЕРВЫЙ' }).expect(200);
+      await as('admin').patch(`/api/photo-sets/${first.id}`).send({ name: 'ПЕРВЫЙ' }).expect(200);
     });
 
     it('Должен класть новый набор со старым названием в свою папку, а не в папку переименованного', async () => {
       const old = await createSet('Папка');
       await upload(old.id, [[JPEG, 'a.jpg']]);
-      await as('maria')
+      await as('admin')
         .patch(`/api/photo-sets/${old.id}`)
         .send({ name: 'Папка старая' })
         .expect(200);
 
       const fresh = await createSet('Папка');
       await upload(fresh.id, [[PNG, 'a.jpg']]);
-      await as('maria').delete(`/api/photo-sets/${fresh.id}`).expect(204);
+      await as('admin').delete(`/api/photo-sets/${fresh.id}`).expect(204);
 
-      // новый набор писал в upload/Папка_2 и удалился вместе с ней — файл старого цел
-      expect(s3.objects.get('upload/Папка/a.jpg')?.body).toEqual(JPEG);
-      expect([...s3.objects.keys()].some((key) => key.startsWith('upload/Папка_2/'))).toBe(false);
+      // новый набор писал в …/Папка_2 и удалился вместе с ней — файл старого цел
+      expect(s3.objects.get(`${PRODUCT}/Папка/a.jpg`)?.body).toEqual(JPEG);
+      expect([...s3.objects.keys()].some((key) => key.startsWith(`${PRODUCT}/Папка_2/`))).toBe(
+        false,
+      );
       expect(
         ((await as('maria').get(`/api/photo-sets/${old.id}`)).body as PhotoSetDetailsType)
           .photosCount,
@@ -361,25 +468,27 @@ describe('Gallery API (e2e)', () => {
     });
   });
 
-  describe('Удаление фото', () => {
-    it('Должен удалять фото вместе с файлом — только автору набора и администратору', async () => {
+  describe('Удаление отобранных фото', () => {
+    it('Должен удалять отобранные фото вместе с файлами — только администратору', async () => {
       const set = await createSet('Удаление фото');
-      const [first, second] = await upload(set.id, [
+      const [first, second, third] = await upload(set.id, [
         [JPEG, 'Кадр 1.jpg'],
         [PNG, 'b.png'],
+        [JPEG, 'c.jpg'],
       ]);
+      const deletePhotos = (who: keyof typeof tokens, photoIds: string[]) =>
+        as(who).post(`/api/photo-sets/${set.id}/photos/delete`).send({ photoIds });
 
-      const foreign = await as('ivan').delete(`/api/photo-sets/${set.id}/photos/${first!.id}`);
-      expect(foreign.status).toBe(403);
+      expect((await deletePhotos('maria', [first!.id])).status).toBe(403);
+      expect((await deletePhotos('admin', [])).status).toBe(400);
 
-      const response = await as('maria')
-        .delete(`/api/photo-sets/${set.id}/photos/${first!.id}`)
-        .expect(200);
-      const result = response.body as PhotoDeletionResultType;
+      const result = (await deletePhotos('admin', [first!.id, third!.id]).expect(200))
+        .body as PhotoDeletionResultType;
       expect(result.set).toMatchObject({ id: set.id, photosCount: 1, totalBytes: PNG.length });
       expect(result.usage.usedBytes).toBeGreaterThan(0);
-      expect(s3.objects.has('upload/Удаление фото/Кадр 1.jpg')).toBe(false);
-      expect(s3.objects.has('upload/Удаление фото/b.png')).toBe(true);
+      expect(s3.objects.has(`${PRODUCT}/Удаление фото/Кадр 1.jpg`)).toBe(false);
+      expect(s3.objects.has(`${PRODUCT}/Удаление фото/c.jpg`)).toBe(false);
+      expect(s3.objects.has(`${PRODUCT}/Удаление фото/b.png`)).toBe(true);
 
       const details = (await as('ivan').get(`/api/photo-sets/${set.id}`))
         .body as PhotoSetDetailsType;
@@ -387,99 +496,8 @@ describe('Gallery API (e2e)', () => {
       expect((await as('maria').get(`/api/photo-sets/${set.id}/photos/${first!.id}`)).status).toBe(
         404,
       );
-      expect(
-        (await as('admin').delete(`/api/photo-sets/${set.id}/photos/${first!.id}`)).status,
-      ).toBe(404);
-      await as('admin').delete(`/api/photo-sets/${set.id}/photos/${second!.id}`).expect(200);
-    });
-  });
-
-  describe('Новый набор из отобранных фото', () => {
-    it('Должен копировать отобранные фото чужого набора в папку своего с теми же именами', async () => {
-      const source = await createSet('Большой набор');
-      const [first, , third] = await upload(source.id, [
-        [JPEG, 'Кадр 1.jpg'],
-        [PNG, 'b.png'],
-        [JPEG, 'c.jpg'],
-      ]);
-      // набор Марии, а компактный собирает Иван — смотреть и брать фото может любой вошедший
-      const target = await createSet('Компактный', 'ivan');
-
-      const response = await as('ivan')
-        .post(`/api/photo-sets/${target.id}/photos/copy`)
-        .send({ sourceSetId: source.id, photoIds: [first!.id, third!.id] })
-        .expect(201);
-
-      const result = response.body as PhotosUploadResultType;
-      expect(result.uploaded.map(({ name }) => name)).toEqual(['Кадр 1.jpg', 'c.jpg']);
-      expect(result.rejected).toEqual([]);
-      expect(result.set).toMatchObject({ photosCount: 2, totalBytes: JPEG.length * 2 });
-      expect(s3.objects.get('upload/Компактный/Кадр 1.jpg')).toEqual(
-        s3.objects.get('upload/Большой набор/Кадр 1.jpg'),
-      );
-      expect(s3.objects.has('upload/Компактный/b.png')).toBe(false);
-      // исходный набор не тронут
-      expect(
-        ((await as('maria').get(`/api/photo-sets/${source.id}`)).body as PhotoSetDetailsType)
-          .photos,
-      ).toHaveLength(3);
-      // копия — самостоятельный файл: удаление в исходном наборе её не задевает
-      await as('maria').delete(`/api/photo-sets/${source.id}/photos/${first!.id}`).expect(200);
-      const copied = (await as('ivan').get(`/api/photo-sets/${target.id}`))
-        .body as PhotoSetDetailsType;
-      const file = await download(
-        createClient(app, ips.ivan)
-          .get(`/api/photo-sets/${target.id}/photos/${copied.photos[0]!.id}`)
-          .set('Authorization', `Bearer ${tokens.ivan}`),
-      );
-      expect(file.body).toEqual(JPEG);
-
-      // повтор — имена заняты; удалённое из исходного набора — не найдено
-      const again = (
-        await as('ivan')
-          .post(`/api/photo-sets/${target.id}/photos/copy`)
-          .send({ sourceSetId: source.id, photoIds: [first!.id, third!.id] })
-          .expect(201)
-      ).body as PhotosUploadResultType;
-      expect(again.uploaded).toEqual([]);
-      expect(again.rejected).toEqual([
-        { name: first!.id, reason: 'Фото больше нет в исходном наборе' },
-        { name: 'c.jpg', reason: 'В наборе уже есть файл с таким именем' },
-      ]);
-    });
-
-    it('Должен копировать только в свой набор, не в тот же и не больше 50 фото за раз', async () => {
-      const source = await createSet('Источник');
-      const [photo] = await upload(source.id, [[JPEG, 'a.jpg']]);
-      const target = await createSet('Цель', 'ivan');
-      const copyTo = (setId: string, who: keyof typeof tokens, photoIds = [photo!.id]) =>
-        as(who)
-          .post(`/api/photo-sets/${setId}/photos/copy`)
-          .send({ sourceSetId: source.id, photoIds });
-
-      expect((await copyTo(target.id, 'maria')).status).toBe(403);
-
-      const same = await copyTo(source.id, 'maria');
-      expect(same.status).toBe(400);
-      expect(same.body.message).toBe('Копировать фото можно только в другой набор');
-
-      expect((await copyTo(target.id, 'ivan', [])).status).toBe(400);
-      expect(
-        (
-          await copyTo(
-            target.id,
-            'ivan',
-            Array.from({ length: 51 }, () => randomUUID()),
-          )
-        ).status,
-      ).toBe(400);
-      expect(
-        (
-          await as('ivan')
-            .post(`/api/photo-sets/${target.id}/photos/copy`)
-            .send({ sourceSetId: randomUUID(), photoIds: [photo!.id] })
-        ).body.message,
-      ).toBe('Набор, из которого копируются фото, не найден');
+      // уже удалённые пропускаются
+      await deletePhotos('admin', [first!.id, second!.id]).expect(200);
     });
   });
 
@@ -557,7 +575,7 @@ describe('Gallery API (e2e)', () => {
     });
 
     it('Должен разрешать удалить генерацию её автору и администратору, но не автору набора', async () => {
-      const set = await createSet('Чужая генерация', 'ivan');
+      const set = await createSet('Чужая генерация');
       const { runId } = await createRun(set.id);
 
       const canDeleteAs = async (who: keyof typeof tokens) =>
@@ -566,7 +584,7 @@ describe('Gallery API (e2e)', () => {
 
       expect(await canDeleteAs('maria')).toBe(true);
       expect(await canDeleteAs('admin')).toBe(true);
-      // набор Ивана, но генерацию запускала Мария — удаляется она вместе с историей
+      // генерацию запускала Мария — удаляют её она и администратор, вместе с историей
       expect(await canDeleteAs('ivan')).toBe(false);
       expect((await as('ivan').get(`/api/photo-sets/${set.id}/runs/${runId}`)).body.canDelete).toBe(
         false,
@@ -574,7 +592,7 @@ describe('Gallery API (e2e)', () => {
     });
 
     it('Должен удалять результаты по одному — архив и набор уже без них', async () => {
-      const set = await createSet('Отбор результатов', 'ivan');
+      const set = await createSet('Отбор результатов');
       const { runId, folder } = await createRun(set.id);
       const { files } = (await as('ivan').get(`/api/photo-sets/${set.id}/runs/${runId}`))
         .body as ResultRunDetailsType;
@@ -588,7 +606,7 @@ describe('Gallery API (e2e)', () => {
       expect(result.run).toMatchObject({ id: runId, filesCount: 1, totalBytes: JPEG.length });
       expect(result.set).toMatchObject({ id: set.id, runsCount: 1 });
       expect(result.usage.usedBytes).toBeGreaterThan(0);
-      expect(s3.objects.has(`upload/Отбор результатов/results/${folder}/a.png`)).toBe(false);
+      expect(s3.objects.has(`${PRODUCT}/Отбор результатов/results/${folder}/a.png`)).toBe(false);
       expect(
         (await as('maria').get(`/api/photo-sets/${set.id}/runs/${runId}/files/${first!.id}`))
           .status,
@@ -641,7 +659,7 @@ describe('Gallery API (e2e)', () => {
       const set = await createSet('Битый');
       const { runId, folder } = await createRun(set.id);
       const { ticket } = await requestTicket(set.id, runId);
-      s3.objects.delete(`upload/Битый/results/${folder}/Кадр 1/Кадр 1_00001_.jpg`);
+      s3.objects.delete(`${PRODUCT}/Битый/results/${folder}/Кадр 1/Кадр 1_00001_.jpg`);
 
       const error = await download(createClient(app).get(archiveUrl(set.id, runId, ticket))).then(
         () => null,
@@ -678,7 +696,10 @@ describe('Gallery API без S3 (e2e)', () => {
     expect(list.body.storageConfigured).toBe(false);
 
     const set = (
-      await http.post('/api/photo-sets').set('Authorization', auth).send({ name: 'Осень' })
+      await http
+        .post('/api/photo-sets')
+        .set('Authorization', auth)
+        .send({ ...JEANS, name: 'Осень' })
     ).body as PhotoSetType;
     const upload = await http
       .post(`/api/photo-sets/${set.id}/photos`)

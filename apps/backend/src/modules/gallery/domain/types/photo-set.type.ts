@@ -1,15 +1,25 @@
+import type { GallerySectionName, WbFolderName } from 'constants/gallery';
 import type { ImageMimeType } from 'constants/images';
 
-/** Набор фото: опись — в БД, файлы — в хранилище под storagePrefix. */
-export interface PhotoSetRecordType {
+/** Где лежит набор: раздел, подкатегория и у контента WB — папка «Воронки» или «Обложки». */
+export interface PhotoSetLocationType {
+  section: GallerySectionName;
+  categoryId: string;
+  wbFolder: WbFolderName | null;
+}
+
+/** Набор фото — артикул или папка контента WB: опись — в БД, файлы — в хранилище под storagePrefix. */
+export interface PhotoSetRecordType extends PhotoSetLocationType {
   id: string;
   name: string;
+  /** Название подкатегории сейчас — для пути в галерее. */
+  categoryName: string;
   ownerId: string;
   /** Ник на момент создания: пользователя могут удалить, а набор останется. */
   ownerLogin: string;
   /**
-   * «Папка» набора в хранилище: upload/<название при создании>. Переименование её не меняет —
-   * файлы не переносятся, а идущие генерации не теряют исходники.
+   * «Папка» набора в хранилище: <раздел>/<подкатегория>/[<папка WB>/]<название> на момент создания.
+   * Переименования её не меняют — файлы не переносятся, а идущие генерации не теряют исходники.
    */
   storagePrefix: string;
   createdAt: Date;
@@ -19,10 +29,17 @@ export interface PhotoSetRecordType {
   runsCount: number;
 }
 
-export type NewPhotoSetType = Pick<
-  PhotoSetRecordType,
-  'name' | 'ownerId' | 'ownerLogin' | 'storagePrefix'
->;
+export type NewPhotoSetType = PhotoSetLocationType &
+  Pick<PhotoSetRecordType, 'name' | 'ownerId' | 'ownerLogin' | 'storagePrefix'>;
+
+/** Подкатегория галереи — общая для обоих разделов. */
+export interface CategoryRecordType {
+  id: string;
+  name: string;
+  createdAt: Date;
+  /** Сколько в ней наборов в обоих разделах: подкатегорию с наборами не удалить. */
+  setsCount: number;
+}
 
 export interface PhotoRecordType {
   id: string;

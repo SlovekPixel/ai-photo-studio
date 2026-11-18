@@ -9,6 +9,13 @@ export const createNameTakenError = () =>
     details: GALLERY_MESSAGES.nameTakenDetails,
   });
 
+export const createCategoryNameTakenError = () =>
+  new ErrorWithDetails({
+    status: HttpStatus.CONFLICT,
+    message: GALLERY_MESSAGES.categoryNameTaken,
+    details: GALLERY_MESSAGES.nameTakenDetails,
+  });
+
 export const createSetFullError = (count: number, adding: number) =>
   new ErrorWithDetails({
     status: HttpStatus.CONFLICT,

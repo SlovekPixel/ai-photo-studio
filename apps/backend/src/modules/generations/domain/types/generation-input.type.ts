@@ -41,13 +41,20 @@ export interface GenerationRequestsType {
   'seedvr2-upscale': UpscaleGenerationType;
 }
 
-/** Запуск, как он ждёт очереди в БД: файлы уже в хранилище, вместо них — ключи. */
+type StoredCoversType = Omit<CoversGenerationType, 'baseImagePhotoId'> & {
+  baseImage: StoredImageType;
+};
+
+/**
+ * Запуск, как он ждёт очереди в БД: файлы уже в хранилище, вместо них — ключи. Изображение формы,
+ * взятое из галереи, к этому времени скопировано к генерации, как и загруженное.
+ */
 export interface StoredInputsType {
-  'nbp-covers': CoversGenerationType & { baseImage: StoredImageType };
-  'gpt-covers': CoversGenerationType & { baseImage: StoredImageType };
+  'nbp-covers': StoredCoversType;
+  'gpt-covers': StoredCoversType;
   'nbp-funnel-adaptive': FunnelAdaptiveGenerationType;
   'gpt-funnel-adaptive': FunnelAdaptiveGenerationType;
-  'nbp-funnel': FunnelGenerationType & {
+  'nbp-funnel': Omit<FunnelGenerationType, 'image1PhotoId' | 'image2PhotoId'> & {
     firstImage: StoredImageType;
     secondImage: StoredImageType | null;
   };

@@ -11,17 +11,19 @@ export const usePhotoSet = (id: string | null) => {
     onError: () => undefined,
   });
 
-  /** Фото удалено: убрать его на месте, без перезапроса списка на тысячи фото. */
-  const forgetPhoto = useMemoizedFn((photoId: string, set: PhotoSetType) =>
+  /** Фото удалены: убрать их на месте, без перезапроса списка на тысячи фото. */
+  const forgetPhotos = useMemoizedFn((photoIds: readonly string[], set: PhotoSetType) => {
+    const gone = new Set(photoIds);
+
     mutate(
       (current) =>
         current && {
           ...current,
           ...set,
-          photos: current.photos.filter((photo) => photo.id !== photoId),
+          photos: current.photos.filter((photo) => !gone.has(photo.id)),
         },
-    ),
-  );
+    );
+  });
 
   /** Удалён результат генерации: у неё новые числа, а без результатов её в галерее больше нет. */
   const updateRun = useMemoizedFn((run: ResultRunType, set: PhotoSetType) =>
@@ -39,5 +41,11 @@ export const usePhotoSet = (id: string | null) => {
   );
 
   // пока грузится другой набор, фото предыдущего не показываем
-  return { photoSet: data?.id === id ? data : undefined, loading, refresh, forgetPhoto, updateRun };
+  return {
+    photoSet: data?.id === id ? data : undefined,
+    loading,
+    refresh,
+    forgetPhotos,
+    updateRun,
+  };
 };

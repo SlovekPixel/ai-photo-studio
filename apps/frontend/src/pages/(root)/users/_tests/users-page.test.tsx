@@ -22,10 +22,19 @@ const user = (login: string, overrides: Partial<UserType> = {}): UserType => ({
   id: `${login}-id`,
   login,
   description: `Описание ${login}`,
+  isAdmin: false,
   createdAt: '2026-10-24T10:00:00.000Z',
   lastLoginAt: null,
   disabledAt: null,
   ...overrides,
+});
+
+// администратор из env: ID — ник, даты создания нет
+const admin = user('admin', {
+  id: 'admin',
+  description: 'Администратор',
+  isAdmin: true,
+  createdAt: null,
 });
 
 const invite = (login: string): InviteType => ({
@@ -62,7 +71,7 @@ describe('Пользователи', () => {
   beforeEach(() => {
     vi.mocked(usersApi.getUsers)
       .mockReset()
-      .mockResolvedValue({ items: [maria, ivan] });
+      .mockResolvedValue({ items: [admin, maria, ivan] });
     vi.mocked(usersApi.getInvites).mockReset().mockResolvedValue({ items: [] });
     vi.mocked(usersApi.disableUser).mockReset();
     vi.mocked(usersApi.enableUser).mockReset();
@@ -115,6 +124,20 @@ describe('Пользователи', () => {
       expect(screen.queryByText('25.10.2026 08:00', { exact: false })).not.toBeInTheDocument();
       // администратор + 2 пользователя
       expect(screen.getByText('Мест занято: 3 из 10')).toBeInTheDocument();
+    });
+
+    it('Должен показывать администратора первым, но не давать выбрать его', async () => {
+      const { user } = await renderUsersPage();
+
+      await screen.findByText('Администратор');
+      const rows = screen.getAllByRole('row');
+      // строка заголовков, затем — администратор
+      expect(rows[1]).toHaveTextContent(/admin.*Администратор.*Активен.*—/);
+      expect(within(rows[1]!).getByRole('radio')).toBeDisabled();
+
+      await user.click(within(rows[1]!).getByText('admin'));
+      expect(screen.getByRole('button', { name: /Заблокировать/ })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /Удалить/ })).toBeDisabled();
     });
 
     it('Должен держать кнопки выключенными, пока пользователь не выбран', async () => {
@@ -241,7 +264,7 @@ describe('Пользователи', () => {
 
     it('Должен выключать форму, когда занято 10 мест из 10', async () => {
       vi.mocked(usersApi.getUsers).mockResolvedValue({
-        items: Array.from({ length: 8 }, (_, index) => user(`user${index}`)),
+        items: [admin, ...Array.from({ length: 8 }, (_, index) => user(`user${index}`))],
       });
       vi.mocked(usersApi.getInvites).mockResolvedValue({ items: [invite('pending')] });
       await renderUsersPage();

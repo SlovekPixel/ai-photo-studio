@@ -20,11 +20,13 @@ export const GALLERY_MESSAGES = {
   setNotFound: 'Набор не найден',
   photoNotFound: 'Фото не найдено',
   photoFileMissing: 'Файл фото пропал из хранилища',
-  nameTaken: 'Набор с таким названием уже есть',
+  nameTaken: 'В этой папке уже есть набор с таким названием',
   nameTakenDetails: 'Названия сравниваются без учёта регистра',
-  notManager: 'Менять набор может только его автор или администратор',
-  copySourceNotFound: 'Набор, из которого копируются фото, не найден',
-  copyToSameSet: 'Копировать фото можно только в другой набор',
+  notManager: 'Менять галерею может только администратор',
+  categoryNotFound: 'Подкатегория не найдена',
+  categoryNameTaken: 'Подкатегория с таким названием уже есть',
+  categoryNotEmpty: 'В подкатегории есть наборы',
+  categoryNotEmptyDetails: 'Сначала удалите её артикулы и папки контента WB',
   noFiles: 'Не выбрано ни одного файла',
   setFull: `В наборе может быть не больше ${PHOTO_SET_MAX_PHOTOS} фото`,
   setFullDetails: (count: number, adding: number) =>
@@ -62,8 +64,7 @@ export const GALLERY_MESSAGES = {
   resultsStorageFullDetails: `На фото и результаты всех наборов — ${PHOTO_STORAGE_LIMIT_GB} ГБ. Удалите ненужные наборы`,
 } as const;
 
-export type PhotoRejectMessageKeyType =
-  PhotoRejectReasonType | 'duplicate' | 'save-failed' | 'source-missing';
+export type PhotoRejectMessageKeyType = PhotoRejectReasonType | 'duplicate' | 'save-failed';
 
 /** Почему файл не попал в набор — текст для списка непринятых файлов. */
 export const PHOTO_REJECT_MESSAGES: Record<PhotoRejectMessageKeyType, string> = {
@@ -73,5 +74,4 @@ export const PHOTO_REJECT_MESSAGES: Record<PhotoRejectMessageKeyType, string> = 
   'name-too-long': `Имя файла длиннее ${PHOTO_FILE_NAME_MAX_LENGTH} символов`,
   duplicate: 'В наборе уже есть файл с таким именем',
   'save-failed': 'Не удалось сохранить файл',
-  'source-missing': 'Фото больше нет в исходном наборе',
 };

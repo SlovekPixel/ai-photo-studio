@@ -17,7 +17,10 @@ interface UsersTableProps {
   onDelete: (id: string) => Promise<void>;
 }
 
-/** Таблица пользователей: выбираем строку — и блокируем, разблокируем или удаляем её. */
+/**
+ * Таблица пользователей: выбираем строку — и блокируем, разблокируем или удаляем её.
+ * Администратор — первой строкой, но не выбирается: его не заблокировать и не удалить.
+ */
 export const UsersTable = ({
   users,
   loading,
@@ -132,8 +135,9 @@ export const UsersTable = ({
           type: 'radio',
           selectedRowKeys: selected ? [selected.id] : [],
           onChange: ([key]) => setSelectedId(key === undefined ? null : String(key)),
+          getCheckboxProps: (user) => ({ disabled: user.isAdmin }),
         }}
-        onRow={(user) => ({ onClick: () => setSelectedId(user.id) })}
+        onRow={(user) => ({ onClick: user.isAdmin ? undefined : () => setSelectedId(user.id) })}
         locale={{ emptyText: 'Пока никого нет — создайте ссылку-приглашение' }}
       />
     </Flex>

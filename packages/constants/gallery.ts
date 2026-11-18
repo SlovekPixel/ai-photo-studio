@@ -1,6 +1,29 @@
 /**
- * Название набора — оно же «папка» его фото в бакете (upload/<название>/), поэтому без точек и слэшей:
- * буквы любого алфавита, цифры, пробел, дефис и подчёркивание; начинается с буквы или цифры,
+ * Разделы галереи — две главные папки. Подкатегории (поло, джинсы…) у них общие:
+ * в фото товара в подкатегории лежат артикулы, в контенте WB — папки «Воронки» и «Обложки».
+ */
+export const GALLERY_SECTIONS = ['product', 'wb'] as const;
+
+export type GallerySectionName = (typeof GALLERY_SECTIONS)[number];
+
+export const GALLERY_SECTION_TITLES: Record<GallerySectionName, string> = {
+  product: 'Исходные фото товара',
+  wb: 'Исходный контент для Вайлдберис',
+};
+
+/** Папки подкатегории в контенте WB — есть у каждой подкатегории сами. */
+export const WB_FOLDERS = ['funnels', 'covers'] as const;
+
+export type WbFolderName = (typeof WB_FOLDERS)[number];
+
+export const WB_FOLDER_TITLES: Record<WbFolderName, string> = {
+  funnels: 'Воронки',
+  covers: 'Обложки',
+};
+
+/**
+ * Название набора (артикула или папки WB) и подкатегории — оно же папка в бакете, поэтому без точек
+ * и слэшей: буквы любого алфавита, цифры, пробел, дефис и подчёркивание; начинается с буквы или цифры,
  * не кончается пробелом. Сравниваются названия без учёта регистра.
  */
 export const PHOTO_SET_NAME_PATTERN = /^[\p{L}\p{N}](?:[\p{L}\p{N} _-]*[\p{L}\p{N}_-])?$/u;
@@ -27,8 +50,5 @@ export const PHOTO_FILE_NAME_MAX_LENGTH = 200;
 export const PHOTO_UPLOAD_BATCH_MAX_FILES = 20;
 export const PHOTO_UPLOAD_BATCH_MAX_BYTES = 64 * 1024 * 1024;
 
-/**
- * Фото другого набора копируются частями по столько: объекты копирует само хранилище,
- * и часть короткая, — так видно ход, а отмена не ждёт сотни копий.
- */
-export const PHOTO_COPY_BATCH_MAX_FILES = 50;
+/** Отобранные фото удаляются частями по столько: каждое — отдельный объект в хранилище. */
+export const PHOTO_DELETE_BATCH_MAX_FILES = 100;

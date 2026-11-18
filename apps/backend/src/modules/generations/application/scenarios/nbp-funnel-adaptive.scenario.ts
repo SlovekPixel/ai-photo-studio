@@ -37,11 +37,17 @@ export class NbpFunnelAdaptiveScenario implements IGenerationScenario<
 
   async prepare({
     firstSetId,
+    firstPhotoIds,
     secondSetId,
+    secondPhotoIds,
     prompt,
   }: StoredInputsType['nbp-funnel-adaptive']): Promise<GenerationPlanType> {
-    const first = await this.inputs.requirePhotoSet(firstSetId, FIRST_SET_MESSAGES);
-    const second = await this.inputs.requirePhotoSet(secondSetId, SECOND_SET_MESSAGES);
+    const first = await this.inputs.requirePhotoSet(firstSetId, FIRST_SET_MESSAGES, firstPhotoIds);
+    const second = await this.inputs.requirePhotoSet(
+      secondSetId,
+      SECOND_SET_MESSAGES,
+      secondPhotoIds,
+    );
 
     // порядок задач — как в Python-версии: фото набора 1, затем все фото набора 2
     const pairs = first.photos.flatMap((firstPhoto) =>

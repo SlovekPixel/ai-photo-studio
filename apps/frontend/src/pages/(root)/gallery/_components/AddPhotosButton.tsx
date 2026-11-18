@@ -1,6 +1,6 @@
 import PlusOutlined from '@ant-design/icons/es/icons/PlusOutlined';
-import { App, Button, Tooltip } from 'antd';
-import { PHOTO_MAX_SIZE_MB, PHOTO_SET_MAX_PHOTOS } from 'constants/gallery';
+import { App, Button } from 'antd';
+import { PHOTO_SET_MAX_PHOTOS } from 'constants/gallery';
 import { IMAGE_EXTENSIONS } from 'constants/images';
 import { type ChangeEvent, useRef } from 'react';
 import type { PhotoSetType, RejectedPhotoType } from 'types/gallery';
@@ -39,7 +39,7 @@ export const AddPhotosButton = ({ set, freeBytes, disabled, onAdd }: AddPhotosBu
     }
     if (set.photosCount + files.length > PHOTO_SET_MAX_PHOTOS) {
       void message.error(
-        `В наборе может быть не больше ${PHOTO_SET_MAX_PHOTOS} фото: сейчас ${set.photosCount}, добавляется ${files.length}`,
+        `В папке может быть не больше ${PHOTO_SET_MAX_PHOTOS} фото: сейчас ${set.photosCount}, добавляется ${files.length}`,
       );
       return;
     }
@@ -61,18 +61,12 @@ export const AddPhotosButton = ({ set, freeBytes, disabled, onAdd }: AddPhotosBu
         multiple
         hidden
         accept={ACCEPT}
-        aria-label="Фото для добавления в набор"
+        aria-label="Фото для добавления"
         onChange={handleChange}
       />
-      <Tooltip title={`PNG, JPEG и WebP до ${PHOTO_MAX_SIZE_MB} МБ; имена в наборе не повторяются`}>
-        <Button
-          icon={<PlusOutlined />}
-          disabled={disabled}
-          onClick={() => inputRef.current?.click()}
-        >
-          Добавить фото
-        </Button>
-      </Tooltip>
+      <Button icon={<PlusOutlined />} disabled={disabled} onClick={() => inputRef.current?.click()}>
+        Добавить фото
+      </Button>
     </>
   );
 };

@@ -2,6 +2,7 @@ import { MAX_USERS } from 'constants/users';
 
 export const USERS_MESSAGES = {
   userNotFound: 'Пользователь не найден',
+  adminDescription: 'Администратор',
   loginReserved: 'Этот ник зарезервирован',
   loginTaken: 'Пользователь с таким ником уже есть',
   inviteExists: 'На этот ник уже есть действующая ссылка',

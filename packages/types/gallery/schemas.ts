@@ -1,44 +1,95 @@
 import {
-  PHOTO_COPY_BATCH_MAX_FILES,
+  GALLERY_SECTIONS,
+  PHOTO_DELETE_BATCH_MAX_FILES,
   PHOTO_SET_NAME_MAX_LENGTH,
   PHOTO_SET_NAME_PATTERN,
   RESERVED_FILE_NAME_PATTERN,
+  WB_FOLDERS,
 } from 'constants/gallery';
 import { GENERATION_WORKFLOWS } from 'constants/generations';
 import { z } from 'zod';
 
-export const photoSetNameSchema = z
-  .string()
-  .trim()
-  // macOS отдаёт ё и й разложенными на букву и знак — одно и то же название пишется одинаково
-  .normalize('NFC')
-  .min(1, 'Введите название набора')
-  .max(PHOTO_SET_NAME_MAX_LENGTH, `Название — не длиннее ${PHOTO_SET_NAME_MAX_LENGTH} символов`)
-  .regex(
-    PHOTO_SET_NAME_PATTERN,
-    'Название — буквы, цифры, пробел, дефис и подчёркивание; в начале буква или цифра',
-  )
-  .refine((name) => !RESERVED_FILE_NAME_PATTERN.test(name), 'Это имя зарезервировано системой')
-  .meta({
-    title: 'Название набора',
-    description:
-      'При создании — оно же «папка» набора в бакете S3: upload/<название>/; переименование папку не меняет. ' +
-      'Не повторяется без учёта регистра',
-    example: 'Осень 2026',
+/** Название папки галереи — набора или подкатегории: оно же папка в бакете. */
+const folderNameSchema = (requiredMessage: string) =>
+  z
+    .string()
+    .trim()
+    // macOS отдаёт ё и й разложенными на букву и знак — одно и то же название пишется одинаково
+    .normalize('NFC')
+    .min(1, requiredMessage)
+    .max(PHOTO_SET_NAME_MAX_LENGTH, `Название — не длиннее ${PHOTO_SET_NAME_MAX_LENGTH} символов`)
+    .regex(
+      PHOTO_SET_NAME_PATTERN,
+      'Название — буквы, цифры, пробел, дефис и подчёркивание; в начале буква или цифра',
+    )
+    .refine((name) => !RESERVED_FILE_NAME_PATTERN.test(name), 'Это имя зарезервировано системой');
+
+export const photoSetNameSchema = folderNameSchema('Введите название').meta({
+  title: 'Название набора — артикул или папка контента WB',
+  description:
+    'При создании — оно же последняя папка пути в бакете; переименование папку не меняет. ' +
+    'В одной папке галереи не повторяется без учёта регистра',
+  example: 'PK-010',
+});
+
+export const categoryNameSchema = folderNameSchema('Введите название подкатегории').meta({
+  title: 'Название подкатегории',
+  description: 'Общее для обоих разделов; без учёта регистра не повторяется',
+  example: 'Джинсы',
+});
+
+export const gallerySectionSchema = z
+  .enum(GALLERY_SECTIONS)
+  .meta({ title: 'Раздел галереи', description: 'product — фото товара, wb — контент для WB' });
+
+export const wbFolderSchema = z.enum(WB_FOLDERS).meta({
+  title: 'Папка подкатегории в контенте WB',
+  description: 'funnels — воронки, covers — обложки',
+});
+
+/** Где лежит набор: раздел, подкатегория и у контента WB — папка «Воронки» или «Обложки». */
+export const photoSetLocationSchema = z
+  .object({
+    section: gallerySectionSchema,
+    categoryId: z.uuid('Некорректный ID подкатегории').meta({ title: 'ID подкатегории' }),
+    wbFolder: wbFolderSchema
+      .nullable()
+      .meta({ description: 'Только у раздела wb — там обязательна; у product — null' }),
+  })
+  .refine(({ section, wbFolder }) => (section === 'wb') === (wbFolder !== null), {
+    message: 'Папка «Воронки» или «Обложки» — только в контенте WB, и там она обязательна',
+    path: ['wbFolder'],
   });
 
-export const createPhotoSetSchema = z.object({ name: photoSetNameSchema });
+export const createPhotoSetSchema = photoSetLocationSchema.safeExtend({ name: photoSetNameSchema });
 
 /** Новое название набора: файлы остаются в прежней «папке» бакета. */
 export const renamePhotoSetSchema = z.object({ name: photoSetNameSchema });
 
+/** Подкатегория: создаётся и переименовывается сразу в обоих разделах. */
+export const categoryBodySchema = z.object({ name: categoryNameSchema });
+
+export const categorySchema = z.object({
+  id: z.uuid().meta({ title: 'ID подкатегории' }),
+  name: z.string().meta({ title: 'Название', example: 'Джинсы' }),
+  setsCount: z.number().int().meta({ title: 'Сколько в ней наборов в обоих разделах' }),
+});
+
 export const photoSetSchema = z.object({
   id: z.uuid().meta({ title: 'ID набора' }),
-  name: z.string().meta({ title: 'Название набора', example: 'Осень 2026' }),
-  ownerLogin: z.string().meta({ title: 'Кто создал', example: 'maria' }),
+  name: z.string().meta({ title: 'Название набора', example: 'PK-010' }),
+  section: gallerySectionSchema,
+  categoryId: z.uuid().meta({ title: 'ID подкатегории' }),
+  wbFolder: wbFolderSchema.nullable(),
+  path: z.array(z.string()).meta({
+    title: 'Путь в галерее',
+    description: 'Раздел, подкатегория, папка WB и название набора',
+    example: ['Исходные фото товара', 'Джинсы', 'PK-010'],
+  }),
+  ownerLogin: z.string().meta({ title: 'Кто создал', example: 'admin' }),
   canManage: z.boolean().meta({
-    title: 'Может ли текущий пользователь догружать фото, переименовать и удалить набор',
-    description: 'Автор набора и администратор',
+    title: 'Может ли текущий пользователь догружать и удалять фото, переименовать и удалить набор',
+    description: 'Только администратор; остальные смотрят',
   }),
   photosCount: z.number().int().meta({ title: 'Сколько фото' }),
   totalBytes: z.number().int().meta({ title: 'Объём фото, байт' }),
@@ -53,6 +104,7 @@ export const storageUsageSchema = z.object({
 
 export const photoSetsListSchema = z.object({
   items: z.array(photoSetSchema),
+  categories: z.array(categorySchema).meta({ title: 'Подкатегории по названию' }),
   usage: storageUsageSchema,
   storageConfigured: z.boolean().meta({
     title: 'Настроено ли хранилище S3',
@@ -108,16 +160,16 @@ export const resultRunArchiveTicketSchema = z.object({
   expiresAt: z.iso.datetime().meta({ title: 'До какого момента действует пропуск' }),
 });
 
-export const copyPhotosSchema = z.object({
-  sourceSetId: z.uuid('Некорректный ID набора').meta({ title: 'Из какого набора' }),
+/** Отобранные фото набора — на удаление. */
+export const deletePhotosSchema = z.object({
   photoIds: z
     .array(z.uuid('Некорректный ID фото'))
     .min(1, 'Не выбрано ни одного фото')
     .max(
-      PHOTO_COPY_BATCH_MAX_FILES,
-      `За один запрос — не больше ${PHOTO_COPY_BATCH_MAX_FILES} фото`,
+      PHOTO_DELETE_BATCH_MAX_FILES,
+      `За один запрос — не больше ${PHOTO_DELETE_BATCH_MAX_FILES} фото`,
     )
-    .meta({ title: 'Какие фото копировать' }),
+    .meta({ title: 'Какие фото удалить' }),
 });
 
 export const rejectedPhotoSchema = z.object({

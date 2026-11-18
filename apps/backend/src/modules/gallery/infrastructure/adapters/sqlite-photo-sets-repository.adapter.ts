@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { StatementSync } from 'node:sqlite';
 import { Injectable } from '@nestjs/common';
+import { GALLERY_SECTIONS, WB_FOLDERS } from 'constants/gallery';
 import { IMAGE_MIME_TYPES } from 'constants/images';
 import { z } from 'zod';
 import { SqliteDatabase } from '~/core/database/infrastructure/sqlite-database';
@@ -21,6 +22,10 @@ import type {
 
 const photoSetRowSchema = z.object({
   id: z.string(),
+  section: z.enum(GALLERY_SECTIONS),
+  category_id: z.string(),
+  category_name: z.string(),
+  wb_folder: z.union([z.literal(''), z.enum(WB_FOLDERS)]),
   name: z.string(),
   owner_id: z.string(),
   owner_login: z.string(),
@@ -49,6 +54,10 @@ const toPhotoSet = (row: unknown): PhotoSetRecordType => {
 
   return {
     id: set.id,
+    section: set.section,
+    categoryId: set.category_id,
+    categoryName: set.category_name,
+    wbFolder: set.wb_folder || null,
     name: set.name,
     ownerId: set.owner_id,
     ownerLogin: set.owner_login,
@@ -79,10 +88,12 @@ const toPhotoOrNull = (row: unknown) => (row === undefined ? null : toPhoto(row)
 
 // число фото и объём считаются по описи, отдельно их не храним — не разойдутся
 const SELECT_SETS_WITH_TOTALS = `
-  SELECT s.*, count(p.id) AS photos_count, coalesce(sum(p.size), 0) AS total_bytes,
+  SELECT s.*, c.name AS category_name, count(p.id) AS photos_count,
+    coalesce(sum(p.size), 0) AS total_bytes,
     (SELECT count(*) FROM result_runs r WHERE r.set_id = s.id
        AND EXISTS (SELECT 1 FROM result_files f WHERE f.run_id = r.id AND f.kind = 'result')) AS runs_count
   FROM photo_sets s
+  JOIN gallery_categories c ON c.id = s.category_id
   LEFT JOIN photos p ON p.set_id = s.id
 `;
 
@@ -94,7 +105,8 @@ export const SELECT_USED_BYTES = `
 
 /**
  * Таблицы photo_sets и photos в SQLite. Фото удаляются вместе с набором (ON DELETE CASCADE).
- * Название и «папка» набора уникальны по ключам в нижнем регистре: COLLATE NOCASE не знает кириллицы.
+ * Название набора уникально в его папке галереи, «папка» в хранилище — у всех; ключи — в нижнем регистре:
+ * COLLATE NOCASE не знает кириллицы. Папка WB у фото товара — '' (NULL в UNIQUE не совпадают).
  */
 @Injectable()
 export class SqlitePhotoSetsRepositoryAdapter implements IPhotoSetsRepositoryPort {
@@ -102,11 +114,13 @@ export class SqlitePhotoSetsRepositoryAdapter implements IPhotoSetsRepositoryPor
   private readonly selectByIdStatement: StatementSync;
   private readonly selectIdByNameStatement: StatementSync;
   private readonly selectIdByPrefixStatement: StatementSync;
+  private readonly selectCategoryStatement: StatementSync;
   private readonly insertSetStatement: StatementSync;
   private readonly renameSetStatement: StatementSync;
   private readonly deleteSetStatement: StatementSync;
   private readonly selectPhotosStatement: StatementSync;
   private readonly selectPhotoStatement: StatementSync;
+  private readonly selectPhotoByIdStatement: StatementSync;
   private readonly selectPhotoByNameStatement: StatementSync;
   private readonly countSetPhotosStatement: StatementSync;
   private readonly sumSizesStatement: StatementSync;
@@ -120,18 +134,23 @@ export class SqlitePhotoSetsRepositoryAdapter implements IPhotoSetsRepositoryPor
     this.selectByIdStatement = database.prepare(
       `${SELECT_SETS_WITH_TOTALS} WHERE s.id = :id GROUP BY s.id`,
     );
-    this.selectIdByNameStatement = database.prepare(
-      'SELECT id FROM photo_sets WHERE name_key = :nameKey',
-    );
+    this.selectIdByNameStatement = database.prepare(`
+      SELECT id FROM photo_sets
+      WHERE section = :section AND category_id = :categoryId AND wb_folder = :wbFolder
+        AND name_key = :nameKey
+    `);
     this.selectIdByPrefixStatement = database.prepare(
       'SELECT id FROM photo_sets WHERE storage_prefix_key = :prefixKey',
     );
+    this.selectCategoryStatement = database.prepare(
+      'SELECT id FROM gallery_categories WHERE id = :categoryId',
+    );
     // занятые название и папка проверяются в той же транзакции: решение принимает use-case
     this.insertSetStatement = database.prepare(`
-      INSERT INTO photo_sets
-        (id, name, name_key, owner_id, owner_login, storage_prefix, storage_prefix_key, created_at)
-      VALUES (:id, :name, :nameKey, :ownerId, :ownerLogin, :storagePrefix, :prefixKey, :createdAt)
-      RETURNING *, 0 AS photos_count, 0 AS total_bytes, 0 AS runs_count
+      INSERT INTO photo_sets (id, section, category_id, wb_folder, name, name_key,
+        owner_id, owner_login, storage_prefix, storage_prefix_key, created_at)
+      VALUES (:id, :section, :categoryId, :wbFolder, :name, :nameKey,
+        :ownerId, :ownerLogin, :storagePrefix, :prefixKey, :createdAt)
     `);
     this.renameSetStatement = database.prepare(
       'UPDATE photo_sets SET name = :name, name_key = :nameKey WHERE id = :id',
@@ -144,6 +163,7 @@ export class SqlitePhotoSetsRepositoryAdapter implements IPhotoSetsRepositoryPor
     this.selectPhotoStatement = database.prepare(
       'SELECT * FROM photos WHERE set_id = :setId AND id = :id',
     );
+    this.selectPhotoByIdStatement = database.prepare('SELECT * FROM photos WHERE id = :id');
     this.selectPhotoByNameStatement = database.prepare(
       'SELECT id FROM photos WHERE set_id = :setId AND name_key = :nameKey',
     );
@@ -168,42 +188,59 @@ export class SqlitePhotoSetsRepositoryAdapter implements IPhotoSetsRepositoryPor
   }
 
   async create({
+    section,
+    categoryId,
+    wbFolder,
     name,
     ownerId,
     ownerLogin,
     storagePrefix,
   }: NewPhotoSetType): Promise<CreatePhotoSetResultType> {
     return this.database.transaction((): CreatePhotoSetResultType => {
+      const location = { section, categoryId, wbFolder: wbFolder ?? '' };
       const nameKey = toNameKey(name);
       const prefixKey = toNameKey(storagePrefix);
 
-      if (this.selectIdByNameStatement.get({ nameKey }) !== undefined) return 'name-taken';
+      if (this.selectCategoryStatement.get({ categoryId }) === undefined)
+        return 'category-not-found';
+      if (this.selectIdByNameStatement.get({ ...location, nameKey }) !== undefined)
+        return 'name-taken';
       if (this.selectIdByPrefixStatement.get({ prefixKey }) !== undefined) return 'prefix-taken';
 
-      return toPhotoSet(
-        this.insertSetStatement.get({
-          id: randomUUID(),
-          name,
-          nameKey,
-          ownerId,
-          ownerLogin,
-          storagePrefix,
-          prefixKey,
-          createdAt: Date.now(),
-        }),
-      );
+      const id = randomUUID();
+      this.insertSetStatement.run({
+        id,
+        ...location,
+        name,
+        nameKey,
+        ownerId,
+        ownerLogin,
+        storagePrefix,
+        prefixKey,
+        createdAt: Date.now(),
+      });
+
+      // с названием подкатегории и пустыми итогами
+      return toPhotoSet(this.selectByIdStatement.get({ id }));
     });
   }
 
   async rename(id: string, name: string): Promise<RenamePhotoSetResultType> {
     return this.database.transaction((): RenamePhotoSetResultType => {
+      const current = toPhotoSetOrNull(this.selectByIdStatement.get({ id }));
+      if (!current) return 'set-not-found';
+
       const nameKey = toNameKey(name);
-      const holder = this.selectIdByNameStatement.get({ nameKey });
+      const holder = this.selectIdByNameStatement.get({
+        section: current.section,
+        categoryId: current.categoryId,
+        wbFolder: current.wbFolder ?? '',
+        nameKey,
+      });
 
       // своё же название в другом регистре — не занято
       if (holder !== undefined && idRowSchema.parse(holder).id !== id) return 'name-taken';
-      if (Number(this.renameSetStatement.run({ id, name, nameKey }).changes) === 0)
-        return 'set-not-found';
+      this.renameSetStatement.run({ id, name, nameKey });
 
       return toPhotoSet(this.selectByIdStatement.get({ id }));
     });
@@ -219,6 +256,10 @@ export class SqlitePhotoSetsRepositoryAdapter implements IPhotoSetsRepositoryPor
 
   async findPhoto(setId: string, photoId: string): Promise<PhotoRecordType | null> {
     return toPhotoOrNull(this.selectPhotoStatement.get({ setId, id: photoId }));
+  }
+
+  async findPhotoById(photoId: string): Promise<PhotoRecordType | null> {
+    return toPhotoOrNull(this.selectPhotoByIdStatement.get({ id: photoId }));
   }
 
   async addPhotos(

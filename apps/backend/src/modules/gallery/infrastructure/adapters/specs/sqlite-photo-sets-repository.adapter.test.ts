@@ -11,11 +11,19 @@ import { createConfigStub } from '~/shared/test-utils/create-config-stub';
 
 const LIMITS: PhotoSetsLimitsType = { maxTotalBytes: 1000, maxPhotosPerSet: 3 };
 
-const newSet = (name: string): NewPhotoSetType => ({
+/** Подкатегории, которые заводит миграция. */
+const JEANS_ID = '1f3a2685-4c07-4c1f-919f-84c3e03ac2e6';
+const POLO_ID = '5205f440-f1ce-4b6d-97af-f89c8217095d';
+
+const newSet = (name: string, overrides: Partial<NewPhotoSetType> = {}): NewPhotoSetType => ({
+  section: 'product',
+  categoryId: JEANS_ID,
+  wbFolder: null,
   name,
-  ownerId: 'maria-id',
-  ownerLogin: 'maria',
-  storagePrefix: `upload/${name}`,
+  ownerId: 'admin',
+  ownerLogin: 'admin',
+  storagePrefix: `Исходные фото товара/Джинсы/${name}`,
+  ...overrides,
 });
 
 const newPhoto = (name: string, size = 100): NewPhotoType => ({
@@ -47,6 +55,7 @@ describe('SqlitePhotoSetsRepositoryAdapter', () => {
     expect(set).toEqual({
       id: expect.stringMatching(/^[0-9a-f-]{36}$/),
       ...newSet('Осень'),
+      categoryName: 'Джинсы',
       createdAt: expect.any(Date),
       photosCount: 0,
       totalBytes: 0,
@@ -54,6 +63,28 @@ describe('SqlitePhotoSetsRepositoryAdapter', () => {
     });
     await expect(repository.create(newSet('ОСЕНЬ'))).resolves.toBe('name-taken');
     await expect(repository.findById(set.id)).resolves.toEqual(set);
+  });
+
+  it('Должен считать название уникальным только в своей папке галереи', async () => {
+    await createSet('PK-010');
+
+    // другая подкатегория и папки контента WB — другие папки
+    await expect(
+      repository.create(newSet('PK-010', { categoryId: POLO_ID, storagePrefix: 'p/PK-010' })),
+    ).resolves.toMatchObject({ categoryName: 'Поло' });
+    await expect(
+      repository.create(
+        newSet('PK-010', { section: 'wb', wbFolder: 'covers', storagePrefix: 'c/PK-010' }),
+      ),
+    ).resolves.toMatchObject({ section: 'wb', wbFolder: 'covers' });
+    await expect(
+      repository.create(
+        newSet('pk-010', { section: 'wb', wbFolder: 'covers', storagePrefix: 'c2/PK-010' }),
+      ),
+    ).resolves.toBe('name-taken');
+    await expect(
+      repository.create(newSet('Лето', { categoryId: '0b9d6a3e-6f3c-4a59-9a8f-2f8f7f0d1c11' })),
+    ).resolves.toBe('category-not-found');
   });
 
   it('Должен переименовывать набор, не трогая его папку, и не отдавать занятое название', async () => {
@@ -77,14 +108,19 @@ describe('SqlitePhotoSetsRepositoryAdapter', () => {
     const autumn = await createSet('Осень');
     await repository.rename(autumn.id, 'Зима');
 
-    // название свободно, а папка upload/Осень всё ещё у переименованного набора — без учёта регистра
-    await expect(repository.create(newSet('ОСЕНЬ'))).resolves.toBe('prefix-taken');
+    // название свободно, а папка …/Осень всё ещё у переименованного набора — без учёта регистра
     await expect(
-      repository.create({ ...newSet('Осень'), storagePrefix: 'upload/Осень_2' }),
-    ).resolves.toMatchObject({ name: 'Осень', storagePrefix: 'upload/Осень_2' });
+      repository.create(newSet('ОСЕНЬ', { storagePrefix: 'Исходные фото товара/Джинсы/ОСЕНЬ' })),
+    ).resolves.toBe('prefix-taken');
+    await expect(
+      repository.create(newSet('Осень', { storagePrefix: 'Исходные фото товара/Джинсы/Осень_2' })),
+    ).resolves.toMatchObject({
+      name: 'Осень',
+      storagePrefix: 'Исходные фото товара/Джинсы/Осень_2',
+    });
     await expect(repository.findById(autumn.id)).resolves.toMatchObject({
       name: 'Зима',
-      storagePrefix: 'upload/Осень',
+      storagePrefix: 'Исходные фото товара/Джинсы/Осень',
     });
   });
 

@@ -7,27 +7,34 @@ import {
 } from 'constants/generations';
 import type { PhotoSetType } from 'types/gallery';
 import type { GenerationJobType, UpscaleGenerationType } from 'types/generations';
+import type { GenerationDraftType } from '~/helpers/generationDraft';
 import { startUpscale } from '../../_api';
 import { photoSetRules } from '../../_constants';
+import { draftValues, resetPickedPhotos } from '../../_helpers/draftValues';
 import { PhotoSetSelect } from '../PhotoSetSelect';
+import { PickedPhotosField } from '../PickedPhotosField';
 import { StartButton } from './StartButton';
 
 interface UpscaleFormProps {
   photoSets: PhotoSetType[];
   photoSetsLoading: boolean;
+  /** Фото, отправленные из галереи. */
+  draft: GenerationDraftType | null;
   disabled: boolean;
   onStarted: (job: GenerationJobType) => void;
 }
 
 const INITIAL_VALUES: Partial<UpscaleGenerationType> = { width: UPSCALE_DEFAULT_WIDTH };
 
-/** Апскейл SeedVR2: каждое фото набора до минимальной ширины. */
+/** Апскейл SeedVR2: каждое фото набора — или только отобранные — до минимальной ширины. */
 export const UpscaleForm = ({
   photoSets,
   photoSetsLoading,
+  draft,
   disabled,
   onStarted,
 }: UpscaleFormProps) => {
+  const [form] = Form.useForm<UpscaleGenerationType>();
   const { run, loading } = useRequest(startUpscale, {
     manual: true,
     onSuccess: onStarted,
@@ -37,17 +44,20 @@ export const UpscaleForm = ({
 
   return (
     <Form<UpscaleGenerationType>
+      form={form}
       name="seedvr2-upscale"
       layout="vertical"
       requiredMark={false}
       disabled={disabled}
-      initialValues={INITIAL_VALUES}
+      initialValues={{ ...INITIAL_VALUES, ...draftValues(draft) }}
+      onValuesChange={(changed) => resetPickedPhotos(form, changed)}
       onFinish={run}
     >
       <Form.Item
         name="setId"
         label="Набор с исходными изображениями"
         rules={photoSetRules('Выберите набор с фотографиями')}
+        extra={<PickedPhotosField name="photoIds" />}
       >
         <PhotoSetSelect sets={photoSets} loading={photoSetsLoading} />
       </Form.Item>

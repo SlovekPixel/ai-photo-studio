@@ -21,36 +21,24 @@ interface WordingType {
   close: string;
 }
 
-const newSetLeftover = (what: string) => (setName: string, setId: string | null) =>
-  setId ? `Набор «${setName}» остался ${what} — удалите его, если он не нужен` : 'Набор не создан';
-
 const WORDING: Record<UploadActionType, WordingType> = {
   upload: {
     cancelled: 'Загрузка отменена',
     failed: 'Загрузка прервалась',
-    done: (setName, counted) => `Набор «${setName}» загружен: ${counted}`,
+    done: (setName, counted) => `Загружено в «${setName}»: ${counted}`,
     nothing: 'Ни одно фото не принято',
-    leftover: newSetLeftover('с загруженными фото'),
-    nothingHint: 'Набор не создан',
+    leftover: (setName, setId) =>
+      setId ? `Загруженные фото остались в «${setName}»` : 'Ничего не сохранено',
+    nothingHint: 'Ничего не сохранено',
     rejected: 'Не приняты',
     close: 'Закрыть итог загрузки',
-  },
-  copy: {
-    cancelled: 'Копирование отменено',
-    failed: 'Копирование прервалось',
-    done: (setName, counted) => `Набор «${setName}» собран: ${counted}`,
-    nothing: 'Ни одно фото не скопировано',
-    leftover: newSetLeftover('со скопированными фото'),
-    nothingHint: 'Набор не создан',
-    rejected: 'Не скопированы',
-    close: 'Закрыть итог копирования',
   },
   append: {
     cancelled: 'Добавление отменено',
     failed: 'Добавление прервалось',
     done: (setName, counted) => `Добавлено в «${setName}»: ${counted}`,
     nothing: 'Ни одно фото не добавлено',
-    leftover: () => 'Фото, которые успели загрузиться, остались в наборе',
+    leftover: () => 'Загруженные фото остались',
     rejected: 'Не добавлены',
     close: 'Закрыть итог добавления',
   },
@@ -79,7 +67,7 @@ const describeOutcome = ({
   return { type: 'success', title: words.done(setName, `${uploaded} фото`) };
 };
 
-/** Итог загрузки, копирования или добавления: сколько принято и почему не приняты остальные. */
+/** Итог загрузки или добавления: сколько принято и почему не приняты остальные. */
 export const UploadReport = ({ report, onClose }: UploadReportProps) => {
   const { type, title, hint } = describeOutcome(report);
   const words = WORDING[report.action];

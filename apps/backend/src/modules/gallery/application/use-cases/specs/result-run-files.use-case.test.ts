@@ -24,6 +24,10 @@ const ADMIN: AuthUserType = { id: 'admin', login: 'admin', isAdmin: true };
 const SET: PhotoSetRecordType = {
   id: 'set-id',
   name: 'Осень',
+  section: 'product',
+  categoryId: 'category-id',
+  categoryName: 'Джинсы',
+  wbFolder: null,
   ownerId: IVAN.id,
   ownerLogin: 'ivan',
   storagePrefix: 'upload/Осень',

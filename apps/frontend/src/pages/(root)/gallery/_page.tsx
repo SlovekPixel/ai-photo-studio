@@ -1,19 +1,69 @@
+import DeleteOutlined from '@ant-design/icons/es/icons/DeleteOutlined';
+import EditOutlined from '@ant-design/icons/es/icons/EditOutlined';
+import MoreOutlined from '@ant-design/icons/es/icons/MoreOutlined';
+import PlusOutlined from '@ant-design/icons/es/icons/PlusOutlined';
+import UploadOutlined from '@ant-design/icons/es/icons/UploadOutlined';
 import { useLatest } from 'ahooks';
-import { Alert, App, Card, Col, Empty, Flex, Row, Spin, Typography } from 'antd';
+import {
+  Alert,
+  App,
+  Breadcrumb,
+  Button,
+  Card,
+  Col,
+  Dropdown,
+  Flex,
+  type MenuProps,
+  Row,
+  Spin,
+  Typography,
+} from 'antd';
+import { type GallerySectionName, PHOTO_DELETE_BATCH_MAX_FILES } from 'constants/gallery';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import type { PhotoSetType, PhotoType, RejectedPhotoType } from 'types/gallery';
-import { deleteGeneration, deletePhoto, deleteResultFile, renamePhotoSet } from './_api';
+import type {
+  CategoryType,
+  PhotoSetLocationType,
+  PhotoSetType,
+  PhotoType,
+  RejectedPhotoType,
+  ResultRunType,
+} from 'types/gallery';
+import { useIsAdmin } from '~/hooks/useIsAdmin';
+import { Link } from '~/router/router';
+import {
+  createCategory,
+  createPhotoSet,
+  deleteCategory,
+  deleteGeneration,
+  deletePhotos,
+  deleteResultFile,
+  renameCategory,
+  renamePhotoSet,
+} from './_api';
 import { AddPhotosButton } from './_components/AddPhotosButton';
-import { NewPhotoSetForm } from './_components/NewPhotoSetForm';
-import { PhotoSelectionBar } from './_components/PhotoSelectionBar';
-import { PhotoSetPicker } from './_components/PhotoSetPicker';
-import { PhotoViewer } from './_components/PhotoViewer';
-import { RenamePhotoSetButton } from './_components/RenamePhotoSetButton';
-import { StorageUsage } from './_components/StorageUsage';
+import { FolderTiles } from './_components/FolderTiles';
+import { FolderTree } from './_components/FolderTree';
+import { NameModal } from './_components/NameModal';
+import { PhotoGrid } from './_components/PhotoGrid';
+import { SelectionBar } from './_components/SelectionBar';
+import { SendToGenerationModal } from './_components/SendToGenerationModal';
 import { UploadProgress } from './_components/UploadProgress';
 import { UploadReport } from './_components/UploadReport';
+import { UploadSetModal } from './_components/UploadSetModal';
 import { ViewSourcePicker } from './_components/ViewSourcePicker';
 import { toFilesPath } from './_helpers/filesPath';
+import {
+  ancestorsOf,
+  childrenOf,
+  folderFromParams,
+  folderKey,
+  folderTitle,
+  folderToParams,
+  type GalleryFolderType,
+  ROOT_FOLDER,
+  uploadLocationOf,
+} from './_helpers/galleryFolders';
 import { usePhotoSelection } from './_hooks/usePhotoSelection';
 import { usePhotoSet } from './_hooks/usePhotoSet';
 import { usePhotoSets } from './_hooks/usePhotoSets';
@@ -21,173 +71,344 @@ import { usePhotoSetUpload } from './_hooks/usePhotoSetUpload';
 import { useResultRun } from './_hooks/useResultRun';
 import { useRunArchiveDownload } from './_hooks/useRunArchiveDownload';
 
+/** Открытое окно: имя подкатегории или набора, загрузка набора, отправка в генерацию. */
+type DialogType =
+  | { kind: 'newCategory' }
+  | { kind: 'renameCategory'; category: CategoryType }
+  | { kind: 'renameSet'; set: PhotoSetType }
+  | { kind: 'upload'; folder: GalleryFolderType; location: PhotoSetLocationType }
+  | { kind: 'send' };
+
+interface OpenOptionsType {
+  runId?: string | null;
+  /** Папки больше нет — шаг назад в браузере не должен вести в неё. */
+  replace?: boolean;
+}
+
+const NO_PHOTOS: PhotoType[] = [];
+const TREE_CARD_STYLES = { body: { maxHeight: 'calc(100vh - 120px)', overflow: 'auto' } };
+
 const Loading = () => (
   <Flex justify="center">
     <Spin />
   </Flex>
 );
 
+const folderHref = (folder: GalleryFolderType) => ({
+  pathname: '/gallery' as const,
+  search: `?${folderToParams(folder).toString()}`,
+});
+
+const menuItems = (onRename: () => void, onDelete: () => void): MenuProps['items'] => [
+  { key: 'rename', icon: <EditOutlined />, label: 'Переименовать', onClick: onRename },
+  { key: 'delete', icon: <DeleteOutlined />, label: 'Удалить', danger: true, onClick: onDelete },
+];
+
+const MoreMenu = ({ items }: { items: MenuProps['items'] }) => (
+  <Dropdown menu={{ items }} trigger={['click']}>
+    <Button icon={<MoreOutlined />} aria-label="Ещё" />
+  </Dropdown>
+);
+
 export const GalleryPage = () => {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
+  const isAdmin = useIsAdmin();
   const photoSets = usePhotoSets();
-  // выбранный набор и генерация — в адресе: ссылка из хода генерации открывает её результаты
+  const { categories, sets } = photoSets;
+  // открытая папка и генерация — в адресе: «назад» в браузере ведёт в прежнюю папку,
+  // а ссылка из хода генерации открывает её результаты
   const [searchParams, setSearchParams] = useSearchParams();
-  const selectedId = searchParams.get('set');
-  // выбранный набор могли удалить — тогда выбор пропадает сам
-  const selected = photoSets.sets.find(({ id }) => id === selectedId) ?? null;
-  const selectedIdRef = useLatest(selected?.id ?? null);
-  const details = usePhotoSet(selected?.id ?? null);
+  const folder = folderFromParams(searchParams, categories, sets);
+  const openSet = folder.kind === 'set' ? folder.set : null;
+  const openSetIdRef = useLatest(openSet?.id ?? null);
+  const details = usePhotoSet(openSet?.id ?? null);
   // генерацию из адреса ищем среди генераций набора: чужая или удалённая не откроется
   const selectedRun =
     details.photoSet?.runs.find(({ id }) => id === searchParams.get('run')) ?? null;
-  const resultRun = useResultRun(selected?.id ?? null, selectedRun?.id ?? null);
+  const resultRun = useResultRun(openSet?.id ?? null, selectedRun?.id ?? null);
   const archive = useRunArchiveDownload();
-  const selection = usePhotoSelection(selected?.id ?? null, details.photoSet?.photos ?? []);
+  const shownPhotos = selectedRun
+    ? (resultRun.run?.files ?? NO_PHOTOS)
+    : (details.photoSet?.photos ?? NO_PHOTOS);
+  const viewScope = openSet ? `${openSet.id}:${selectedRun?.id ?? 'photos'}` : null;
+  const selection = usePhotoSelection(viewScope, shownPhotos);
   const upload = usePhotoSetUpload({
     onSetChanged: photoSets.upsert,
     onSetDeleted: photoSets.forget,
   });
+  const [dialog, setDialog] = useState<DialogType | null>(null);
+  const closeDialog = () => setDialog(null);
 
-  const select = (setId: string | null, runId: string | null = null) => {
-    const params = new URLSearchParams();
-    if (setId) params.set('set', setId);
-    if (setId && runId) params.set('run', runId);
+  const open = (target: GalleryFolderType, { runId = null, replace }: OpenOptionsType = {}) => {
+    const params = folderToParams(target);
+    if (target.kind === 'set' && runId) params.set('run', runId);
 
-    setSearchParams(params, { replace: true });
+    setSearchParams(params, { replace });
+  };
+  const parentOf = (target: GalleryFolderType) =>
+    ancestorsOf(target, categories).at(-1) ?? ROOT_FOLDER;
+
+  const freeBytes = photoSets.usage.limitBytes - photoSets.usage.usedBytes;
+  const uploadDisabled = upload.progress !== null || !photoSets.storageConfigured;
+
+  const handleCreateCategory = async (name: string) => {
+    await createCategory({ name });
+    await photoSets.refreshAfterCategoryChange();
   };
 
-  const handleUpload = async (name: string, files: File[]) => {
-    const report = await upload.start(name, files);
-    if (!report.setId) return;
-
-    // загруженный набор сразу открывается; если его открыли ещё во время загрузки — дочитываем фото
-    if (selectedIdRef.current === report.setId) details.refresh();
-    else select(report.setId);
+  const handleRenameCategory = async (category: CategoryType, name: string) => {
+    await renameCategory(category.id, { name });
+    await photoSets.refreshAfterCategoryChange();
   };
 
-  const handleDelete = async (set: PhotoSetType) => {
-    await photoSets.remove(set.id);
-    select(null);
-    void message.success(`Набор «${set.name}» удалён`);
-  };
+  const confirmDeleteCategory = (section: GallerySectionName, category: CategoryType) =>
+    modal.confirm({
+      title: `Удалить «${category.name}»?`,
+      content: 'Подкатегория пропадёт из обоих разделов',
+      okText: 'Удалить',
+      okButtonProps: { danger: true },
+      cancelText: 'Отмена',
+      onOk: async () => {
+        try {
+          await deleteCategory(category.id);
+          await photoSets.refreshAfterCategoryChange();
+          open({ kind: 'section', section }, { replace: true });
+        } catch {
+          // текст ошибки (в ней есть наборы) уже показан глобальным toast из apiInstance
+        }
+      },
+    });
 
-  const handleRename = async (set: PhotoSetType, name: string) => {
-    const renamed = await renamePhotoSet(set.id, { name });
+  /** Новый набор создаётся пустым и сразу открывается, фото идут следом — с ходом загрузки. */
+  const handleUpload = async (
+    parent: GalleryFolderType,
+    location: PhotoSetLocationType,
+    name: string,
+    files: File[],
+  ) => {
+    // ошибка (название занято) — исключением: окно загрузки остаётся заполненным
+    const set = await createPhotoSet({ ...location, name });
+    photoSets.upsert(set);
+    open({ kind: 'set', set });
 
-    photoSets.upsert(renamed);
-    void message.success(`Набор «${set.name}» переименован в «${renamed.name}»`);
+    void upload.start(set, files).then((report) => {
+      const stillOpen = openSetIdRef.current === set.id;
+      // не прошло ни одно фото — пустой набор удалён, возвращаемся туда, где его создавали.
+      // Если он пропал раньше, чем открылся, страница и так покажет его подкатегорию: она есть в адресе
+      if (!report.setId) {
+        if (stillOpen) open(parent, { replace: true });
+        return;
+      }
+      if (stillOpen) details.refresh();
+    });
   };
 
   const handleAppend = async (set: PhotoSetType, files: File[], skipped: RejectedPhotoType[]) => {
     const report = await upload.startAppend(set, files, skipped);
-    // набор открыт — дочитываем его фото, чтобы новые сразу листались
-    if (report.uploaded > 0 && selectedIdRef.current === set.id) details.refresh();
+    if (report.uploaded > 0 && openSetIdRef.current === set.id) details.refresh();
   };
 
-  const handleDeletePhoto = async (setId: string, photo: PhotoType) => {
-    const { set, usage } = await deletePhoto(setId, photo.id);
-
-    photoSets.upsert(set, usage);
-    details.forgetPhoto(photo.id, set);
-    void message.success(`Фото «${photo.name}» удалено`);
+  const handleRenameSet = async (set: PhotoSetType, name: string) => {
+    photoSets.upsert(await renamePhotoSet(set.id, { name }));
   };
 
-  const handleDeleteResult = async (setId: string, runId: string, file: PhotoType) => {
-    const { run, set, usage } = await deleteResultFile(runId, file.id);
+  const confirmDeleteSet = (set: PhotoSetType) =>
+    modal.confirm({
+      title: `Удалить «${set.name}»?`,
+      content: 'Фото и результаты генераций удалятся безвозвратно',
+      okText: 'Удалить',
+      okButtonProps: { danger: true },
+      cancelText: 'Отмена',
+      onOk: async () => {
+        try {
+          const parent = parentOf({ kind: 'set', set });
+          await photoSets.remove(set.id);
+          open(parent, { replace: true });
+        } catch {
+          // текст ошибки уже показан глобальным toast из apiInstance
+        }
+      },
+    });
 
-    photoSets.upsert(set, usage);
-    details.updateRun(run, set);
-    resultRun.forgetFile(file.id, run);
-    // результатов не осталось — генерации в галерее больше нет, листаем фото набора
-    if (run.filesCount === 0) select(setId);
-    void message.success(`Результат «${file.name}» удалён`);
+  /** Выбранные фото набора — частями: за запрос бэкенд удаляет не больше PHOTO_DELETE_BATCH_MAX_FILES. */
+  const handleDeletePhotos = async (set: PhotoSetType) => {
+    const ids = selection.selected.map(({ id }) => id);
+
+    for (let start = 0; start < ids.length; start += PHOTO_DELETE_BATCH_MAX_FILES) {
+      const photoIds = ids.slice(start, start + PHOTO_DELETE_BATCH_MAX_FILES);
+      const result = await deletePhotos(set.id, { photoIds });
+
+      // удалённые часть за частью сразу пропадают из сетки — даже если следующая часть не пройдёт
+      photoSets.upsert(result.set, result.usage);
+      details.forgetPhotos(photoIds, result.set);
+    }
+
+    selection.clear();
+    void message.success(`Удалено фото: ${ids.length}`);
   };
 
-  const handleDeleteRun = async (setId: string, runId: string) => {
+  /** Выбранные результаты генерации — по одному, как и на странице истории. */
+  const handleDeleteResults = async (run: ResultRunType) => {
+    const files = selection.selected;
+    let left = run.filesCount;
+
+    for (const file of files) {
+      const result = await deleteResultFile(run.id, file.id);
+
+      photoSets.upsert(result.set, result.usage);
+      details.updateRun(result.run, result.set);
+      resultRun.forgetFile(file.id, result.run);
+      left = result.run.filesCount;
+    }
+
+    selection.clear();
+    // результатов не осталось — генерации в галерее больше нет, показываем фото набора
+    if (left === 0 && openSet) open({ kind: 'set', set: openSet }, { replace: true });
+    void message.success(`Удалено результатов: ${files.length}`);
+  };
+
+  const handleDeleteRun = async (set: PhotoSetType, runId: string) => {
     await deleteGeneration(runId);
 
-    select(setId);
+    open({ kind: 'set', set }, { replace: true });
     details.refresh();
     // у набора меньше генераций, а в хранилище — больше места
     photoSets.refresh();
     void message.success('Генерация удалена');
   };
 
-  const handleCopy = async (sourceSetId: string, name: string) => {
-    const report = await upload.startCopy(name, sourceSetId, selection.selected);
-    // прервалось — остаёмся в исходном наборе с отбором: его можно повторить
-    if (report.outcome !== 'done' || !report.setId) return;
+  const renderActions = () => {
+    if (!isAdmin) return null;
 
-    selection.clear();
-    select(report.setId);
-  };
+    switch (folder.kind) {
+      case 'root':
+        return null;
+      case 'section':
+        return (
+          <Button icon={<PlusOutlined />} onClick={() => setDialog({ kind: 'newCategory' })}>
+            Новая подкатегория
+          </Button>
+        );
+      case 'category':
+      case 'wbFolder': {
+        const location = uploadLocationOf(folder);
 
-  const freeBytes = photoSets.usage.limitBytes - photoSets.usage.usedBytes;
-  const uploadDisabled = upload.progress !== null || !photoSets.storageConfigured;
-  // ход и итог добавления фото в набор — рядом с набором, остального — у формы нового набора
-  const appending = upload.progress?.action === 'append';
-  const appendReported = upload.report?.action === 'append';
-
-  const renderViewer = () => {
-    if (!selected) return <Empty description="Выберите набор, чтобы листать его фото" />;
-    if (!details.photoSet) return <Loading />;
-
-    return (
-      <>
-        <ViewSourcePicker
-          photosCount={details.photoSet.photos.length}
-          runs={details.photoSet.runs}
-          runId={selectedRun?.id ?? null}
-          onChange={(runId) => select(selected.id, runId)}
-          onDownload={(runId) => archive.download(selected.id, runId)}
-          downloading={archive.downloading}
-          onDeleteRun={(runId) => handleDeleteRun(selected.id, runId)}
-        />
-        {selectedRun ? (
-          resultRun.run ? (
-            // свой просмотр на каждую генерацию: номер начинается с первого
-            <PhotoViewer
-              key={selectedRun.id}
-              filesPath={toFilesPath(selected.id, selectedRun.id)}
-              photos={resultRun.run.files}
-              emptyText="Эта генерация ничего не сохранила"
-              onDelete={
-                selectedRun.canDelete
-                  ? (file) => handleDeleteResult(selected.id, selectedRun.id, file)
-                  : undefined
-              }
-            />
-          ) : (
-            <Loading />
-          )
-        ) : (
-          <>
-            {details.photoSet.photos.length > 0 ? (
-              <PhotoSelectionBar
-                sourceName={selected.name}
-                totalPhotos={details.photoSet.photos.length}
-                selected={selection.selected}
-                freeBytes={freeBytes}
+        return (
+          <Flex gap="small">
+            {location ? (
+              <Button
+                type="primary"
+                icon={<UploadOutlined />}
                 disabled={uploadDisabled}
-                onSelectAll={selection.selectAll}
-                onClear={selection.clear}
-                onCreateSet={(name) => handleCopy(selected.id, name)}
+                onClick={() => setDialog({ kind: 'upload', folder, location })}
+              >
+                {location.section === 'product' ? 'Загрузить артикул' : 'Загрузить папку'}
+              </Button>
+            ) : null}
+            {folder.kind === 'category' ? (
+              <MoreMenu
+                items={menuItems(
+                  () => setDialog({ kind: 'renameCategory', category: folder.category }),
+                  () => confirmDeleteCategory(folder.section, folder.category),
+                )}
               />
             ) : null}
-            <PhotoViewer
-              key={selected.id}
-              filesPath={toFilesPath(selected.id, null)}
-              photos={details.photoSet.photos}
-              selection={selection}
-              onDelete={
-                selected.canManage ? (photo) => handleDeletePhoto(selected.id, photo) : undefined
-              }
+          </Flex>
+        );
+      }
+      case 'set': {
+        const { set } = folder;
+        if (!set.canManage) return null;
+
+        return (
+          <Flex gap="small">
+            <AddPhotosButton
+              set={set}
+              freeBytes={freeBytes}
+              disabled={uploadDisabled}
+              onAdd={(target, files, skipped) => void handleAppend(target, files, skipped)}
             />
-          </>
+            <MoreMenu
+              items={menuItems(
+                () => setDialog({ kind: 'renameSet', set }),
+                () => confirmDeleteSet(set),
+              )}
+            />
+          </Flex>
+        );
+      }
+    }
+  };
+
+  const renderSet = (set: PhotoSetType) => {
+    if (!details.photoSet) return <Loading />;
+
+    const { photos, runs } = details.photoSet;
+    const runLoading = selectedRun !== null && !resultRun.run;
+    const deleteSelected = selectedRun
+      ? selectedRun.canDelete
+        ? () => handleDeleteResults(selectedRun)
+        : undefined
+      : set.canManage
+        ? () => handleDeletePhotos(set)
+        : undefined;
+
+    return (
+      <Flex vertical gap="middle">
+        {runs.length > 0 ? (
+          <ViewSourcePicker
+            photosCount={photos.length}
+            runs={runs}
+            runId={selectedRun?.id ?? null}
+            onChange={(runId) => open({ kind: 'set', set }, { runId, replace: true })}
+            onDownload={(runId) => archive.download(set.id, runId)}
+            downloading={archive.downloading}
+            onDeleteRun={(runId) => handleDeleteRun(set, runId)}
+          />
+        ) : null}
+        {runLoading ? (
+          <Loading />
+        ) : (
+          <div>
+            {shownPhotos.length > 0 ? (
+              <SelectionBar
+                total={shownPhotos.length}
+                selectedCount={selection.selected.length}
+                onSelectAll={selection.selectAll}
+                onClear={selection.clear}
+                // в генерацию идут фото набора: результаты генераций — не исходники
+                onSend={selectedRun ? undefined : () => setDialog({ kind: 'send' })}
+                onDelete={deleteSelected}
+              />
+            ) : null}
+            <PhotoGrid
+              key={viewScope}
+              filesPath={toFilesPath(set.id, selectedRun?.id ?? null)}
+              photos={shownPhotos}
+              selection={selection}
+            />
+          </div>
         )}
-      </>
+      </Flex>
     );
   };
+
+  const renderContent = () => {
+    if (!photoSets.ready) return <Loading />;
+    if (folder.kind === 'set') return renderSet(folder.set);
+
+    return <FolderTiles folders={childrenOf(folder, categories, sets)} onOpen={open} />;
+  };
+
+  const breadcrumbItems = [...ancestorsOf(folder, categories), folder].map((item, index, all) => ({
+    key: folderKey(item),
+    title:
+      index === all.length - 1 ? (
+        folderTitle(item)
+      ) : (
+        <Link to={folderHref(item)}>{folderTitle(item)}</Link>
+      ),
+  }));
 
   return (
     <>
@@ -204,60 +425,84 @@ export const GalleryPage = () => {
       )}
 
       <Row gutter={[24, 24]}>
-        <Col xs={24} xl={9}>
-          <Card title="Новый набор">
-            <Flex vertical gap="large">
-              <StorageUsage usage={photoSets.usage} />
-              <NewPhotoSetForm
-                freeBytes={freeBytes}
-                disabled={uploadDisabled}
-                onSubmit={handleUpload}
-              />
-              {upload.progress && !appending ? (
-                <UploadProgress progress={upload.progress} onCancel={upload.cancel} />
-              ) : null}
-              {upload.report && !appendReported ? (
-                <UploadReport report={upload.report} onClose={upload.dismissReport} />
-              ) : null}
-            </Flex>
+        <Col xs={24} lg={7} xxl={5}>
+          {/* дерево не уезжает, пока листают длинную сетку фото */}
+          <Card size="small" styles={TREE_CARD_STYLES} style={{ position: 'sticky', top: 24 }}>
+            <FolderTree categories={categories} sets={sets} selected={folder} onSelect={open} />
           </Card>
         </Col>
 
-        <Col xs={24} xl={15}>
-          <Card title="Просмотр" role="region" aria-label="Просмотр">
+        <Col xs={24} lg={17} xxl={19}>
+          <Card
+            title={<Breadcrumb items={breadcrumbItems} />}
+            extra={renderActions()}
+            role="region"
+            aria-label="Папка"
+          >
             <Flex vertical gap="large">
-              <PhotoSetPicker
-                sets={photoSets.sets}
-                loading={photoSets.loading}
-                selected={selected}
-                onSelect={(setId) => select(setId)}
-                onRefresh={photoSets.refresh}
-                onDelete={handleDelete}
-                manageActions={
-                  selected ? (
-                    <>
-                      <AddPhotosButton
-                        set={selected}
-                        freeBytes={freeBytes}
-                        disabled={uploadDisabled}
-                        onAdd={(set, files, skipped) => void handleAppend(set, files, skipped)}
-                      />
-                      <RenamePhotoSetButton set={selected} onRename={handleRename} />
-                    </>
-                  ) : null
-                }
-              />
-              {upload.progress && appending ? (
+              {upload.progress ? (
                 <UploadProgress progress={upload.progress} onCancel={upload.cancel} />
               ) : null}
-              {upload.report && appendReported ? (
+              {upload.report ? (
                 <UploadReport report={upload.report} onClose={upload.dismissReport} />
               ) : null}
-              {renderViewer()}
+              {renderContent()}
             </Flex>
           </Card>
         </Col>
       </Row>
+
+      <NameModal
+        formId="new-category"
+        title="Новая подкатегория"
+        label="Название"
+        okText="Создать"
+        open={dialog?.kind === 'newCategory'}
+        onClose={closeDialog}
+        onSubmit={handleCreateCategory}
+      />
+      {dialog?.kind === 'renameCategory' ? (
+        <NameModal
+          formId="rename-category"
+          title="Переименовать"
+          label="Название"
+          open
+          initialName={dialog.category.name}
+          onClose={closeDialog}
+          onSubmit={(name) => handleRenameCategory(dialog.category, name)}
+        />
+      ) : null}
+      {dialog?.kind === 'renameSet' ? (
+        <NameModal
+          formId="rename-set"
+          title="Переименовать"
+          label={dialog.set.section === 'product' ? 'Наименование артикула' : 'Название'}
+          open
+          initialName={dialog.set.name}
+          onClose={closeDialog}
+          onSubmit={(name) => handleRenameSet(dialog.set, name)}
+        />
+      ) : null}
+      {dialog?.kind === 'upload' ? (
+        <UploadSetModal
+          open
+          kind={dialog.location.section === 'product' ? 'article' : 'folder'}
+          path={[...ancestorsOf(dialog.folder, categories), dialog.folder]
+            .filter(({ kind }) => kind !== 'root')
+            .map(folderTitle)}
+          freeBytes={freeBytes}
+          onClose={closeDialog}
+          onSubmit={(name, files) => handleUpload(dialog.folder, dialog.location, name, files)}
+        />
+      ) : null}
+      {openSet ? (
+        <SendToGenerationModal
+          open={dialog?.kind === 'send'}
+          setId={openSet.id}
+          photos={selection.selected}
+          onClose={closeDialog}
+        />
+      ) : null}
     </>
   );
 };

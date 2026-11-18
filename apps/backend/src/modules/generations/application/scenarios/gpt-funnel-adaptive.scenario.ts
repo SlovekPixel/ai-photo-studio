@@ -36,11 +36,17 @@ export class GptFunnelAdaptiveScenario implements IGenerationScenario<
 
   async prepare({
     firstSetId,
+    firstPhotoIds,
     secondSetId,
+    secondPhotoIds,
     prompt,
   }: StoredInputsType['gpt-funnel-adaptive']): Promise<GenerationPlanType> {
-    const first = await this.inputs.requirePhotoSet(firstSetId, FIRST_SET_MESSAGES);
-    const second = await this.inputs.requirePhotoSet(secondSetId, SECOND_SET_MESSAGES);
+    const first = await this.inputs.requirePhotoSet(firstSetId, FIRST_SET_MESSAGES, firstPhotoIds);
+    const second = await this.inputs.requirePhotoSet(
+      secondSetId,
+      SECOND_SET_MESSAGES,
+      secondPhotoIds,
+    );
 
     const pairs = first.photos.flatMap((firstPhoto) =>
       second.photos.map((secondPhoto) => ({ firstPhoto, secondPhoto })),

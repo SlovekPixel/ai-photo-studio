@@ -90,6 +90,7 @@ describe('Users API (e2e)', () => {
         id: loggedIn.body.user.id,
         login: 'maria',
         description: 'Мария, ретушёр',
+        isAdmin: false,
         createdAt: expect.any(String),
         lastLoginAt: expect.any(String),
         disabledAt: null,
@@ -225,6 +226,23 @@ describe('Users API (e2e)', () => {
     it('Должен отвечать 400 на кривой ID', async () => {
       expect((await asAdmin().post('/api/users/not-a-uuid/disable')).status).toBe(400);
     });
+
+    it('Должен показывать администратора первым, но не давать его заблокировать или удалить', async () => {
+      const [first] = (await getUsers()).items;
+
+      expect(first).toEqual({
+        id: ADMIN.login,
+        login: ADMIN.login,
+        description: 'Администратор',
+        isAdmin: true,
+        createdAt: null,
+        lastLoginAt: null,
+        disabledAt: null,
+      });
+      // его ID — ник, а не UUID учётной записи: такие запросы не проходят проверку
+      expect((await asAdmin().post(`/api/users/${ADMIN.login}/disable`)).status).toBe(400);
+      expect((await asAdmin().delete(`/api/users/${ADMIN.login}`)).status).toBe(400);
+    });
   });
 
   describe('Ссылки', () => {
@@ -303,9 +321,9 @@ describe('Users API (e2e)', () => {
 
   describe('Лимит', () => {
     it('Должен пускать не больше 10 пользователей, считая администратора и ссылку', async () => {
+      // в списке и администратор: он + пользователи + 1 ссылка = 10, последнее место занимает ссылка
       const usersCount = (await getUsers()).items.length;
-      // 1 администратор + пользователи + 1 ссылка = 10: последнее место занимает ссылка
-      const fillers = Array.from({ length: 8 - usersCount }, (_, index) => `filler${index}`);
+      const fillers = Array.from({ length: 9 - usersCount }, (_, index) => `filler${index}`);
       for (const nick of fillers) await createUser(nick);
 
       const lastSlot = await createInvite('last');

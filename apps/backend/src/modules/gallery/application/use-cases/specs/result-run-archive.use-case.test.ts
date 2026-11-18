@@ -25,6 +25,10 @@ const MARIA = { id: 'maria-id', login: 'maria', isAdmin: false };
 const SET: PhotoSetRecordType = {
   id: 'set-id',
   name: 'Осень',
+  section: 'product',
+  categoryId: 'category-id',
+  categoryName: 'Джинсы',
+  wbFolder: null,
   ownerId: 'ivan-id',
   ownerLogin: 'ivan',
   storagePrefix: 'upload/Осень',

@@ -33,10 +33,11 @@ export class NbpCoversScenario implements IGenerationScenario<StoredInputsType['
 
   async prepare({
     setId,
+    photoIds,
     prompt,
     baseImage,
   }: StoredInputsType['nbp-covers']): Promise<GenerationPlanType> {
-    const set = await this.inputs.requirePhotoSet(setId, PHOTO_SET_MESSAGES);
+    const set = await this.inputs.requirePhotoSet(setId, PHOTO_SET_MESSAGES, photoIds);
     const baseSource = this.cloud.storedImage(baseImage);
     const resultNames = toNumberedResultNames(set.photos.map(({ stem }) => stem));
 

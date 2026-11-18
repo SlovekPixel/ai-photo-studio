@@ -32,10 +32,11 @@ export class GptCoversScenario implements IGenerationScenario<StoredInputsType['
 
   async prepare({
     setId,
+    photoIds,
     prompt,
     baseImage,
   }: StoredInputsType['gpt-covers']): Promise<GenerationPlanType> {
-    const set = await this.inputs.requirePhotoSet(setId, PHOTO_SET_MESSAGES);
+    const set = await this.inputs.requirePhotoSet(setId, PHOTO_SET_MESSAGES, photoIds);
     const baseSource = this.cloud.storedImage(baseImage);
     const resultNames = toUniqueResultNames(set.photos.map(({ name }) => name));
 

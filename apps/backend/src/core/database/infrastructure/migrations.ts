@@ -140,6 +140,39 @@ const MIGRATIONS: readonly string[] = [
   UPDATE photo_sets SET storage_prefix_key = 'upload/' || name_key;
   CREATE UNIQUE INDEX idx_photo_sets_storage_prefix_key ON photo_sets (storage_prefix_key);
   `,
+  // Галерея — дерево: раздел → подкатегория (общая для обоих разделов) → набор, у контента WB —
+  // ещё папка «Воронки» или «Обложки». Наборы до этой версии тестовые: уходят вместе с фото
+  // и результатами генераций (DROP удаляет строки каскадом); их файлы в бакете не трогаются.
+  // Название набора уникально в своей папке; wb_folder у фото товара — '': NULL в UNIQUE не совпадают
+  `
+  CREATE TABLE gallery_categories (
+    id         TEXT    PRIMARY KEY,
+    name       TEXT    NOT NULL,
+    name_key   TEXT    NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL
+  );
+  INSERT INTO gallery_categories (id, name, name_key, created_at) VALUES
+    ('5205f440-f1ce-4b6d-97af-f89c8217095d', 'Поло', 'поло', 0),
+    ('1f3a2685-4c07-4c1f-919f-84c3e03ac2e6', 'Джинсы', 'джинсы', 0),
+    ('693157d5-876c-4b48-873c-b943828813a1', 'Водолазки', 'водолазки', 0);
+  DROP TABLE photo_sets;
+  CREATE TABLE photo_sets (
+    id                 TEXT    PRIMARY KEY,
+    section            TEXT    NOT NULL CHECK (section IN ('product', 'wb')),
+    category_id        TEXT    NOT NULL REFERENCES gallery_categories (id),
+    wb_folder          TEXT    NOT NULL DEFAULT '' CHECK (wb_folder IN ('', 'funnels', 'covers')),
+    name               TEXT    NOT NULL,
+    name_key           TEXT    NOT NULL,
+    owner_id           TEXT    NOT NULL,
+    owner_login        TEXT    NOT NULL,
+    storage_prefix     TEXT    NOT NULL,
+    storage_prefix_key TEXT    NOT NULL UNIQUE,
+    created_at         INTEGER NOT NULL,
+    UNIQUE (section, category_id, wb_folder, name_key),
+    CHECK ((section = 'wb') = (wb_folder <> ''))
+  );
+  CREATE INDEX idx_photo_sets_category ON photo_sets (category_id);
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

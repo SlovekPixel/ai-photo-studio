@@ -17,6 +17,25 @@ export const generationWorkflowSchema = z
 const photoSetIdSchema = (requiredMessage: string) =>
   z.uuid(requiredMessage).meta({ example: '0b9d6a3e-6f3c-4a59-9a8f-2f8f7f0d1c11' });
 
+/**
+ * Отобранные фото набора — генерация берёт только их, а не весь набор. В multipart-форме
+ * приходят строкой через запятую. Нет — весь набор.
+ */
+const photoIdsSchema = z
+  .preprocess(
+    (value) => (typeof value === 'string' ? value.split(',').filter(Boolean) : value),
+    z.array(z.uuid('Некорректный ID фото')).min(1, 'Не выбрано ни одного фото'),
+  )
+  .optional()
+  .meta({ title: 'Только эти фото набора', description: 'Нет — все фото набора' });
+
+/** Изображение формы из галереи вместо загружаемого файла: ID фото любого набора. */
+const galleryImageSchema = (title: string) =>
+  z
+    .uuid('Некорректный ID фото')
+    .optional()
+    .meta({ title, description: 'Вместо файла: фото из галереи' });
+
 const promptSchema = z
   .string()
   .trim()
@@ -24,11 +43,13 @@ const promptSchema = z
   .max(PROMPT_MAX_LENGTH, `Промпт — не длиннее ${PROMPT_MAX_LENGTH} символов`)
   .meta({ title: 'Промпт' });
 
-/** Обложки: базовое изображение (файл baseImage) + каждое фото набора. */
+/** Обложки: базовое изображение (файл baseImage или фото галереи) + каждое фото набора. */
 export const coversGenerationSchema = z.object({
   setId: photoSetIdSchema('Выберите набор с фотографиями').meta({
     title: 'Набор с фотографиями: результаты — в его results/',
   }),
+  photoIds: photoIdsSchema,
+  baseImagePhotoId: galleryImageSchema('Базовое изображение из галереи'),
   prompt: promptSchema,
 });
 
@@ -37,11 +58,13 @@ export const funnelAdaptiveGenerationSchema = z.object({
   firstSetId: photoSetIdSchema('Выберите первый набор').meta({
     title: 'Набор 1: по именам его фото раскладываются результаты',
   }),
+  firstPhotoIds: photoIdsSchema,
   secondSetId: photoSetIdSchema('Выберите второй набор').meta({ title: 'Набор 2' }),
+  secondPhotoIds: photoIdsSchema,
   prompt: promptSchema,
 });
 
-/** Воронка: одно-два изображения (файлы image1, image2) и несколько промптов. */
+/** Воронка: одно-два изображения (файлы image1, image2 или фото галереи) и несколько промптов. */
 export const funnelGenerationSchema = z.object({
   prompts: z
     .string()
@@ -52,12 +75,15 @@ export const funnelGenerationSchema = z.object({
   setId: photoSetIdSchema('Выберите набор для результатов').meta({
     title: 'Набор, в results/ которого лягут результаты',
   }),
+  image1PhotoId: galleryImageSchema('Изображение 1 из галереи'),
+  image2PhotoId: galleryImageSchema('Изображение 2 из галереи'),
 });
 
 export const upscaleGenerationSchema = z.object({
   setId: photoSetIdSchema('Выберите набор с фотографиями').meta({
     title: 'Набор с исходными изображениями: результаты — в его results/',
   }),
+  photoIds: photoIdsSchema,
   width: z
     .number('Введите ширину')
     .int('Ширина — целое число')

@@ -1,6 +1,8 @@
 import type {
-  CopyPhotosType,
+  CategoryBodyType,
+  CategoryType,
   CreatePhotoSetType,
+  DeletePhotosType,
   PhotoDeletionResultType,
   PhotoSetDetailsType,
   PhotoSetsListType,
@@ -17,11 +19,10 @@ import { api, type ApiContext } from '~/apiInstance';
 const UPLOAD_TIMEOUT_MS = 10 * 60_000;
 // фото до 30 МБ
 const PHOTO_TIMEOUT_MS = 2 * 60_000;
-// часть отобранных фото копирует само хранилище, но 50 копий до 30 МБ — дольше 10 секунд
-const COPY_TIMEOUT_MS = 2 * 60_000;
 // бэкенд удаляет фото из S3 по одному — набор на тысячи фото дольше 10 секунд
 const DELETE_TIMEOUT_MS = 5 * 60_000;
 
+/** Вся галерея: подкатегории и наборы — из них строится дерево папок. */
 export const getPhotoSets = async () => api.get('photo-sets').json<PhotoSetsListType>();
 
 export const getPhotoSet = async (id: string) =>
@@ -38,6 +39,17 @@ export const deletePhotoSet = async (id: string) => {
   await api.delete(`photo-sets/${id}`, { timeout: DELETE_TIMEOUT_MS });
 };
 
+/** Подкатегория — сразу в обоих разделах. */
+export const createCategory = async (payload: CategoryBodyType) =>
+  api.post('photo-set-categories', { json: payload }).json<CategoryType>();
+
+export const renameCategory = async (id: string, payload: CategoryBodyType) =>
+  api.patch(`photo-set-categories/${id}`, { json: payload }).json<CategoryType>();
+
+export const deleteCategory = async (id: string) => {
+  await api.delete(`photo-set-categories/${id}`);
+};
+
 /** Часть папки — multipart, поле files. */
 export const uploadPhotos = async (id: string, files: File[], signal: AbortSignal) => {
   const body = new FormData();
@@ -48,14 +60,11 @@ export const uploadPhotos = async (id: string, files: File[], signal: AbortSigna
     .json<PhotosUploadResultType>();
 };
 
-/** Часть отобранных фото другого набора — копиями в этот набор. */
-export const copyPhotos = async (setId: string, payload: CopyPhotosType, signal: AbortSignal) =>
+/** Отобранные фото — часть до PHOTO_DELETE_BATCH_MAX_FILES за запрос. */
+export const deletePhotos = async (setId: string, payload: DeletePhotosType) =>
   api
-    .post(`photo-sets/${setId}/photos/copy`, { json: payload, signal, timeout: COPY_TIMEOUT_MS })
-    .json<PhotosUploadResultType>();
-
-export const deletePhoto = async (setId: string, photoId: string) =>
-  api.delete(`photo-sets/${setId}/photos/${photoId}`).json<PhotoDeletionResultType>();
+    .post(`photo-sets/${setId}/photos/delete`, { json: payload, timeout: DELETE_TIMEOUT_MS })
+    .json<PhotoDeletionResultType>();
 
 /**
  * Один результат генерации: архив дальше собирается без него. Удаляется через генерации, как и папка целиком:

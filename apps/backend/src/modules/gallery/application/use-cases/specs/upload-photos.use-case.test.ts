@@ -23,6 +23,10 @@ const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00]);
 const SET: PhotoSetRecordType = {
   id: 'set-id',
   name: 'Осень',
+  section: 'product',
+  categoryId: 'category-id',
+  categoryName: 'Джинсы',
+  wbFolder: null,
   ownerId: MARIA.id,
   ownerLogin: MARIA.login,
   storagePrefix: 'upload/Осень',
@@ -70,7 +74,7 @@ describe('UploadPhotosUseCase', () => {
         { originalName: 'fake.png', data: Buffer.from('<html>') },
         { originalName: 'A.JPG', data: JPEG },
       ],
-      MARIA,
+      ADMIN,
     );
 
     expect(photoSets.addPhotos).toHaveBeenCalledWith(
@@ -95,20 +99,21 @@ describe('UploadPhotosUseCase', () => {
     expect(result.usage).toEqual({ usedBytes: 5, limitBytes: PHOTO_STORAGE_LIMIT_BYTES });
   });
 
-  it('Должен пускать администратора в чужой набор, а остальных — нет', async () => {
+  it('Должен пускать только администратора — даже автор набора фото не догрузит', async () => {
     await expect(
       useCase.execute(SET.id, [{ originalName: 'a.jpg', data: JPEG }], ADMIN),
     ).resolves.toMatchObject({ uploaded: [{ name: 'a.jpg' }] });
-    await expect(
-      useCase.execute(SET.id, [{ originalName: 'a.jpg', data: JPEG }], IVAN),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    for (const user of [MARIA, IVAN])
+      await expect(
+        useCase.execute(SET.id, [{ originalName: 'a.jpg', data: JPEG }], user),
+      ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
   it('Должен отвечать 409 с объяснением, если часть не влезает в хранилище', async () => {
     photoSets.addPhotos.mockResolvedValue({ status: 'storage-full' });
 
     const error = await useCase
-      .execute(SET.id, [{ originalName: 'a.jpg', data: JPEG }], MARIA)
+      .execute(SET.id, [{ originalName: 'a.jpg', data: JPEG }], ADMIN)
       .catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(ErrorWithDetails);
@@ -129,7 +134,7 @@ describe('UploadPhotosUseCase', () => {
         { originalName: 'a.jpg', data: JPEG },
         { originalName: 'b.jpg', data: JPEG },
       ],
-      MARIA,
+      ADMIN,
     );
 
     expect(photoSets.deletePhotos).toHaveBeenCalledWith(['b.jpg-id']);
@@ -148,7 +153,7 @@ describe('UploadPhotosUseCase', () => {
           { originalName: 'a.jpg', data: JPEG },
           { originalName: 'b.jpg', data: JPEG },
         ],
-        MARIA,
+        ADMIN,
       ),
     ).rejects.toBe(outage);
     expect(photoSets.deletePhotos).toHaveBeenCalledWith(['a.jpg-id', 'b.jpg-id']);
@@ -158,7 +163,7 @@ describe('UploadPhotosUseCase', () => {
     photoSets.findById.mockResolvedValueOnce(SET).mockResolvedValueOnce(null);
 
     await expect(
-      useCase.execute(SET.id, [{ originalName: 'a.jpg', data: JPEG }], MARIA),
+      useCase.execute(SET.id, [{ originalName: 'a.jpg', data: JPEG }], ADMIN),
     ).rejects.toBeInstanceOf(NotFoundException);
     expect(storage.delete).toHaveBeenCalledWith(['upload/Осень/a.jpg']);
   });
@@ -167,7 +172,7 @@ describe('UploadPhotosUseCase', () => {
     const result = await useCase.execute(
       SET.id,
       [{ originalName: 'notes.txt', data: Buffer.from('текст') }],
-      MARIA,
+      ADMIN,
     );
 
     expect(photoSets.addPhotos).not.toHaveBeenCalled();

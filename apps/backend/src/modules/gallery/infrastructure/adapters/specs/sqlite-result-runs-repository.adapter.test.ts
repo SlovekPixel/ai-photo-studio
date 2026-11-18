@@ -40,6 +40,9 @@ describe('SqliteResultRunsRepositoryAdapter', () => {
     runs = new SqliteResultRunsRepositoryAdapter(database);
     setId = (
       (await photoSets.create({
+        section: 'product',
+        categoryId: '1f3a2685-4c07-4c1f-919f-84c3e03ac2e6',
+        wbFolder: null,
         name: 'Осень',
         ownerId: 'maria-id',
         ownerLogin: 'maria',
