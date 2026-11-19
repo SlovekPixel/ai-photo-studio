@@ -17,6 +17,8 @@ import {
 export interface CreateResultRunInputType {
   /** ID генерации — он же ID папки с её результатами. */
   runId: string;
+  /** Название генерации — им подписана папка в галерее и назван архив. */
+  name: string | null;
   setId: string;
   workflow: GenerationWorkflowName;
   ownerId: string;
@@ -44,6 +46,7 @@ export class CreateResultRunUseCase {
   /** Имя созданной папки — его видно в ходе генерации. */
   async execute({
     runId,
+    name,
     setId,
     workflow,
     ownerId,
@@ -61,6 +64,7 @@ export class CreateResultRunUseCase {
       const folder = toResultRunFolder(workflow, startedAt, attempt);
       const run = await this.resultRuns.create({
         id: runId,
+        name,
         setId,
         folder,
         storagePrefix: toResultRunPrefix(set.storagePrefix, folder),

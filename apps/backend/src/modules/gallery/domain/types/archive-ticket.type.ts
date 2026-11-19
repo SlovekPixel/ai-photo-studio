@@ -7,4 +7,6 @@ export interface ArchiveTicketType {
   runId: string;
   /** Кто запросил — для журнала: по ссылке архив скачивается без access-токена. */
   login: string;
+  /** Только эти результаты; null — все. */
+  fileIds: string[] | null;
 }

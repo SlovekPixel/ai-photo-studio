@@ -45,7 +45,8 @@ export const ViewSourcePicker = ({
     () =>
       runs.map((run): RunOptionType => ({
         value: run.id,
-        label: `${GENERATION_WORKFLOW_TITLES[run.workflow]} · ${dayjs(run.createdAt).format(RUN_DATE_FORMAT)}`,
+        // генерацию узнают по её названию; у старых, без названия, — по сценарию
+        label: `${run.name ?? GENERATION_WORKFLOW_TITLES[run.workflow]} · ${dayjs(run.createdAt).format(RUN_DATE_FORMAT)}`,
         description: `${run.filesCount} шт. · ${formatBytes(run.totalBytes)} · ${run.ownerLogin} · results/${run.folder}`,
       })),
     [runs],

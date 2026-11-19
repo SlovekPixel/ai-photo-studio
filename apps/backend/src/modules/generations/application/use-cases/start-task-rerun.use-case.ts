@@ -67,6 +67,8 @@ export class StartTaskRerunUseCase {
 
     const input: RerunInputType = {
       rerun: this.toRerunRef(source, itemIndex),
+      // перезапуск узнают по названию исходной генерации
+      name: source.name,
       prompt,
       // те же файлы формы, что ушли в исходную задачу
       ...Object.fromEntries(storedImagesOf(source.input).map(({ field, image }) => [field, image])),

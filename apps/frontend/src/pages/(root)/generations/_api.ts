@@ -1,4 +1,8 @@
-import type { PhotoSetsListType, ResultFileDeletionResultType } from 'types/gallery';
+import type {
+  PhotoSetsListType,
+  ResultFileDeletionResultType,
+  ResultRunArchiveTicketType,
+} from 'types/gallery';
 import type {
   CoversGenerationType,
   FunnelAdaptiveGenerationType,
@@ -66,6 +70,15 @@ export const rerunGenerationTask = async (id: string, index: number, payload: Re
   api
     .post(`generations/jobs/${id}/items/${index}/rerun`, { json: payload })
     .json<GenerationJobType>();
+
+/**
+ * Пропуск на архив результатов генерации: fileIds — только эти. Результаты лежат в папке генерации
+ * в наборе галереи, поэтому и архив — галереи; ссылку на него собирает toRunArchiveUrl.
+ */
+export const createRunArchiveTicket = async (setId: string, runId: string, fileIds?: string[]) =>
+  api
+    .post(`photo-sets/${setId}/runs/${runId}/archive-ticket`, { json: { fileIds } })
+    .json<ResultRunArchiveTicketType>();
 
 /** Один результат: из папки генерации в наборе, а в истории задача остаётся с пометкой «удалён». */
 export const deleteGenerationResult = async (id: string, fileId: string) =>

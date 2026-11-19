@@ -23,6 +23,7 @@ import { SELECT_USED_BYTES } from '~/modules/gallery/infrastructure/adapters/sql
 
 const runRowSchema = z.object({
   id: z.string(),
+  name: z.string().nullable(),
   set_id: z.string(),
   folder: z.string(),
   storage_prefix: z.string(),
@@ -60,6 +61,7 @@ const toRun = (row: unknown): ResultRunRecordType => {
 
   return {
     id: run.id,
+    name: run.name,
     setId: run.set_id,
     folder: run.folder,
     storagePrefix: run.storage_prefix,
@@ -118,8 +120,8 @@ export class SqliteResultRunsRepositoryAdapter implements IResultRunsRepositoryP
     this.selectSetStatement = database.prepare('SELECT id FROM photo_sets WHERE id = :id');
     this.insertRunStatement = database.prepare(`
       INSERT INTO result_runs
-        (id, set_id, folder, storage_prefix, workflow, owner_id, owner_login, created_at)
-      VALUES (:id, :setId, :folder, :storagePrefix, :workflow, :ownerId, :ownerLogin, :createdAt)
+        (id, name, set_id, folder, storage_prefix, workflow, owner_id, owner_login, created_at)
+      VALUES (:id, :name, :setId, :folder, :storagePrefix, :workflow, :ownerId, :ownerLogin, :createdAt)
       ON CONFLICT (set_id, folder) DO NOTHING
       RETURNING *, 0 AS files_count, 0 AS total_bytes
     `);

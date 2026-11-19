@@ -132,7 +132,7 @@ describe('Gallery API (e2e)', () => {
       createClient(app).post('/api/photo-set-categories').send({ name: 'Шорты' }),
       createClient(app).patch(`/api/photo-set-categories/${id}`).send({ name: 'Шорты' }),
       createClient(app).delete(`/api/photo-set-categories/${id}`),
-      createClient(app).post(`/api/photo-sets/${id}/runs/${id}/archive-ticket`),
+      createClient(app).post(`/api/photo-sets/${id}/runs/${id}/archive-ticket`).send({}),
       createClient(app).delete(`/api/photo-sets/${id}`),
     ];
 
@@ -251,6 +251,7 @@ describe('Gallery API (e2e)', () => {
     const runId = randomUUID();
     await app.get(CreateResultRunUseCase).execute({
       runId,
+      name: 'Тест',
       setId: set.id,
       workflow: 'gpt-covers',
       ownerId: await userIdOf('maria'),
@@ -509,6 +510,7 @@ describe('Gallery API (e2e)', () => {
       const runId = randomUUID();
       const folder = await app.get(CreateResultRunUseCase).execute({
         runId,
+        name: 'Тест гипотезы',
         setId,
         workflow: 'gpt-covers',
         ownerId: await userIdOf('maria'),
@@ -521,9 +523,13 @@ describe('Gallery API (e2e)', () => {
       return { runId, folder };
     };
 
-    const requestTicket = async (setId: string, runId: string) =>
-      (await as('ivan').post(`/api/photo-sets/${setId}/runs/${runId}/archive-ticket`).expect(201))
-        .body as ResultRunArchiveTicketType;
+    const requestTicket = async (setId: string, runId: string, fileIds?: string[]) =>
+      (
+        await as('ivan')
+          .post(`/api/photo-sets/${setId}/runs/${runId}/archive-ticket`)
+          .send({ fileIds })
+          .expect(201)
+      ).body as ResultRunArchiveTicketType;
 
     const archiveUrl = (setId: string, runId: string, ticket: string) =>
       `/api/photo-sets/${setId}/runs/${runId}/archive?ticket=${ticket}`;
@@ -550,8 +556,9 @@ describe('Gallery API (e2e)', () => {
 
       expect(response.status).toBe(200);
       expect(response.headers['content-type']).toBe('application/zip');
+      // архив назван по названию генерации
       expect(response.headers['content-disposition']).toBe(
-        `attachment; filename*=UTF-8''${encodeURIComponent(`Архивный_${folder}.zip`)}`,
+        `attachment; filename*=UTF-8''${encodeURIComponent('Тест гипотезы.zip')}`,
       );
       // размер известен заранее — у браузера честный прогресс
       expect(Number(response.headers['content-length'])).toBe((response.body as Buffer).length);
@@ -572,6 +579,26 @@ describe('Gallery API (e2e)', () => {
       const reused = await createClient(app).get(archiveUrl(set.id, runId, ticket));
       expect(reused.status).toBe(404);
       expect(reused.body.message).toBe('Ссылка на скачивание недействительна');
+    });
+
+    it('Должен класть в архив только выбранные результаты', async () => {
+      const set = await createSet('Выборочный архив');
+      const { runId } = await createRun(set.id);
+      const { files } = (await as('ivan').get(`/api/photo-sets/${set.id}/runs/${runId}`))
+        .body as ResultRunDetailsType;
+      const picked = files.find(({ name }) => name === 'a.png')!;
+
+      const { ticket } = await requestTicket(set.id, runId, [picked.id]);
+      const response = await download(createClient(app).get(archiveUrl(set.id, runId, ticket)));
+
+      expect(response.status).toBe(200);
+      expect((await readZip(response.body as Buffer)).map(({ name }) => name)).toEqual(['a.png']);
+
+      const unknown = await as('ivan')
+        .post(`/api/photo-sets/${set.id}/runs/${runId}/archive-ticket`)
+        .send({ fileIds: [randomUUID()] });
+      expect(unknown.status).toBe(404);
+      expect(unknown.body.message).toBe('Результат не найден');
     });
 
     it('Должен разрешать удалить генерацию её автору и администратору, но не автору набора', async () => {
@@ -643,9 +670,9 @@ describe('Gallery API (e2e)', () => {
     it('Должен объяснять, почему пропуск не выдан или ссылка без пропуска', async () => {
       const set = await createSet('Без генераций');
 
-      const unknown = await as('ivan').post(
-        `/api/photo-sets/${set.id}/runs/${randomUUID()}/archive-ticket`,
-      );
+      const unknown = await as('ivan')
+        .post(`/api/photo-sets/${set.id}/runs/${randomUUID()}/archive-ticket`)
+        .send({});
       expect(unknown.status).toBe(404);
       expect(unknown.body.message).toBe('Генерация не найдена в наборе');
 

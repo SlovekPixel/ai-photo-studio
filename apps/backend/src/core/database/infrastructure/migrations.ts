@@ -173,6 +173,11 @@ const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX idx_photo_sets_category ON photo_sets (category_id);
   `,
+  // название генерации у её папки результатов: им подписана папка в галерее и назван архив.
+  // У генераций название лежит во входе (input), у папок, заведённых раньше, его нет
+  `
+  ALTER TABLE result_runs ADD COLUMN name TEXT;
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

@@ -12,11 +12,11 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { GENERATION_WORKFLOW_TITLES } from 'constants/generations';
 import type { GenerationJobSummaryType, GenerationJobType } from 'types/generations';
 import { stopGenerationJob } from '../_api';
 import { JOB_STATUS_META } from '../_constants';
 import { isJobActive } from '../_helpers/applyJobEvent';
+import { jobTitleOf } from '../_helpers/jobResults';
 import { useJobProgress } from '../_hooks/useJobProgress';
 import { Link } from '~/router/router';
 
@@ -112,7 +112,7 @@ export const JobProgress = ({ jobId, onChange }: JobProgressProps) => {
     <Flex vertical gap="middle">
       <Flex justify="space-between" align="center" wrap gap="small">
         <Flex align="center" gap="small" wrap>
-          <Typography.Text strong>{GENERATION_WORKFLOW_TITLES[job.workflow]}</Typography.Text>
+          <Typography.Text strong>{jobTitleOf(job)}</Typography.Text>
           <Tag color={JOB_STATUS_META[job.status].color}>{JOB_STATUS_META[job.status].label}</Tag>
           <Link to="/generations/history/:id" params={{ id: job.id }}>
             Вход и результаты

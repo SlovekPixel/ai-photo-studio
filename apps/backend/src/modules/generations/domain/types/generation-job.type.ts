@@ -35,6 +35,8 @@ export interface GenerationItemRecordType {
 /** Генерация без задач — для списков и подписчиков. */
 export interface GenerationJobSummaryRecordType {
   id: string;
+  /** Своё название; null — у генераций, запущенных до появления названий. */
+  name: string | null;
   workflow: GenerationWorkflowType;
   ownerId: string;
   ownerLogin: string;

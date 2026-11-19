@@ -39,6 +39,7 @@ const SET: PhotoSetRecordType = {
 
 const RUN: ResultRunRecordType = {
   id: 'run-id',
+  name: 'Тест',
   setId: 'set-id',
   folder: 'gpt-covers_2026-11-01_14-05-07',
   storagePrefix: 'upload/Осень/results/gpt-covers_2026-11-01_14-05-07',

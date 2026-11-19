@@ -91,6 +91,9 @@ export const GENERATION_RESULTS_FOLDER = 'results';
 
 export const PROMPT_MAX_LENGTH = 20_000;
 
+/** Название генерации — по нему её узнают в истории и в галерее; им же назван архив результатов. */
+export const GENERATION_NAME_MAX_LENGTH = 100;
+
 /** Несколько промптов в одном поле разделяются пустой строкой. */
 export const PROMPTS_SEPARATOR = /\n\s*\n+/;
 

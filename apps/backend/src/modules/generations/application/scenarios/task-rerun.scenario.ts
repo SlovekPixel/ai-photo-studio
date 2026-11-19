@@ -156,6 +156,7 @@ export class TaskRerunScenario {
       resultsSet,
       resultsRun: {
         id: source.id,
+        name: source.name,
         ownerId: source.ownerId,
         ownerLogin: source.ownerLogin,
         startedAt: source.startedAt ?? source.createdAt,

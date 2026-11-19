@@ -39,6 +39,7 @@ vi.mock('../../generations/_api', () => ({
   getGenerationsStatus: vi.fn(() => new Promise(() => {})),
   getGenerationJobs: vi.fn(() => new Promise(() => {})),
   getFileBlob: vi.fn(() => new Promise(() => {})),
+  createRunArchiveTicket: vi.fn(),
 }));
 
 // своя сверка шкалы в шапке не отвечает: её число приходит из ответов галереи
@@ -85,6 +86,7 @@ const details = (
 
 const resultRun = (id: string, canDelete = false): ResultRunType => ({
   id,
+  name: 'тест гипотезы 1',
   folder: 'gpt-covers_2026-11-01_14-05-07',
   workflow: 'gpt-covers',
   ownerLogin: 'ivan',
@@ -205,7 +207,10 @@ describe('Галерея', () => {
       within(screen.getByRole('complementary')).getByRole('menuitem', { name: /Галерея/ }),
     );
 
-    expect(await screen.findByRole('heading', { name: 'Галерея' })).toBeInTheDocument();
+    // первый показ ждёт ленивый чанк роута: при общем прогоне с бэкендом это дольше секунды
+    expect(
+      await screen.findByRole('heading', { name: 'Галерея' }, { timeout: 5_000 }),
+    ).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/gallery');
   });
 
@@ -681,6 +686,38 @@ describe('Галерея', () => {
       ).not.toBeInTheDocument();
     });
 
+    it('Должен скачивать выбранные результаты одним архивом', async () => {
+      const run = resultRun('run-id');
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(
+        details(article, [photo('1.jpg')], [run]),
+      );
+      vi.mocked(galleryApi.getResultRun).mockResolvedValue({
+        ...run,
+        files: [photo('a.png'), photo('b.png')],
+      });
+      vi.mocked(galleryApi.createRunArchiveTicket).mockResolvedValue({
+        ticket: 'ticket-1',
+        expiresAt: '2026-11-01T14:06:07.000Z',
+      });
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+      try {
+        const { user } = await renderGallery(`/gallery?set=${article.id}&run=${run.id}`);
+
+        await user.click(await folderView().findByRole('checkbox', { name: 'Выбрать «b.png»' }));
+        await user.click(folderView().getByRole('button', { name: /^download Скачать$/ }));
+
+        await waitFor(() =>
+          expect(galleryApi.createRunArchiveTicket).toHaveBeenCalledWith(article.id, run.id, [
+            'b.png-id',
+          ]),
+        );
+        await waitFor(() => expect(click).toHaveBeenCalledOnce());
+      } finally {
+        click.mockRestore();
+      }
+    });
+
     it('Должен переключаться между фото и результатами', async () => {
       const run = resultRun('run-id');
       vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(
@@ -721,7 +758,12 @@ describe('Галерея', () => {
         await user.click(await folderView().findByRole('button', { name: /Скачать ZIP/ }));
 
         await waitFor(() => expect(clicked).toHaveLength(1));
-        expect(galleryApi.createRunArchiveTicket).toHaveBeenCalledWith(article.id, run.id);
+        // без списка файлов — все результаты
+        expect(galleryApi.createRunArchiveTicket).toHaveBeenCalledWith(
+          article.id,
+          run.id,
+          undefined,
+        );
         expect(clicked[0]!.getAttribute('href')).toBe(
           `/api/photo-sets/${article.id}/runs/${run.id}/archive?ticket=ticket-1`,
         );

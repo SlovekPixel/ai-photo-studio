@@ -52,3 +52,6 @@ export const PHOTO_UPLOAD_BATCH_MAX_BYTES = 64 * 1024 * 1024;
 
 /** Отобранные фото удаляются частями по столько: каждое — отдельный объект в хранилище. */
 export const PHOTO_DELETE_BATCH_MAX_FILES = 100;
+
+/** Выбранных результатов в одном архиве — не больше, чем задач в генерации. */
+export const RESULT_ARCHIVE_MAX_PICKED_FILES = 10_000;

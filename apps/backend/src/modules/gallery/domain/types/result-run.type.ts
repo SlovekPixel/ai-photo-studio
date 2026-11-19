@@ -6,6 +6,8 @@ import type { PhotoRecordType } from '~/modules/gallery/domain/types/photo-set.t
 export interface ResultRunRecordType {
   /** ID генерации: по нему фронт открывает её результаты. */
   id: string;
+  /** Название генерации; null — у генераций, запущенных до появления названий. */
+  name: string | null;
   setId: string;
   folder: string;
   /** Где лежат файлы: upload/<набор>/results/<folder>. */
@@ -22,7 +24,15 @@ export interface ResultRunRecordType {
 
 export type NewResultRunType = Pick<
   ResultRunRecordType,
-  'id' | 'setId' | 'folder' | 'storagePrefix' | 'workflow' | 'ownerId' | 'ownerLogin' | 'createdAt'
+  | 'id'
+  | 'name'
+  | 'setId'
+  | 'folder'
+  | 'storagePrefix'
+  | 'workflow'
+  | 'ownerId'
+  | 'ownerLogin'
+  | 'createdAt'
 >;
 
 export interface ResultFileRecordType {

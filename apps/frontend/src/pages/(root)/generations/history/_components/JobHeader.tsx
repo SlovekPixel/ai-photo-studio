@@ -1,28 +1,21 @@
 import DeleteOutlined from '@ant-design/icons/es/icons/DeleteOutlined';
 import StopOutlined from '@ant-design/icons/es/icons/StopOutlined';
 import { useRequest } from 'ahooks';
-import { Alert, App, Button, Descriptions, Flex, Tag, Typography } from 'antd';
-import { GENERATION_INPUT_TITLES, GENERATION_WORKFLOW_TITLES } from 'constants/generations';
-import dayjs from 'dayjs';
+import { Alert, App, Button, Flex, Tag, Typography } from 'antd';
 import type { GenerationJobType } from 'types/generations';
 import { Link } from '~/router/router';
 import { useStorageUsageStore } from '~/stores/storageUsageStore';
 import { deleteGenerationJob, stopGenerationJob } from '../../_api';
-import { DATE_TIME_FORMAT, JOB_STATUS_META } from '../../_constants';
+import { JOB_STATUS_META } from '../../_constants';
 import { isJobActive } from '../../_helpers/applyJobEvent';
-import { formatDuration } from '../_helpers/historyItems';
-import { AuthImage } from './AuthImage';
+import { jobTitleOf } from '../../_helpers/jobResults';
 
 interface JobHeaderProps {
   job: GenerationJobType;
   onDeleted: () => void;
 }
 
-const INPUT_THUMB_HEIGHT = 120;
-
-const formatDate = (date: string | null) => (date ? dayjs(date).format(DATE_TIME_FORMAT) : '—');
-
-/** Итоги генерации: кто, когда, сколько получилось, общий промпт и изображения формы; остановка и удаление. */
+/** Название и статус генерации, чем она прервалась; остановка и удаление. */
 export const JobHeader = ({ job, onDeleted }: JobHeaderProps) => {
   const { modal } = App.useApp();
   const active = isJobActive(job.status);
@@ -66,7 +59,7 @@ export const JobHeader = ({ job, onDeleted }: JobHeaderProps) => {
       <Flex justify="space-between" align="center" wrap gap="small">
         <Flex align="center" gap="small" wrap>
           <Typography.Title level={2} style={{ margin: 0 }}>
-            {GENERATION_WORKFLOW_TITLES[job.workflow]}
+            {jobTitleOf(job)}
           </Typography.Title>
           <Tag color={JOB_STATUS_META[job.status].color}>
             {JOB_STATUS_META[job.status].label}
@@ -105,7 +98,6 @@ export const JobHeader = ({ job, onDeleted }: JobHeaderProps) => {
               с новым промптом
             </>
           }
-          description="Тот же сценарий, те же изображения и настройки. Результат — в папке исходной генерации рядом с прежним"
         />
       ) : null}
 
@@ -120,98 +112,6 @@ export const JobHeader = ({ job, onDeleted }: JobHeaderProps) => {
             ) : undefined
           }
         />
-      ) : null}
-
-      <Descriptions
-        size="small"
-        bordered
-        column={{ xs: 1, md: 2, xl: 3 }}
-        items={[
-          { key: 'owner', label: 'Кто запустил', children: job.ownerLogin },
-          { key: 'createdAt', label: 'Поставлена', children: formatDate(job.createdAt) },
-          { key: 'startedAt', label: 'Началась', children: formatDate(job.startedAt) },
-          { key: 'finishedAt', label: 'Закончилась', children: formatDate(job.finishedAt) },
-          {
-            key: 'duration',
-            label: 'Длительность',
-            children:
-              job.startedAt && job.finishedAt ? formatDuration(job.startedAt, job.finishedAt) : '—',
-          },
-          { key: 'total', label: 'Задач', children: counts.total },
-          {
-            key: 'done',
-            label: 'Успешно',
-            children: <Typography.Text type="success">{counts.done}</Typography.Text>,
-          },
-          {
-            key: 'failed',
-            label: 'С ошибкой',
-            children:
-              counts.failed > 0 ? (
-                <Typography.Text type="danger">{counts.failed}</Typography.Text>
-              ) : (
-                0
-              ),
-          },
-          ...(counts.skipped > 0
-            ? [{ key: 'skipped', label: 'Не запущены', children: counts.skipped }]
-            : []),
-          {
-            key: 'results',
-            label: 'Результаты',
-            span: 'filled' as const,
-            children: job.results.folder ? (
-              <Link
-                to={{
-                  pathname: '/gallery',
-                  search: `?set=${job.results.setId}&run=${job.results.runId}`,
-                }}
-              >
-                «{job.results.setName}» → results/{job.results.folder}
-              </Link>
-            ) : (
-              `лягут в results/ набора «${job.results.setName}»`
-            ),
-          },
-          ...(job.width !== null
-            ? [{ key: 'width', label: 'Ширина', children: `не меньше ${job.width} px` }]
-            : []),
-          ...(job.prompt !== null
-            ? [
-                {
-                  key: 'prompt',
-                  label: 'Промпт',
-                  span: 'filled' as const,
-                  children: (
-                    <Typography.Paragraph
-                      copyable
-                      ellipsis={{ rows: 4, expandable: 'collapsible' }}
-                      style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}
-                    >
-                      {job.prompt}
-                    </Typography.Paragraph>
-                  ),
-                },
-              ]
-            : []),
-        ]}
-      />
-
-      {job.inputs.length > 0 ? (
-        <Flex gap="middle" wrap>
-          {job.inputs.map(({ field, name }) => (
-            <Flex key={field} vertical gap={4} style={{ width: 180 }}>
-              <AuthImage
-                path={`generations/jobs/${job.id}/inputs/${field}`}
-                alt={`${GENERATION_INPUT_TITLES[field]}: ${name}`}
-                height={INPUT_THUMB_HEIGHT}
-              />
-              <Typography.Text type="secondary" ellipsis={{ tooltip: name }}>
-                {GENERATION_INPUT_TITLES[field]}
-              </Typography.Text>
-            </Flex>
-          ))}
-        </Flex>
       ) : null}
     </Flex>
   );

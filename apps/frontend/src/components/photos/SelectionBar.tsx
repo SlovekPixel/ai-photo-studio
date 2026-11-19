@@ -1,4 +1,5 @@
 import DeleteOutlined from '@ant-design/icons/es/icons/DeleteOutlined';
+import DownloadOutlined from '@ant-design/icons/es/icons/DownloadOutlined';
 import SendOutlined from '@ant-design/icons/es/icons/SendOutlined';
 import { Button, Checkbox, Flex, Popconfirm, theme, Typography } from 'antd';
 import styled from 'styled-components';
@@ -10,6 +11,9 @@ interface SelectionBarProps {
   onClear: () => void;
   /** Нет — в генерацию отсюда не отправить (результаты генерации). */
   onSend?: () => void;
+  /** Скачать выбранные одним архивом; нет — скачивать нечего. */
+  onDownload?: () => void;
+  downloading?: boolean;
   /** Нет — удалять нельзя. Ошибка — исключением: выбор остаётся. */
   onDelete?: () => Promise<void>;
 }
@@ -29,6 +33,8 @@ export const SelectionBar = ({
   onSelectAll,
   onClear,
   onSend,
+  onDownload,
+  downloading = false,
   onDelete,
 }: SelectionBarProps) => {
   const { token } = theme.useToken();
@@ -58,6 +64,16 @@ export const SelectionBar = ({
         {onSend ? (
           <Button type="primary" icon={<SendOutlined />} disabled={nothing} onClick={onSend}>
             Отправить в генерацию
+          </Button>
+        ) : null}
+        {onDownload ? (
+          <Button
+            icon={<DownloadOutlined />}
+            disabled={nothing}
+            loading={downloading}
+            onClick={onDownload}
+          >
+            Скачать
           </Button>
         ) : null}
         {onDelete ? (

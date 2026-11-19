@@ -22,8 +22,9 @@ import {
 } from '~/modules/gallery/application/ports/result-runs-repository.port';
 
 /**
- * Пропуск на скачивание архива результатов генерации. Скачать может любой вошедший — как и посмотреть.
- * Всё, что проверяется заранее, проверяется здесь: ошибку скачивания по ссылке браузер толком не покажет.
+ * Пропуск на скачивание архива результатов генерации — всех или выбранных. Скачать может любой вошедший —
+ * как и посмотреть. Всё, что проверяется заранее, проверяется здесь: ошибку скачивания по ссылке
+ * браузер толком не покажет.
  */
 @Injectable()
 export class CreateResultRunArchiveTicketUseCase {
@@ -36,9 +37,11 @@ export class CreateResultRunArchiveTicketUseCase {
     private readonly tickets: IArchiveTicketsStorePort,
   ) {}
 
+  /** fileIds — только эти результаты; null — все. */
   async execute(
     setId: string,
     runId: string,
+    fileIds: readonly string[] | null,
     user: AuthUserType,
   ): Promise<ResultRunArchiveTicketType> {
     const run = await this.resultRuns.findById(runId);
@@ -46,9 +49,21 @@ export class CreateResultRunArchiveTicketUseCase {
     if (run.filesCount === 0) throw new NotFoundException(GALLERY_MESSAGES.runEmpty);
     if (!(await this.storage.isConfigured())) throw createStorageNotConfiguredError();
 
+    const picked = fileIds && [...new Set(fileIds)];
+    if (picked) {
+      const known = new Set((await this.resultRuns.findFiles(runId)).map(({ id }) => id));
+      // выбранный результат успели удалить — архив без него был бы не тем, что выбрали
+      if (picked.some((id) => !known.has(id)))
+        throw new NotFoundException(GALLERY_MESSAGES.resultFileNotFound);
+    }
+
     const ticket = randomBytes(ARCHIVE_TICKET_BYTES).toString('base64url');
     const expiresAt = new Date(Date.now() + ARCHIVE_TICKET_TTL_MS);
-    await this.tickets.save(ticket, { setId, runId, login: user.login }, expiresAt);
+    await this.tickets.save(
+      ticket,
+      { setId, runId, login: user.login, fileIds: picked },
+      expiresAt,
+    );
 
     return { ticket, expiresAt: expiresAt.toISOString() };
   }

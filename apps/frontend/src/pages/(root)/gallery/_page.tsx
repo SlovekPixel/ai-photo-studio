@@ -29,15 +29,21 @@ import type {
   RejectedPhotoType,
   ResultRunType,
 } from 'types/gallery';
+import { PhotoGrid } from '~/components/photos/PhotoGrid';
+import { SelectionBar } from '~/components/photos/SelectionBar';
 import { useIsAdmin } from '~/hooks/useIsAdmin';
+import { usePhotoSelection } from '~/hooks/usePhotoSelection';
+import { useRunArchiveDownload } from '~/hooks/useRunArchiveDownload';
 import { Link } from '~/router/router';
 import {
   createCategory,
   createPhotoSet,
+  createRunArchiveTicket,
   deleteCategory,
   deleteGeneration,
   deletePhotos,
   deleteResultFile,
+  getFileBlob,
   renameCategory,
   renamePhotoSet,
 } from './_api';
@@ -45,8 +51,6 @@ import { AddPhotosButton } from './_components/AddPhotosButton';
 import { FolderTiles } from './_components/FolderTiles';
 import { FolderTree } from './_components/FolderTree';
 import { NameModal } from './_components/NameModal';
-import { PhotoGrid } from './_components/PhotoGrid';
-import { SelectionBar } from './_components/SelectionBar';
 import { SendToGenerationModal } from './_components/SendToGenerationModal';
 import { UploadProgress } from './_components/UploadProgress';
 import { UploadReport } from './_components/UploadReport';
@@ -64,12 +68,10 @@ import {
   ROOT_FOLDER,
   uploadLocationOf,
 } from './_helpers/galleryFolders';
-import { usePhotoSelection } from './_hooks/usePhotoSelection';
 import { usePhotoSet } from './_hooks/usePhotoSet';
 import { usePhotoSets } from './_hooks/usePhotoSets';
 import { usePhotoSetUpload } from './_hooks/usePhotoSetUpload';
 import { useResultRun } from './_hooks/useResultRun';
-import { useRunArchiveDownload } from './_hooks/useRunArchiveDownload';
 
 /** Открытое окно: имя подкатегории или набора, загрузка набора, отправка в генерацию. */
 type DialogType =
@@ -126,7 +128,7 @@ export const GalleryPage = () => {
   const selectedRun =
     details.photoSet?.runs.find(({ id }) => id === searchParams.get('run')) ?? null;
   const resultRun = useResultRun(openSet?.id ?? null, selectedRun?.id ?? null);
-  const archive = useRunArchiveDownload();
+  const archive = useRunArchiveDownload(createRunArchiveTicket);
   const shownPhotos = selectedRun
     ? (resultRun.run?.files ?? NO_PHOTOS)
     : (details.photoSet?.photos ?? NO_PHOTOS);
@@ -378,13 +380,26 @@ export const GalleryPage = () => {
                 onClear={selection.clear}
                 // в генерацию идут фото набора: результаты генераций — не исходники
                 onSend={selectedRun ? undefined : () => setDialog({ kind: 'send' })}
+                // выбранные результаты — одним архивом
+                onDownload={
+                  selectedRun
+                    ? () =>
+                        archive.download(
+                          set.id,
+                          selectedRun.id,
+                          selection.selected.map(({ id }) => id),
+                        )
+                    : undefined
+                }
+                downloading={archive.downloading}
                 onDelete={deleteSelected}
               />
             ) : null}
             <PhotoGrid
               key={viewScope}
-              filesPath={toFilesPath(set.id, selectedRun?.id ?? null)}
               photos={shownPhotos}
+              pathOf={(photo) => `${toFilesPath(set.id, selectedRun?.id ?? null)}/${photo.id}`}
+              loadFile={getFileBlob}
               selection={selection}
             />
           </div>

@@ -52,10 +52,14 @@ export const rerunOf = (
 ): Pick<RerunRefType, 'jobId' | 'itemIndex'> | null =>
   isRerunInput(input) ? { jobId: input.rerun.jobId, itemIndex: input.rerun.itemIndex } : null;
 
-/** Общие настройки генерации для истории: промпт (у воронки он у каждой задачи свой) и ширина апскейла. */
+/**
+ * Общие настройки генерации для истории: название, промпт (у воронки он у каждой задачи свой)
+ * и ширина апскейла. У генераций, записанных до появления названий, названия во входе нет.
+ */
 export const describeInput = (
   input: StoredGenerationInputType,
-): { prompt: string | null; width: number | null } => ({
+): { name: string | null; prompt: string | null; width: number | null } => ({
+  name: (input as { name?: string | null }).name ?? null,
   prompt: 'prompt' in input ? input.prompt : null,
   width: 'width' in input ? input.width : null,
 });

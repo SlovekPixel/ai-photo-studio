@@ -4,9 +4,6 @@ import { JOB_STATUS_META } from '../_constants';
 
 export const HISTORY_PAGE_SIZE_OPTIONS = [20, 50, 100];
 
-/** Задач на странице списка в просмотре генерации. */
-export const ITEMS_PAGE_SIZE = 10;
-
 export const WORKFLOW_OPTIONS = GENERATION_WORKFLOWS.map((workflow) => ({
   value: workflow,
   label: GENERATION_WORKFLOW_TITLES[workflow],

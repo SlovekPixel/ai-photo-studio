@@ -18,9 +18,15 @@ export const toResultRunFolder = (workflow: string, startedAt: Date, attempt = 1
 export const toResultRunPrefix = (setPrefix: string, folder: string): string =>
   `${setPrefix}/${GENERATION_RESULTS_FOLDER}/${folder}`;
 
-/** Имя архива с результатами: набор и папка генерации — по нему видно, что внутри. */
-export const toResultRunArchiveName = (setName: string, folder: string): string =>
-  `${setName}_${folder}.zip`;
+/**
+ * Имя архива с результатами — название генерации; у генераций без названия — набор и папка генерации.
+ * Название — свободный текст, поэтому в имя файла оно идёт очищенным, как и имена фото.
+ */
+export const toResultRunArchiveName = (
+  runName: string | null,
+  setName: string,
+  folder: string,
+): string => `${(runName && toStoredPhotoName(runName)) || `${setName}_${folder}`}.zip`;
 
 /**
  * Путь результата внутри папки генерации — каждая часть годится в имя файла.

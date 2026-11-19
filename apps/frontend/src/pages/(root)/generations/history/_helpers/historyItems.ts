@@ -1,44 +1,10 @@
-import type {
-  GenerationItemType,
-  GenerationJobType,
-  GenerationSourceType,
-} from 'types/generations';
+import type { GenerationItemType } from 'types/generations';
 
-export type ItemsFilterType = 'all' | 'done' | 'failed';
-
-/** Задача с номером в генерации, с 1: номер не меняется от фильтра и поиска. */
+/** Задача с номером в генерации, с 1: по нему её перезапускают. */
 export type NumberedItemType = GenerationItemType & { number: number };
 
-/** Где взять файл исходника: фото набора или изображение формы запуска. */
-export const toSourcePath = (jobId: string, source: GenerationSourceType): string =>
-  source.kind === 'photo'
-    ? `photo-sets/${source.setId}/photos/${source.photoId}`
-    : `generations/jobs/${jobId}/inputs/${source.field}`;
-
-/** Результат лежит в папке генерации в наборе галереи; у перезапуска задачи — в папке исходной. */
-export const toResultPath = (job: Pick<GenerationJobType, 'results'>, fileId: string) =>
-  `photo-sets/${job.results.setId}/runs/${job.results.runId}/files/${fileId}`;
-
-/** Имена, по которым ищется задача: её подпись, имена исходников и результата. */
-const namesOf = (item: GenerationItemType): string[] => [
-  item.label,
-  ...item.sources.flatMap((source) => (source.kind === 'photo' ? [source.name] : [])),
-  ...(item.result ? [item.result.name] : []),
-];
-
-/** Задачи под фильтром статуса и поиском по именам файлов, без учёта регистра. */
-export const filterItems = (
-  items: readonly GenerationItemType[],
-  filter: ItemsFilterType,
-  search: string,
-): NumberedItemType[] => {
-  const query = search.trim().toLowerCase();
-
-  return items
-    .map((item, index) => ({ ...item, number: index + 1 }))
-    .filter((item) => filter === 'all' || item.status === filter)
-    .filter((item) => !query || namesOf(item).some((name) => name.toLowerCase().includes(query)));
-};
+export const numberItems = (items: readonly GenerationItemType[]): NumberedItemType[] =>
+  items.map((item, index) => ({ ...item, number: index + 1 }));
 
 /** Длительность генерации: «45 с», «3 мин 05 с», «1 ч 02 мин». */
 export const formatDuration = (from: string, to: string): string => {

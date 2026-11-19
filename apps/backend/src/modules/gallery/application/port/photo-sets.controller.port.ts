@@ -3,6 +3,7 @@ import type { Response } from 'express';
 import type { AuthUserType } from 'types/auth';
 import type {
   CreatePhotoSetType,
+  CreateResultRunArchiveTicketType,
   DeletePhotosType,
   PhotoDeletionResultType,
   PhotoSetDetailsType,
@@ -55,6 +56,7 @@ export interface IPhotoSetsControllerPort {
   getResultFile(params: ResultFileParamType, response: Response): Promise<StreamableFile>;
   createResultRunArchiveTicket(
     params: ResultRunParamType,
+    body: CreateResultRunArchiveTicketType,
     user: AuthUserType,
   ): Promise<ResultRunArchiveTicketType>;
   getResultRunArchive(

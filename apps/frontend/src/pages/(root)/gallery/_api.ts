@@ -91,6 +91,11 @@ export const getFileBlob = async (path: string, signal: AbortSignal, context: Ap
 export const getResultRun = async (setId: string, runId: string) =>
   api.get(`photo-sets/${setId}/runs/${runId}`).json<ResultRunDetailsType>();
 
-/** Одноразовый пропуск на скачивание архива результатов — ссылку на архив собирает toRunArchiveUrl. */
-export const createRunArchiveTicket = async (setId: string, runId: string) =>
-  api.post(`photo-sets/${setId}/runs/${runId}/archive-ticket`).json<ResultRunArchiveTicketType>();
+/**
+ * Одноразовый пропуск на скачивание архива результатов: fileIds — только эти, без них — все.
+ * Ссылку на архив собирает toRunArchiveUrl.
+ */
+export const createRunArchiveTicket = async (setId: string, runId: string, fileIds?: string[]) =>
+  api
+    .post(`photo-sets/${setId}/runs/${runId}/archive-ticket`, { json: { fileIds } })
+    .json<ResultRunArchiveTicketType>();

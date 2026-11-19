@@ -1,5 +1,6 @@
 import {
   GENERATION_INPUT_FIELDS,
+  GENERATION_NAME_MAX_LENGTH,
   GENERATION_WORKFLOWS,
   PROMPT_MAX_LENGTH,
   UPSCALE_MAX_WIDTH,
@@ -36,6 +37,14 @@ const galleryImageSchema = (title: string) =>
     .optional()
     .meta({ title, description: 'Вместо файла: фото из галереи' });
 
+/** Своё название генерации: «тест гипотезы 1». По нему её узнают в истории и в галерее. */
+export const generationNameSchema = z
+  .string()
+  .trim()
+  .min(1, 'Введите название генерации')
+  .max(GENERATION_NAME_MAX_LENGTH, `Название — не длиннее ${GENERATION_NAME_MAX_LENGTH} символов`)
+  .meta({ title: 'Название генерации', example: 'тест гипотезы 1' });
+
 const promptSchema = z
   .string()
   .trim()
@@ -45,6 +54,7 @@ const promptSchema = z
 
 /** Обложки: базовое изображение (файл baseImage или фото галереи) + каждое фото набора. */
 export const coversGenerationSchema = z.object({
+  name: generationNameSchema,
   setId: photoSetIdSchema('Выберите набор с фотографиями').meta({
     title: 'Набор с фотографиями: результаты — в его results/',
   }),
@@ -55,6 +65,7 @@ export const coversGenerationSchema = z.object({
 
 /** Адаптив воронки: каждое фото набора 1 с каждым фото набора 2. */
 export const funnelAdaptiveGenerationSchema = z.object({
+  name: generationNameSchema,
   firstSetId: photoSetIdSchema('Выберите первый набор').meta({
     title: 'Набор 1: по именам его фото раскладываются результаты',
   }),
@@ -66,6 +77,7 @@ export const funnelAdaptiveGenerationSchema = z.object({
 
 /** Воронка: одно-два изображения (файлы image1, image2 или фото галереи) и несколько промптов. */
 export const funnelGenerationSchema = z.object({
+  name: generationNameSchema,
   prompts: z
     .string()
     .trim()
@@ -80,6 +92,7 @@ export const funnelGenerationSchema = z.object({
 });
 
 export const upscaleGenerationSchema = z.object({
+  name: generationNameSchema,
   setId: photoSetIdSchema('Выберите набор с фотографиями').meta({
     title: 'Набор с исходными изображениями: результаты — в его results/',
   }),
@@ -214,6 +227,12 @@ export const generationResultsSchema = z.object({
 
 export const generationJobSummarySchema = z.object({
   id: z.uuid(),
+  name: z.string().nullable().meta({
+    title: 'Название генерации',
+    description:
+      'У перезапуска — как у исходной; null — у генераций, запущенных до появления названий',
+    example: 'тест гипотезы 1',
+  }),
   workflow: generationWorkflowSchema,
   status: generationJobStatusSchema,
   queuePosition: z.number().int().nullable().meta({

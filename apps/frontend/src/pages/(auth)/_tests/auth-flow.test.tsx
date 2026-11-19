@@ -50,7 +50,10 @@ describe('Авторизация', () => {
     await useAuthStore.getState().restore();
     const router = renderApp('/');
 
-    expect(await screen.findByRole('button', { name: 'Войти' })).toBeInTheDocument();
+    // первый показ ждёт ленивый чанк роута: при общем прогоне с бэкендом это дольше секунды
+    expect(
+      await screen.findByRole('button', { name: 'Войти' }, { timeout: 5_000 }),
+    ).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/login');
   });
 

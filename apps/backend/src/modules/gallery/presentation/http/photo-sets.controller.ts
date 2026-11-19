@@ -49,6 +49,7 @@ import { RenamePhotoSetUseCase } from '~/modules/gallery/application/use-cases/r
 import { UploadPhotosUseCase } from '~/modules/gallery/application/use-cases/upload-photos.use-case';
 import { PhotosUpload } from '~/modules/gallery/presentation/http/decorators/photos-upload.decorator';
 import { CreatePhotoSetDto } from '~/modules/gallery/presentation/http/dto/create-photo-set.dto';
+import { CreateResultRunArchiveTicketDto } from '~/modules/gallery/presentation/http/dto/create-result-run-archive-ticket.dto';
 import { DeletePhotosDto } from '~/modules/gallery/presentation/http/dto/delete-photos.dto';
 import { PhotoDeletionResultDto } from '~/modules/gallery/presentation/http/dto/photo-deletion-result.dto';
 import { PhotoParamDto } from '~/modules/gallery/presentation/http/dto/photo-param.dto';
@@ -227,9 +228,10 @@ export class PhotoSetsController implements IPhotoSetsControllerPort {
   @ZodResponse({ status: HttpStatus.CREATED, type: ResultRunArchiveTicketDto })
   createResultRunArchiveTicket(
     @Param() { id, runId }: ResultRunParamDto,
+    @Body() { fileIds }: CreateResultRunArchiveTicketDto,
     @CurrentUser() user: AuthUserType,
   ): Promise<ResultRunArchiveTicketType> {
-    return this.createResultRunArchiveTicketUseCase.execute(id, runId, user);
+    return this.createResultRunArchiveTicketUseCase.execute(id, runId, fileIds ?? null, user);
   }
 
   // Браузер качает по обычной ссылке, без access-токена: доступ — по одноразовому пропуску из archive-ticket

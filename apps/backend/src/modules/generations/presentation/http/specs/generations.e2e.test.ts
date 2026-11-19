@@ -93,6 +93,7 @@ describe('Generations API (e2e)', () => {
   const startGptCovers = (client: ReturnType<typeof as>, fields: Record<string, string> = {}) =>
     client
       .post('/api/generations/gpt-covers')
+      .field('name', fields.name ?? 'Тест гипотезы')
       .field('setId', fields.setId ?? photos.id)
       .field('prompt', fields.prompt ?? 'Перекрась водолазку')
       .attach('baseImage', PNG_BYTES, 'водолазка.png');
@@ -161,6 +162,7 @@ describe('Generations API (e2e)', () => {
       createClient(app).delete(`/api/generations/jobs/${MISSING_ID}/results/${MISSING_ID}`),
       createClient(app)
         .post('/api/generations/gpt-covers')
+        .field('name', 'Тест')
         .attach('baseImage', PNG_BYTES, 'base.png'),
     ];
 
@@ -184,6 +186,7 @@ describe('Generations API (e2e)', () => {
     expect(started.status).toBe(201);
     const job = started.body as GenerationJobType;
     expect(job).toMatchObject({
+      name: 'Тест гипотезы',
       workflow: 'gpt-covers',
       ownerLogin: 'admin',
       results: { setId: photos.id, setName: 'Джинсы / Осень' },
@@ -245,6 +248,7 @@ describe('Generations API (e2e)', () => {
 
     const started = await asMaria()
       .post('/api/generations/nbp-funnel')
+      .field('name', 'Тест')
       .field('prompts', 'один\n\nдва\n\nтри\n\nчетыре\n\nпять')
       .field('setId', photos.id)
       .attach('image1', PNG_BYTES, 'face.png');
@@ -291,6 +295,7 @@ describe('Generations API (e2e)', () => {
     it('Должен требовать изображение и проверять, что это изображение', async () => {
       const withoutImage = await asMaria()
         .post('/api/generations/gpt-covers')
+        .field('name', 'Тест')
         .field('setId', photos.id)
         .field('prompt', 'Перекрась');
       expect(withoutImage.body).toMatchObject({
@@ -300,6 +305,7 @@ describe('Generations API (e2e)', () => {
 
       const notImage = await asMaria()
         .post('/api/generations/gpt-covers')
+        .field('name', 'Тест')
         .field('setId', photos.id)
         .field('prompt', 'Перекрась')
         .attach('baseImage', Buffer.from('<svg onload="alert(1)"/>'), 'base.png');
@@ -312,6 +318,7 @@ describe('Generations API (e2e)', () => {
     it('Должен не принимать изображение больше 20 МБ', async () => {
       const response = await asMaria()
         .post('/api/generations/nbp-covers')
+        .field('name', 'Тест')
         .field('setId', photos.id)
         .attach('baseImage', Buffer.alloc(21 * 1024 * 1024), 'huge.png');
 
@@ -348,6 +355,8 @@ describe('Generations API (e2e)', () => {
         workflow: 'gpt-covers',
         prompt: 'Перекрась водолазку в синий',
         rerunOf: { jobId: coversJobId, itemIndex: 0 },
+        // перезапуск узнают по названию исходной генерации
+        name: 'Тест гипотезы',
         results: { setId: photos.id, setName: 'Джинсы / Осень', runId: coversJobId },
         // тот же вход: базовое изображение генерации и фото набора
         inputs: covers.inputs,
@@ -405,6 +414,7 @@ describe('Generations API (e2e)', () => {
 
     const started = await asAdmin()
       .post('/api/generations/gpt-covers')
+      .field('name', 'Тест')
       .field('setId', photos.id)
       // multipart: отбор — строкой через запятую
       .field('photoIds', [first!.id].join(','))
@@ -426,6 +436,7 @@ describe('Generations API (e2e)', () => {
 
     const wrong = await asAdmin()
       .post('/api/generations/gpt-covers')
+      .field('name', 'Тест')
       .field('setId', photos.id)
       .field('photoIds', 'not-a-uuid')
       .field('prompt', 'x')
@@ -680,7 +691,7 @@ describe('Generations API без ключа Comfy (e2e)', () => {
     const started = await createClient(app, ip)
       .post('/api/generations/nbp-funnel-adaptive')
       .set('Authorization', `Bearer ${token}`)
-      .send({ firstSetId: MISSING_ID, secondSetId: MISSING_ID, prompt: 'Адаптив' });
+      .send({ name: 'Тест', firstSetId: MISSING_ID, secondSetId: MISSING_ID, prompt: 'Адаптив' });
 
     expect(started.status).toBe(503);
     expect(started.body).toMatchObject({

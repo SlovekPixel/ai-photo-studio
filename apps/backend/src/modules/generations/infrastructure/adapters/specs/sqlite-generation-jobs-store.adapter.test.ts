@@ -26,7 +26,7 @@ const newJob = (overrides: Partial<NewGenerationJobType> = {}): NewGenerationJob
   workflow: 'seedvr2-upscale',
   ownerId: MARIA.id,
   ownerLogin: MARIA.login,
-  input: { setId: SET_IDS.photos, width: 3000 },
+  input: { name: 'Тест', setId: SET_IDS.photos, width: 3000 },
   resultsSet: { id: SET_IDS.photos, name: 'Осень' },
   items: [planItem('a.png'), planItem('b.png')],
   createdAt: new Date(Date.UTC(2026, 9, 29, 10, jobNumber)),
@@ -63,7 +63,7 @@ describe('SqliteGenerationJobsStoreAdapter', () => {
     await expect(store.findById(job.id)).resolves.toMatchObject({
       status: 'queued',
       queuePosition: 1,
-      input: { setId: SET_IDS.photos, width: 3000 },
+      input: { name: 'Тест', setId: SET_IDS.photos, width: 3000 },
       resultsSet: { id: SET_IDS.photos, name: 'Осень' },
       resultsFolder: null,
       counts: { total: 2, pending: 2 },
@@ -194,6 +194,7 @@ describe('SqliteGenerationJobsStoreAdapter', () => {
       ownerLogin: IVAN.login,
       input: {
         rerun: { jobId: source.id, itemIndex: 1, taskIndex: 1 },
+        name: 'Тест',
         prompt: 'перекрась водолазку',
       },
       items: [planItem('b_2.png')],

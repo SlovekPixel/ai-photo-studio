@@ -36,7 +36,8 @@ export const RerunTaskButton = ({ workflow, number, prompt, onRerun }: RerunTask
 
   return (
     <>
-      <Button icon={<RedoOutlined />} onClick={() => setOpen(true)}>
+      {/* главное действие над задачей — выделено */}
+      <Button type="primary" icon={<RedoOutlined />} onClick={() => setOpen(true)}>
         Перезапустить с новым промптом
       </Button>
 

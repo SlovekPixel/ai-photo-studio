@@ -12,7 +12,9 @@ const storedTicketSchema = z.object({
   setId: z.string(),
   runId: z.string(),
   login: z.string(),
-}) satisfies z.ZodType<ArchiveTicketType>;
+  // пропуска, выданные до выбора результатов, — на весь архив
+  fileIds: z.array(z.string()).nullable().default(null),
+}) satisfies z.ZodType<ArchiveTicketType, unknown>;
 
 const parseTicket = (raw: string | null): ArchiveTicketType | null => {
   if (raw === null) return null;

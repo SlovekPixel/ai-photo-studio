@@ -55,6 +55,7 @@ export const toStorageUsage = (usedBytes: number): StorageUsageType => ({
 /** Генерация → ответ API; canDelete — для того, кто спрашивает. */
 export const toResultRun = (run: ResultRunRecordType, user: AuthUserType): ResultRunType => ({
   id: run.id,
+  name: run.name,
   folder: run.folder,
   workflow: run.workflow,
   ownerLogin: run.ownerLogin,

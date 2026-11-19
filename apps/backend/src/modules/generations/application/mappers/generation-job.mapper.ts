@@ -42,6 +42,7 @@ export const toGenerationJobSummary = (
   viewer: AuthUserType,
 ): GenerationJobSummaryType => ({
   id: job.id,
+  name: job.name,
   workflow: job.workflow,
   status: job.status,
   queuePosition: job.queuePosition,

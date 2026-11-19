@@ -23,8 +23,13 @@ import type { ErrorWithDetails } from '~/shared/errors/error-with-details';
 
 const NEW_PROMPT = 'Новый промпт для одной задачи';
 
-const covers = { setId: SET_IDS.photos, prompt: 'Обложка', baseImage: uploadedPng() };
-const adaptive = { firstSetId: SET_IDS.models, secondSetId: SET_IDS.refs, prompt: 'Адаптив' };
+const covers = { name: 'Тест', setId: SET_IDS.photos, prompt: 'Обложка', baseImage: uploadedPng() };
+const adaptive = {
+  name: 'Тест',
+  firstSetId: SET_IDS.models,
+  secondSetId: SET_IDS.refs,
+  prompt: 'Адаптив',
+};
 
 const submitted = (kit: GenerationsKitType) =>
   kit.cloud.submit.mock.calls.map(([workflow]) => workflow as ComfyWorkflowType);
@@ -79,6 +84,7 @@ describe('Перезапуск задачи с другим промптом', (
     {
       workflow: 'nbp-funnel',
       request: {
+        name: 'Тест',
         setId: SET_IDS.photos,
         prompts: 'один\n\nдва\n\nтри',
         firstImage: uploadedPng(),
@@ -165,7 +171,11 @@ describe('Перезапуск задачи с другим промптом', (
     const kit = await createGenerationsKit();
     kit.addSet(SET_IDS.photos, 'Осень', 'a.png');
     const startRerun = new StartTaskRerunUseCase(kit.store, kit.startGeneration);
-    const upscale = await kit.run(MARIA, 'seedvr2-upscale', { setId: SET_IDS.photos, width: 3000 });
+    const upscale = await kit.run(MARIA, 'seedvr2-upscale', {
+      name: 'Тест',
+      setId: SET_IDS.photos,
+      width: 3000,
+    });
     const release = holdCloud(kit);
     const running = await kit.startGeneration.execute(IVAN, 'nbp-covers', covers);
 

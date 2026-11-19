@@ -7,6 +7,7 @@ import type { GenerationJobType } from 'types/generations';
 import { readGenerationDraft } from '~/helpers/generationDraft';
 import { useAuthStore } from '~/pages/(auth)/_store';
 import { Link } from '~/router/router';
+import { GenerationResultsModal } from './_components/GenerationResultsModal';
 import { JobProgress } from './_components/JobProgress';
 import { JobsList } from './_components/JobsList';
 import { ServiceStatus } from './_components/ServiceStatus';
@@ -28,6 +29,8 @@ export const GenerationPage = ({ workflow }: { workflow: GenerationWorkflowName 
   const location = useLocation();
   const draft = readGenerationDraft(location.state, workflow);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // генерация, чьи результаты открыты в окне
+  const [resultsJobId, setResultsJobId] = useState<string | null>(null);
 
   // у пользователя одна генерация в очереди или в работе — как и проверяет бэкенд
   const ownActiveJob = jobs.find((job) => job.ownerLogin === login && isJobActive(job.status));
@@ -112,13 +115,18 @@ export const GenerationPage = ({ workflow }: { workflow: GenerationWorkflowName 
                   jobs={jobs}
                   loading={loading}
                   selectedId={shownJobId}
-                  onSelect={setSelectedId}
+                  onSelect={(id) => {
+                    setSelectedId(id);
+                    setResultsJobId(id);
+                  }}
                 />
               </Card>
             </Flex>
           </Col>
         </Row>
       </Flex>
+
+      <GenerationResultsModal jobId={resultsJobId} onClose={() => setResultsJobId(null)} />
     </>
   );
 };

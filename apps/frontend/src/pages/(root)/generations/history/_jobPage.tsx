@@ -5,13 +5,13 @@ import { useStorageUsageStore } from '~/stores/storageUsageStore';
 import { deleteGenerationResult, rerunGenerationTask } from '../_api';
 import { isJobActive } from '../_helpers/applyJobEvent';
 import { useJobProgress } from '../_hooks/useJobProgress';
-import { ItemsExplorer } from './_components/ItemsExplorer';
 import { JobHeader } from './_components/JobHeader';
+import { ResultsFeed } from './_components/ResultsFeed';
 import type { NumberedItemType } from './_helpers/historyItems';
 
 const HISTORY_CRUMB = { title: <Link to="/generations/history">История генераций</Link> };
 
-/** Одна генерация: итоги и по каждой задаче — что было на входе и что получилось. Идущая обновляется сама. */
+/** Одна генерация: по каждой задаче — что было на входе и что получилось. Идущая обновляется сама. */
 export const GenerationJobPage = () => {
   const { message } = App.useApp();
   const navigate = useNavigate();
@@ -24,15 +24,17 @@ export const GenerationJobPage = () => {
     navigate('/generations/history', { replace: true });
   };
 
-  const handleDeleteResult = async ({ result }: NumberedItemType) => {
-    if (!result?.fileId) return;
+  /** Выбранные результаты — по одному: удалённые сразу пропадают, даже если следующий не удалится. */
+  const handleDeleteResults = async (fileIds: string[]) => {
+    for (const fileId of fileIds) {
+      const { usage } = await deleteGenerationResult(id, fileId);
 
-    const { usage } = await deleteGenerationResult(id, result.fileId);
+      forgetResult(fileId);
+      // шкала в шапке видит освободившееся место сразу
+      setUsage(usage);
+    }
 
-    forgetResult(result.fileId);
-    // шкала в шапке видит освободившееся место сразу
-    setUsage(usage);
-    void message.success(`Результат «${result.name}» удалён`);
+    void message.success(`Удалено результатов: ${fileIds.length}`);
   };
 
   /** Перезапуск — новая генерация: на её странице виден ход, а результат ляжет в папку этой. */
@@ -79,11 +81,11 @@ export const GenerationJobPage = () => {
         <Flex vertical gap="large" style={{ marginTop: 16 }}>
           <JobHeader job={job} onDeleted={handleDeleted} />
           <Card title="Вход и результат" role="region" aria-label="Вход и результат">
-            <ItemsExplorer
-              // своя задача на экране у каждой генерации: перешли к перезапуску — с первой
+            <ResultsFeed
+              // свой выбор у каждой генерации: перешли к перезапуску — с чистого листа
               key={job.id}
               job={job}
-              onDeleteResult={job.canManage ? handleDeleteResult : undefined}
+              onDeleteResults={job.canManage ? handleDeleteResults : undefined}
               onRerun={canRerun ? handleRerun : undefined}
             />
           </Card>

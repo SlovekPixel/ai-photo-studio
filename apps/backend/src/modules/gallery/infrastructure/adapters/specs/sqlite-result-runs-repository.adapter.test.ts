@@ -17,6 +17,7 @@ describe('SqliteResultRunsRepositoryAdapter', () => {
 
   const newRun = (overrides: Partial<NewResultRunType> = {}): NewResultRunType => ({
     id: RUN_ID,
+    name: 'Тест',
     setId,
     folder: 'gpt-covers_2026-11-01_14-05-07',
     storagePrefix: 'upload/Осень/results/gpt-covers_2026-11-01_14-05-07',

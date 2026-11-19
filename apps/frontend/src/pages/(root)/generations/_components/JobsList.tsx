@@ -3,6 +3,7 @@ import { GENERATION_WORKFLOW_TITLES } from 'constants/generations';
 import dayjs from 'dayjs';
 import type { GenerationJobSummaryType } from 'types/generations';
 import { DATE_TIME_FORMAT, JOB_STATUS_META } from '../_constants';
+import { jobTitleOf } from '../_helpers/jobResults';
 
 interface JobsListProps {
   jobs: GenerationJobSummaryType[];
@@ -11,7 +12,7 @@ interface JobsListProps {
   onSelect: (id: string) => void;
 }
 
-/** Свои последние генерации: выбранная показывается в «Ходе генерации». */
+/** Свои последние генерации — по названию; выбранная показывается в «Ходе генерации», её результаты — в окне. */
 export const JobsList = ({ jobs, loading, selectedId, onSelect }: JobsListProps) => {
   const { token } = theme.useToken();
 
@@ -26,13 +27,14 @@ export const JobsList = ({ jobs, loading, selectedId, onSelect }: JobsListProps)
           itemRender={(job) => {
             const selected = job.id === selectedId;
             const { done, failed, total } = job.counts;
+            const createdAt = dayjs(job.createdAt).format(DATE_TIME_FORMAT);
 
             return (
               <Flex
                 role="button"
                 tabIndex={0}
                 aria-pressed={selected}
-                aria-label={`${GENERATION_WORKFLOW_TITLES[job.workflow]}, ${dayjs(job.createdAt).format(DATE_TIME_FORMAT)}`}
+                aria-label={`${jobTitleOf(job)}, ${createdAt}`}
                 justify="space-between"
                 align="center"
                 gap="small"
@@ -48,12 +50,14 @@ export const JobsList = ({ jobs, loading, selectedId, onSelect }: JobsListProps)
                   background: selected ? token.controlItemBgActive : undefined,
                 }}
               >
-                <Flex vertical>
-                  <Typography.Text strong>
-                    {GENERATION_WORKFLOW_TITLES[job.workflow]}
+                <Flex vertical style={{ minWidth: 0 }}>
+                  <Typography.Text strong ellipsis={{ tooltip: jobTitleOf(job) }}>
+                    {jobTitleOf(job)}
                   </Typography.Text>
                   <Typography.Text type="secondary">
-                    {dayjs(job.createdAt).format(DATE_TIME_FORMAT)}
+                    {job.name
+                      ? `${GENERATION_WORKFLOW_TITLES[job.workflow]} · ${createdAt}`
+                      : createdAt}
                   </Typography.Text>
                 </Flex>
                 <Flex align="center" gap="small">

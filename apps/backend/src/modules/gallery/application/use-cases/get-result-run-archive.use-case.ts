@@ -35,8 +35,8 @@ export interface ResultRunArchiveType extends DownloadFileType {
 }
 
 /**
- * Все результаты генерации одним ZIP — по одноразовому пропуску. Пути внутри архива — как в папке генерации,
- * изображений формы запуска в нём нет. Архив собирается на лету из файлов в хранилище.
+ * Результаты генерации одним ZIP — все или выбранные, по одноразовому пропуску. Пути внутри архива — как
+ * в папке генерации, изображений формы запуска в нём нет. Архив собирается на лету из файлов в хранилище.
  */
 @Injectable()
 export class GetResultRunArchiveUseCase {
@@ -60,7 +60,7 @@ export class GetResultRunArchiveUseCase {
     if (!grant || grant.setId !== setId || grant.runId !== runId)
       throw createArchiveTicketInvalidError();
 
-    const [set, run, files] = await Promise.all([
+    const [set, run, allFiles] = await Promise.all([
       this.photoSets.findById(setId),
       this.resultRuns.findById(runId),
       this.resultRuns.findFiles(runId),
@@ -68,6 +68,11 @@ export class GetResultRunArchiveUseCase {
     // пока пропуск шёл до браузера, набор или генерацию могли удалить
     if (!set || !run || run.setId !== setId)
       throw new NotFoundException(GALLERY_MESSAGES.runNotFound);
+
+    const picked = grant.fileIds && new Set(grant.fileIds);
+    const files = picked ? allFiles.filter(({ id }) => picked.has(id)) : allFiles;
+    // выбранные результаты удалили, пока пропуск шёл до браузера
+    if (files.length === 0) throw new NotFoundException(GALLERY_MESSAGES.runEmpty);
 
     const archive = await this.zip.create(
       files.map((file) => ({
@@ -80,7 +85,7 @@ export class GetResultRunArchiveUseCase {
 
     return {
       file: {
-        name: toResultRunArchiveName(set.name, run.folder),
+        name: toResultRunArchiveName(run.name, set.name, run.folder),
         mimeType: ZIP_MIME_TYPE,
         size: archive.size,
       },

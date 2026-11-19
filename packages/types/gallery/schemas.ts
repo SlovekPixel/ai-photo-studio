@@ -4,6 +4,7 @@ import {
   PHOTO_SET_NAME_MAX_LENGTH,
   PHOTO_SET_NAME_PATTERN,
   RESERVED_FILE_NAME_PATTERN,
+  RESULT_ARCHIVE_MAX_PICKED_FILES,
   WB_FOLDERS,
 } from 'constants/gallery';
 import { GENERATION_WORKFLOWS } from 'constants/generations';
@@ -121,6 +122,11 @@ export const photoSchema = z.object({
 /** Генерация, результаты которой лежат в results/<folder>/ набора. */
 export const resultRunSchema = z.object({
   id: z.uuid().meta({ title: 'ID генерации' }),
+  name: z.string().nullable().meta({
+    title: 'Название генерации',
+    description: 'null — у генераций, запущенных до появления названий',
+    example: 'тест гипотезы 1',
+  }),
   folder: z.string().meta({
     title: 'Папка генерации в results/ набора',
     example: 'gpt-covers_2026-11-01_14-05-07',
@@ -148,6 +154,19 @@ export const resultRunDetailsSchema = resultRunSchema.extend({
     title: 'Результаты по пути внутри папки генерации',
     description: 'name — путь от папки генерации: «IMG_01.jpg» или «IMG_01/IMG_02_00001_.png»',
   }),
+});
+
+/** Что положить в архив: выбранные результаты или, без fileIds, все. */
+export const createResultRunArchiveTicketSchema = z.object({
+  fileIds: z
+    .array(z.uuid('Некорректный ID результата'))
+    .min(1, 'Не выбрано ни одного результата')
+    .max(
+      RESULT_ARCHIVE_MAX_PICKED_FILES,
+      `В архиве — не больше ${RESULT_ARCHIVE_MAX_PICKED_FILES} результатов`,
+    )
+    .optional()
+    .meta({ title: 'Только эти результаты', description: 'Нет — все результаты генерации' }),
 });
 
 export const resultRunArchiveTicketSchema = z.object({

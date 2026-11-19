@@ -2,6 +2,7 @@ import type { z } from 'zod';
 import type {
   categoryBodySchema,
   categorySchema,
+  createResultRunArchiveTicketSchema,
   createPhotoSetSchema,
   deletePhotosSchema,
   photoDeletionResultSchema,
@@ -37,4 +38,5 @@ export type PhotoDeletionResultType = z.infer<typeof photoDeletionResultSchema>;
 export type ResultRunType = z.infer<typeof resultRunSchema>;
 export type ResultRunDetailsType = z.infer<typeof resultRunDetailsSchema>;
 export type ResultRunArchiveTicketType = z.infer<typeof resultRunArchiveTicketSchema>;
+export type CreateResultRunArchiveTicketType = z.infer<typeof createResultRunArchiveTicketSchema>;
 export type ResultFileDeletionResultType = z.infer<typeof resultFileDeletionResultSchema>;

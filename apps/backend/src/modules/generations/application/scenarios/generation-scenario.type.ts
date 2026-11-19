@@ -23,7 +23,13 @@ export interface GenerationPlanType {
    * Автор и время начала — исходной: по ним папка заводится заново, если её убрали пустой.
    * Нет — генерация заводит в results/ свою папку.
    */
-  resultsRun?: { id: string; ownerId: string; ownerLogin: string; startedAt: Date };
+  resultsRun?: {
+    id: string;
+    name: string | null;
+    ownerId: string;
+    ownerLogin: string;
+    startedAt: Date;
+  };
   /** Задачи по порядку: что у каждой на входе и как назовётся результат — для хода и истории. */
   items: GenerationPlanItemType[];
   run(context: GenerationRunContextType): Promise<void>;

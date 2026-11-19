@@ -19,6 +19,7 @@ vi.mock('../../_api', () => ({
   deleteGenerationJob: vi.fn(),
   deleteGenerationResult: vi.fn(),
   rerunGenerationTask: vi.fn(),
+  createRunArchiveTicket: vi.fn(),
   getFileBlob: vi.fn(),
   watchGenerationJob: vi.fn(),
 }));
@@ -34,6 +35,7 @@ const RERUN_ID = '0b9d6a3e-6f3c-4a59-9a8f-0000000000cc';
 
 const summary = (overrides: Partial<GenerationJobSummaryType> = {}): GenerationJobSummaryType => ({
   id: JOB_ID,
+  name: 'тест гипотезы 1',
   workflow: 'gpt-covers',
   status: 'completed',
   ownerLogin: 'maria',
@@ -106,8 +108,8 @@ const openJob = async (value: GenerationJobType = job()) => {
 const PAGE_LOAD = { timeout: 5_000 };
 
 const viewer = () => within(screen.getByRole('region', { name: 'Вход и результат' }));
-const inputs = () => within(viewer().getByRole('group', { name: 'Вход' }));
-const result = () => within(viewer().getByRole('group', { name: 'Результат' }));
+/** Строка задачи: её вход и результат. */
+const task = (number: number) => within(viewer().getByRole('group', { name: `Задача ${number}` }));
 
 describe('История генераций', () => {
   const originalCreateObjectURL = URL.createObjectURL;
@@ -132,6 +134,7 @@ describe('История генераций', () => {
     vi.mocked(generationsApi.deleteGenerationJob).mockReset().mockResolvedValue(undefined);
     vi.mocked(generationsApi.deleteGenerationResult).mockReset();
     vi.mocked(generationsApi.rerunGenerationTask).mockReset();
+    vi.mocked(generationsApi.createRunArchiveTicket).mockReset();
     useStorageUsageStore.setState({ usage: null });
     vi.mocked(generationsApi.getFileBlob)
       .mockReset()
@@ -141,10 +144,15 @@ describe('История генераций', () => {
   });
 
   describe('Список', () => {
-    it('Должен показывать генерации всех: кто, сколько задач и сколько удалось', async () => {
+    it('Должен показывать генерации всех: название, кто, сколько задач и сколько удалось', async () => {
       renderApp('/generations/history');
 
       const row = (await screen.findByRole('cell', { name: 'maria' }, PAGE_LOAD)).closest('tr')!;
+      // генерацию узнают по её названию
+      expect(within(row).getByRole('link', { name: 'тест гипотезы 1' })).toHaveAttribute(
+        'href',
+        `/generations/history/${JOB_ID}`,
+      );
       expect(within(row).getByText('Обложки (GPT)')).toBeInTheDocument();
       expect(within(row).getByText('Осень')).toBeInTheDocument();
       expect(within(row).getByText('3')).toBeInTheDocument();
@@ -201,36 +209,29 @@ describe('История генераций', () => {
   });
 
   describe('Генерация', () => {
-    it('Должен показывать итоги, общий промпт и изображение из формы', async () => {
+    it('Должен показывать название и сразу вход и результат — без таблицы итогов и промпта', async () => {
       await openJob();
 
-      expect(screen.getByRole('heading', { name: 'Обложки (GPT)' })).toBeInTheDocument();
-      expect(screen.getByText('Кто запустил').closest('tr')).toHaveTextContent('maria');
-      expect(screen.getAllByText('Перекрась водолазку').length).toBeGreaterThan(0);
-      expect(screen.getByRole('link', { name: /«Осень» → results\/gpt-covers_/ })).toHaveAttribute(
-        'href',
-        `/gallery?set=${SET_ID}&run=${JOB_ID}`,
-      );
-      expect(
-        await screen.findByRole('img', { name: 'Базовое изображение: водолазка.png' }),
-      ).toBeInTheDocument();
-    });
-
-    it('Должен показывать вход задачи и её результат, листать стрелками и клавиатурой', async () => {
-      const { user } = await openJob();
-
-      // задача 1: базовое изображение + фото набора → результат
-      expect(await inputs().findByRole('img', { name: 'a.png' })).toBeInTheDocument();
-      expect(inputs().getByRole('img', { name: 'Базовое изображение' })).toBeInTheDocument();
-      expect(await result().findByRole('img', { name: 'a.png' })).toBeInTheDocument();
-      expect(viewer().getByText('1 из 3')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'тест гипотезы 1' })).toBeInTheDocument();
+      expect(screen.queryByText('Кто запустил')).not.toBeInTheDocument();
+      expect(screen.queryByText('Перекрась водолазку')).not.toBeInTheDocument();
+      // базовое изображение у обложек общее — один раз сверху
+      expect(await viewer().findAllByRole('img', { name: 'Базовое изображение' })).toHaveLength(1);
       expect(generationsApi.getFileBlob).toHaveBeenCalledWith(
-        `photo-sets/${SET_ID}/photos/photo-a.png`,
+        `generations/jobs/${JOB_ID}/inputs/baseImage`,
         expect.any(AbortSignal),
         { skipErrorToast: true },
       );
+    });
+
+    it('Должен показывать все задачи сразу, строка за строкой: вход → результат, без имён файлов', async () => {
+      await openJob();
+
+      expect(await task(1).findByRole('img', { name: 'Вход 1' })).toBeInTheDocument();
+      expect(await task(1).findByRole('img', { name: 'Результат 1' })).toBeInTheDocument();
+      expect(await task(3).findByRole('img', { name: 'Результат 3' })).toBeInTheDocument();
       expect(generationsApi.getFileBlob).toHaveBeenCalledWith(
-        `generations/jobs/${JOB_ID}/inputs/baseImage`,
+        `photo-sets/${SET_ID}/photos/photo-a.png`,
         expect.any(AbortSignal),
         { skipErrorToast: true },
       );
@@ -239,19 +240,11 @@ describe('История генераций', () => {
         expect.any(AbortSignal),
         { skipErrorToast: true },
       );
-
       // задача 2 не получилась — вместо результата причина
-      await user.click(viewer().getByRole('button', { name: 'Следующая задача' }));
-      expect(await inputs().findByRole('img', { name: 'b.png' })).toBeInTheDocument();
-      expect(result().getByRole('alert')).toHaveTextContent('Узел GPT вернул ошибку');
-
-      await user.keyboard('{ArrowRight}');
-      expect(await result().findByRole('img', { name: 'c.png' })).toBeInTheDocument();
-      expect(viewer().getByText('3 из 3')).toBeInTheDocument();
-      expect(viewer().getByRole('button', { name: 'Следующая задача' })).toBeDisabled();
-
-      await user.keyboard('{ArrowLeft}{ArrowLeft}');
-      expect(await result().findByRole('img', { name: 'a.png' })).toBeInTheDocument();
+      expect(task(2).getByText('Узел GPT вернул ошибку')).toBeInTheDocument();
+      expect(viewer().queryByText('a.png')).not.toBeInTheDocument();
+      expect(viewer().queryByRole('button', { name: 'Следующая задача' })).not.toBeInTheDocument();
+      expect(viewer().queryByRole('table')).not.toBeInTheDocument();
     });
 
     it('Должен перезапускать задачу с новым промптом и открывать перезапуск', async () => {
@@ -275,9 +268,12 @@ describe('История генераций', () => {
       await screen.findByRole('region', { name: 'Вход и результат' }, PAGE_LOAD);
       const user = userEvent.setup();
 
-      await user.click(viewer().getByRole('button', { name: /Перезапустить с новым промптом/ }));
+      const rerunButton = task(1).getByRole('button', { name: /Перезапустить с новым промптом/ });
+      // главное действие над задачей — выделено
+      expect(rerunButton).toHaveClass('ant-btn-primary');
+      await user.click(rerunButton);
       const prompt = await screen.findByLabelText('Промпт', { selector: '#rerun-task_prompt' });
-      // начинается с прежнего промпта — меняется только он
+      // промпт на странице скрыт, а в окне — с него начинается правка
       expect(prompt).toHaveValue('Перекрась водолазку');
       await user.clear(prompt);
       await user.type(prompt, 'Перекрась водолазку в синий');
@@ -300,12 +296,6 @@ describe('История генераций', () => {
         job({
           id: RERUN_ID,
           rerunOf: { jobId: JOB_ID, itemIndex: 1 },
-          results: {
-            setId: SET_ID,
-            setName: 'Осень',
-            runId: JOB_ID,
-            folder: 'gpt-covers_2026-11-01_14-05-07',
-          },
           counts: { total: 1, pending: 0, active: 0, done: 1, failed: 0, skipped: 0 },
           items: [
             item('b.png', 'done', {
@@ -315,52 +305,70 @@ describe('История генераций', () => {
         }),
       );
 
-      expect(await result().findByRole('img', { name: 'b_2.png' })).toBeInTheDocument();
+      expect(await task(1).findByRole('img', { name: 'Результат 1' })).toBeInTheDocument();
       expect(generationsApi.getFileBlob).toHaveBeenCalledWith(
         `photo-sets/${SET_ID}/runs/${JOB_ID}/files/rerun-file`,
         expect.any(AbortSignal),
         { skipErrorToast: true },
       );
       expect(screen.getByText(/Перезапуск задачи 2/)).toBeInTheDocument();
-      expect(
-        screen.getByRole('link', { name: '«Осень» → results/gpt-covers_2026-11-01_14-05-07' }),
-      ).toHaveAttribute('href', `/gallery?set=${SET_ID}&run=${JOB_ID}`);
     });
 
     it('Должен прятать перезапуск у чужой генерации', async () => {
       await openJob(job({ canManage: false }));
 
-      expect(await inputs().findByRole('img', { name: 'a.png' })).toBeInTheDocument();
+      expect(await task(1).findByRole('img', { name: 'Вход 1' })).toBeInTheDocument();
       expect(
         viewer().queryByRole('button', { name: /Перезапустить с новым промптом/ }),
       ).not.toBeInTheDocument();
     });
 
     it('Должен прятать перезапуск у апскейла — у него нет промпта', async () => {
-      await openJob(job({ workflow: 'seedvr2-upscale', prompt: null, width: 3000 }));
+      await openJob(job({ workflow: 'seedvr2-upscale', prompt: null, width: 3000, inputs: [] }));
 
-      expect(await inputs().findByRole('img', { name: 'a.png' })).toBeInTheDocument();
+      expect(await task(1).findByRole('img', { name: 'Вход 1' })).toBeInTheDocument();
       expect(
         viewer().queryByRole('button', { name: /Перезапустить с новым промптом/ }),
       ).not.toBeInTheDocument();
     });
 
-    it('Должен искать задачу по имени файла и фильтровать по итогу', async () => {
-      const { user } = await openJob();
+    it('Должен скачивать выбранные результаты одним архивом', async () => {
+      vi.mocked(generationsApi.createRunArchiveTicket).mockResolvedValue({
+        ticket: 'ticket-1',
+        expiresAt: '2026-11-01T14:06:07.000Z',
+      });
+      // jsdom не скачивает: запоминаем ссылку, по которой браузер пошёл бы сам
+      const clicked: string[] = [];
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+        this: HTMLAnchorElement,
+      ) {
+        clicked.push(this.getAttribute('href')!);
+      });
 
-      await user.type(viewer().getByRole('searchbox', { name: 'Поиск по имени файла' }), 'C.PNG');
+      try {
+        const { user } = await openJob();
 
-      expect(await result().findByRole('img', { name: 'c.png' })).toBeInTheDocument();
-      expect(viewer().getByText('1 из 1')).toBeInTheDocument();
+        await user.click(await task(3).findByRole('checkbox', { name: 'Выбрать результат 3' }));
+        await user.click(task(1).getByRole('checkbox', { name: 'Выбрать результат 1' }));
+        expect(viewer().getByText('Выбрано: 2')).toBeInTheDocument();
+        await user.click(viewer().getByRole('button', { name: /Скачать/ }));
 
-      await user.clear(viewer().getByRole('searchbox', { name: 'Поиск по имени файла' }));
-      await user.click(viewer().getByText('С ошибкой (1)'));
-
-      expect(await inputs().findByRole('img', { name: 'b.png' })).toBeInTheDocument();
-      expect(viewer().getByText('1 из 1')).toBeInTheDocument();
+        // в порядке задач, а не выбора
+        expect(generationsApi.createRunArchiveTicket).toHaveBeenCalledWith(SET_ID, JOB_ID, [
+          'result-a.png',
+          'result-c.png',
+        ]);
+        await waitFor(() =>
+          expect(clicked).toEqual([
+            `/api/photo-sets/${SET_ID}/runs/${JOB_ID}/archive?ticket=ticket-1`,
+          ]),
+        );
+      } finally {
+        click.mockRestore();
+      }
     });
 
-    it('Должен показывать свой промпт у задач воронки', async () => {
+    it('Должен прятать промпт и у задач воронки, а её изображения показывать один раз сверху', async () => {
       await openJob(
         job({
           workflow: 'nbp-funnel',
@@ -377,10 +385,10 @@ describe('История генераций', () => {
         }),
       );
 
-      expect(viewer().getByText('Промпт этой задачи')).toBeInTheDocument();
-      expect(viewer().getByText('Портрет у окна, мягкий свет')).toBeInTheDocument();
-      expect(await inputs().findByRole('img', { name: 'Изображение 1' })).toBeInTheDocument();
-      expect(inputs().getByText('лицо.png')).toBeInTheDocument();
+      expect(await viewer().findAllByRole('img', { name: 'Изображение 1' })).toHaveLength(1);
+      expect(await task(1).findByRole('img', { name: 'Результат 1' })).toBeInTheDocument();
+      expect(screen.queryByText('Портрет у окна, мягкий свет')).not.toBeInTheDocument();
+      expect(screen.queryByText('лицо.png')).not.toBeInTheDocument();
     });
 
     it('Должен удалять закончившуюся генерацию после подтверждения', async () => {
@@ -397,10 +405,11 @@ describe('История генераций', () => {
       await waitFor(() => expect(router.state.location.pathname).toBe('/generations/history'));
     });
 
-    it('Должен удалять результат задачи после подтверждения — задача остаётся в истории', async () => {
+    it('Должен удалять выбранные результаты после подтверждения — задачи остаются в истории', async () => {
       vi.mocked(generationsApi.deleteGenerationResult).mockResolvedValue({
         run: {
           id: JOB_ID,
+          name: 'тест гипотезы 1',
           folder: 'gpt-covers_2026-11-01_14-05-07',
           workflow: 'gpt-covers',
           ownerLogin: 'maria',
@@ -427,20 +436,16 @@ describe('История генераций', () => {
       });
       const { user } = await openJob();
 
-      expect(await result().findByRole('img', { name: 'a.png' })).toBeInTheDocument();
-      await user.click(result().getByRole('button', { name: /Удалить фото/ }));
-      expect(await screen.findByText('Удалить «a.png»?')).toBeInTheDocument();
+      await user.click(await task(1).findByRole('checkbox', { name: 'Выбрать результат 1' }));
+      await user.click(viewer().getByRole('button', { name: /Удалить$/ }));
+      expect(await screen.findByText('Удалить 1 фото?')).toBeInTheDocument();
       await user.click((await screen.findAllByRole('button', { name: 'Удалить' })).at(-1)!);
 
       expect(generationsApi.deleteGenerationResult).toHaveBeenCalledWith(JOB_ID, 'result-a.png');
-      // задача на месте, вместо картинки — пометка, кнопки больше нет
-      expect(await result().findByText('Результат «a.png» удалён')).toBeInTheDocument();
-      // и то же всплывающим сообщением
-      expect(screen.getAllByText('Результат «a.png» удалён')).toHaveLength(2);
-      expect(result().queryByRole('img')).not.toBeInTheDocument();
-      expect(result().queryByRole('button', { name: /Удалить фото/ })).not.toBeInTheDocument();
-      expect(viewer().getByText('1 из 3')).toBeInTheDocument();
-      expect(viewer().getByRole('cell', { name: 'a.png — удалён' })).toBeInTheDocument();
+      expect(await screen.findByText('Удалено результатов: 1')).toBeInTheDocument();
+      // задача на месте, вместо картинки — пометка
+      expect(await task(1).findByText('Результат удалён')).toBeInTheDocument();
+      expect(task(1).queryByRole('img', { name: 'Результат 1' })).not.toBeInTheDocument();
       // шкала в шапке видит освободившееся место сразу
       expect(
         screen.getByRole('link', { name: 'Место в хранилище: занято 512 МБ из 10 ГБ' }),
@@ -456,7 +461,7 @@ describe('История генераций', () => {
         }),
       );
 
-      expect(result().getByText('Результат «a.png» удалён')).toBeInTheDocument();
+      expect(task(1).getByText('Результат удалён')).toBeInTheDocument();
       expect(generationsApi.getFileBlob).not.toHaveBeenCalledWith(
         expect.stringContaining('/runs/'),
         expect.anything(),
@@ -464,20 +469,20 @@ describe('История генераций', () => {
       );
     });
 
-    it('Должен не давать управлять чужой генерацией', async () => {
+    it('Должен не давать управлять чужой генерацией, но давать скачать', async () => {
       await openJob(job({ canManage: false }));
 
-      // ни генерацию, ни её результаты по одному
-      expect(await result().findByRole('img', { name: 'a.png' })).toBeInTheDocument();
+      expect(await task(1).findByRole('img', { name: 'Результат 1' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Удалить/ })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Остановить/ })).not.toBeInTheDocument();
+      expect(viewer().getByRole('button', { name: /Скачать/ })).toBeInTheDocument();
     });
 
     it('Должен останавливать свою идущую генерацию', async () => {
       vi.mocked(generationsApi.stopGenerationJob).mockResolvedValue(job({ status: 'stopping' }));
       const { user } = await openJob(job({ status: 'running', finishedAt: null }));
 
-      // идущую генерацию целиком не удалить, а готовые результаты по одному — можно
+      // идущую генерацию целиком не удалить
       expect(screen.queryByRole('button', { name: /Удалить генерацию/ })).not.toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: /Остановить/ }));
       await user.click(

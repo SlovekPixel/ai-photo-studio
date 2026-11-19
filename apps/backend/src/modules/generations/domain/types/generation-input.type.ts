@@ -77,6 +77,8 @@ export interface RerunRefType {
  */
 export interface RerunInputType {
   rerun: RerunRefType;
+  /** Название исходной генерации; null — она запущена до появления названий. */
+  name: string | null;
   prompt: string;
   baseImage?: StoredImageType;
   firstImage?: StoredImageType;

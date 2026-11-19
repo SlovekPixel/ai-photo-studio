@@ -145,12 +145,14 @@ export class GenerationRunnerService implements OnModuleInit, OnModuleDestroy {
       // своя папка — или папка исходной генерации у перезапуска задачи
       const resultsRun = plan.resultsRun ?? {
         id: job.id,
+        name: job.name,
         ownerId: job.ownerId,
         ownerLogin: job.ownerLogin,
         startedAt,
       };
       resultsFolder = await this.createResultRun.execute({
         runId: resultsRun.id,
+        name: resultsRun.name,
         setId: plan.resultsSet.id,
         workflow: job.workflow,
         ownerId: resultsRun.ownerId,

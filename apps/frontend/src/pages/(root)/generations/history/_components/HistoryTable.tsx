@@ -4,6 +4,7 @@ import dayjs from 'dayjs';
 import type { GenerationJobsQueryType, GenerationJobSummaryType } from 'types/generations';
 import { Link, useNavigate } from '~/router/router';
 import { DATE_TIME_FORMAT, JOB_STATUS_META } from '../../_constants';
+import { jobTitleOf } from '../../_helpers/jobResults';
 import { HISTORY_PAGE_SIZE_OPTIONS } from '../_constants';
 import { formatDuration } from '../_helpers/historyItems';
 
@@ -17,18 +18,23 @@ interface HistoryTableProps {
 
 const COLUMNS: TableColumnsType<GenerationJobSummaryType> = [
   {
-    title: 'Запущена',
-    dataIndex: 'createdAt',
-    render: (createdAt: string, job) => (
+    title: 'Название',
+    key: 'name',
+    render: (_, job) => (
       // ссылка — чтобы открыть с клавиатуры и в новой вкладке; вся строка тоже кликабельна
       <Link
         to="/generations/history/:id"
         params={{ id: job.id }}
         onClick={(event) => event.stopPropagation()}
       >
-        {dayjs(createdAt).format(DATE_TIME_FORMAT)}
+        {jobTitleOf(job)}
       </Link>
     ),
+  },
+  {
+    title: 'Запущена',
+    dataIndex: 'createdAt',
+    render: (createdAt: string) => dayjs(createdAt).format(DATE_TIME_FORMAT),
   },
   {
     title: 'Сценарий',

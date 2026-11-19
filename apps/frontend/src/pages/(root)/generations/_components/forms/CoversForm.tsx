@@ -9,6 +9,7 @@ import { draftValues, resetPickedPhotos } from '../../_helpers/draftValues';
 import { ImageField } from '../ImageField';
 import { PhotoSetSelect } from '../PhotoSetSelect';
 import { PickedPhotosField } from '../PickedPhotosField';
+import { GenerationNameField } from './GenerationNameField';
 import { StartButton } from './StartButton';
 
 interface CoversFormProps {
@@ -48,6 +49,7 @@ export const CoversForm = ({
       onValuesChange={(changed) => resetPickedPhotos(form, changed)}
       onFinish={run}
     >
+      <GenerationNameField />
       <Form.Item
         name="baseImage"
         label="Базовое изображение"

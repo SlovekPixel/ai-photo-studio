@@ -10,7 +10,7 @@ const redisReachable = await flushTestRedis(TEST_REDIS_URL);
 
 const MINUTE = 60_000;
 const SHORT_TTL_MS = 100;
-const GRANT = { setId: 'set-id', runId: 'run-id', login: 'maria' };
+const GRANT = { setId: 'set-id', runId: 'run-id', login: 'maria', fileIds: ['file-id'] };
 
 const inMs = (ms: number) => new Date(Date.now() + ms);
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

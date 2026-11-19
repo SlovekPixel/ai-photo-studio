@@ -13,6 +13,7 @@ import { photoSetRules } from '../../_constants';
 import { draftValues, resetPickedPhotos } from '../../_helpers/draftValues';
 import { PhotoSetSelect } from '../PhotoSetSelect';
 import { PickedPhotosField } from '../PickedPhotosField';
+import { GenerationNameField } from './GenerationNameField';
 import { StartButton } from './StartButton';
 
 interface UpscaleFormProps {
@@ -53,6 +54,7 @@ export const UpscaleForm = ({
       onValuesChange={(changed) => resetPickedPhotos(form, changed)}
       onFinish={run}
     >
+      <GenerationNameField />
       <Form.Item
         name="setId"
         label="Набор с исходными изображениями"

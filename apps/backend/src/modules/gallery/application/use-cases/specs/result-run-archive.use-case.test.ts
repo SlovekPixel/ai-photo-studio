@@ -40,6 +40,7 @@ const SET: PhotoSetRecordType = {
 
 const RUN: ResultRunRecordType = {
   id: 'run-id',
+  name: 'тест гипотезы 1',
   setId: SET.id,
   folder: 'gpt-covers_2026-11-01_14-05-07',
   storagePrefix: 'upload/Осень/results/gpt-covers_2026-11-01_14-05-07',
@@ -61,7 +62,7 @@ const resultFile = (name: string, size: number): ResultFileRecordType => ({
   createdAt: new Date('2026-11-01T14:06:00.000Z'),
 });
 
-const GRANT = { setId: SET.id, runId: RUN.id, login: 'maria' };
+const GRANT = { setId: SET.id, runId: RUN.id, login: 'maria', fileIds: null };
 
 const caught = (promise: Promise<unknown>) =>
   promise.then(
@@ -91,7 +92,7 @@ describe('Архив результатов генерации', () => {
     const createTicket = new CreateResultRunArchiveTicketUseCase(resultRuns, storage, tickets);
 
     it('Должен выдавать одноразовый пропуск на минуту и запоминать, кто его взял', async () => {
-      const result = await createTicket.execute(SET.id, RUN.id, MARIA);
+      const result = await createTicket.execute(SET.id, RUN.id, null, MARIA);
 
       expect(result.ticket).toMatch(/^[\w-]{43}$/);
       expect(result.expiresAt).toBe(new Date(NOW.getTime() + 60_000).toISOString());
@@ -102,9 +103,31 @@ describe('Архив результатов генерации', () => {
       );
     });
 
+    it('Должен запоминать выбранные результаты — без повторов', async () => {
+      resultRuns.findFiles.mockResolvedValue([resultFile('a.png', 10), resultFile('b.png', 20)]);
+
+      const result = await createTicket.execute(SET.id, RUN.id, ['b.png-id', 'b.png-id'], MARIA);
+
+      expect(tickets.save).toHaveBeenCalledWith(
+        result.ticket,
+        { ...GRANT, fileIds: ['b.png-id'] },
+        expect.any(Date),
+      );
+    });
+
+    it('Должен отвечать 404, если выбранного результата в генерации нет', async () => {
+      resultRuns.findFiles.mockResolvedValue([resultFile('a.png', 10)]);
+
+      const error = await caught(createTicket.execute(SET.id, RUN.id, ['gone-id'], MARIA));
+
+      expect(error?.getStatus()).toBe(HttpStatus.NOT_FOUND);
+      expect(error?.message).toBe('Результат не найден');
+      expect(tickets.save).not.toHaveBeenCalled();
+    });
+
     it('Должен выдавать разные пропуска на каждый запрос', async () => {
-      const first = await createTicket.execute(SET.id, RUN.id, MARIA);
-      const second = await createTicket.execute(SET.id, RUN.id, MARIA);
+      const first = await createTicket.execute(SET.id, RUN.id, null, MARIA);
+      const second = await createTicket.execute(SET.id, RUN.id, null, MARIA);
 
       expect(first.ticket).not.toBe(second.ticket);
     });
@@ -124,7 +147,7 @@ describe('Архив результатов генерации', () => {
     ] as const)('Должен отвечать 404, если %s', async (_, run, message) => {
       resultRuns.findById.mockResolvedValue(run);
 
-      const error = await caught(createTicket.execute(SET.id, RUN.id, MARIA));
+      const error = await caught(createTicket.execute(SET.id, RUN.id, null, MARIA));
 
       expect(error?.getStatus()).toBe(HttpStatus.NOT_FOUND);
       expect(error?.message).toBe(message);
@@ -134,7 +157,7 @@ describe('Архив результатов генерации', () => {
     it('Должен сразу объяснять, что хранилище не настроено, а не обрывать скачивание', async () => {
       storage.isConfigured.mockResolvedValue(false);
 
-      const error = await caught(createTicket.execute(SET.id, RUN.id, MARIA));
+      const error = await caught(createTicket.execute(SET.id, RUN.id, null, MARIA));
 
       expect(error?.getStatus()).toBe(HttpStatus.SERVICE_UNAVAILABLE);
       expect(error?.message).toBe('Хранилище S3 не настроено');
@@ -160,7 +183,8 @@ describe('Архив результатов генерации', () => {
       expect(tickets.consume).toHaveBeenCalledWith('ticket');
       expect(archive).toEqual({
         file: {
-          name: 'Осень_gpt-covers_2026-11-01_14-05-07.zip',
+          // архив назван по названию генерации
+          name: 'тест гипотезы 1.zip',
           mimeType: 'application/zip',
           size: 1234,
         },
@@ -174,6 +198,39 @@ describe('Архив результатов генерации', () => {
       expect(entries.map(({ path, size, modifiedAt }) => ({ path, size, modifiedAt }))).toEqual(
         files.map(({ name, size, createdAt }) => ({ path: name, size, modifiedAt: createdAt })),
       );
+    });
+
+    it('Должен класть в архив только выбранные результаты', async () => {
+      tickets.consume.mockResolvedValue({ ...GRANT, fileIds: [files[1]!.id] });
+
+      const archive = await getArchive.execute(SET.id, RUN.id, 'ticket');
+
+      expect(archive.filesCount).toBe(1);
+      expect(zip.create.mock.calls[0]![0].map(({ path }) => path)).toEqual([files[1]!.name]);
+    });
+
+    it('Должен отвечать 404, если выбранные результаты удалили, пока пропуск шёл до браузера', async () => {
+      tickets.consume.mockResolvedValue({ ...GRANT, fileIds: ['gone-id'] });
+
+      const error = await caught(getArchive.execute(SET.id, RUN.id, 'ticket'));
+
+      expect(error?.getStatus()).toBe(HttpStatus.NOT_FOUND);
+      expect(zip.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        'без названия — по набору и папке генерации',
+        null,
+        'Осень_gpt-covers_2026-11-01_14-05-07.zip',
+      ],
+      ['с недопустимыми в имени файла символами', 'тест: 1/2?', 'тест_ 1_2_.zip'],
+    ])('Должен называть архив %s', async (_, name, fileName) => {
+      resultRuns.findById.mockResolvedValue({ ...RUN, name });
+
+      const archive = await getArchive.execute(SET.id, RUN.id, 'ticket');
+
+      expect(archive.file.name).toBe(fileName);
     });
 
     it('Должен читать файл из хранилища, только когда до него дошла очередь', async () => {
