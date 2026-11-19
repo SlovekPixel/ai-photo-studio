@@ -23,10 +23,11 @@ const planItem = (name: string): GenerationPlanItemType => ({
 
 const newJob = (overrides: Partial<NewGenerationJobType> = {}): NewGenerationJobType => ({
   id: `0b9d6a3e-6f3c-4a59-9a8f-${String(++jobNumber).padStart(12, '0')}`,
+  name: `maria_19.11.2026_${1763551234 + jobNumber}`,
   workflow: 'seedvr2-upscale',
   ownerId: MARIA.id,
   ownerLogin: MARIA.login,
-  input: { name: 'Тест', setId: SET_IDS.photos, width: 3000 },
+  input: { setId: SET_IDS.photos, width: 3000 },
   resultsSet: { id: SET_IDS.photos, name: 'Осень' },
   items: [planItem('a.png'), planItem('b.png')],
   createdAt: new Date(Date.UTC(2026, 9, 29, 10, jobNumber)),
@@ -63,7 +64,7 @@ describe('SqliteGenerationJobsStoreAdapter', () => {
     await expect(store.findById(job.id)).resolves.toMatchObject({
       status: 'queued',
       queuePosition: 1,
-      input: { name: 'Тест', setId: SET_IDS.photos, width: 3000 },
+      input: { setId: SET_IDS.photos, width: 3000 },
       resultsSet: { id: SET_IDS.photos, name: 'Осень' },
       resultsFolder: null,
       counts: { total: 2, pending: 2 },
@@ -193,8 +194,7 @@ describe('SqliteGenerationJobsStoreAdapter', () => {
       ownerId: IVAN.id,
       ownerLogin: IVAN.login,
       input: {
-        rerun: { jobId: source.id, itemIndex: 1, taskIndex: 1 },
-        name: 'Тест',
+        rerun: { jobId: source.id, tasks: [{ itemIndex: 1, taskIndex: 1 }] },
         prompt: 'перекрась водолазку',
       },
       items: [planItem('b_2.png')],
@@ -209,7 +209,7 @@ describe('SqliteGenerationJobsStoreAdapter', () => {
     });
     await expect(store.findById(rerun.id)).resolves.toMatchObject({
       resultsRunId: source.id,
-      rerunOf: { jobId: source.id, itemIndex: 1 },
+      rerunOf: { jobId: source.id, itemIndexes: [1] },
       prompt: 'перекрась водолазку',
     });
 

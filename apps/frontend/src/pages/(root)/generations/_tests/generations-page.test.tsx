@@ -132,11 +132,7 @@ const renderWithDraft = async (draft: GenerationDraftType) => {
 
 const galleryPhoto = (name: string) => ({ id: `${name}-id`, name, setId: AUTUMN.id });
 
-const NAME = 'тест гипотезы 1';
-
-/** Название генерации — обязательное поле каждой формы. */
-const typeName = async (user: ReturnType<typeof userEvent.setup>) =>
-  user.type(screen.getByLabelText('Название'), NAME);
+const NAME = 'admin_29.10.2026_1761732000';
 
 const progress = () => within(screen.getByRole('region', { name: 'Ход генерации' }));
 
@@ -202,10 +198,7 @@ describe('Генерация изображений', () => {
 
       await user.click(menu.getByRole('menuitem', { name: 'Апскейл (SeedVR2)' }));
 
-      // первый показ ждёт ленивый чанк роута: при общем прогоне с бэкендом это дольше секунды
-      expect(
-        await screen.findByRole('heading', { name: 'Апскейл (SeedVR2)' }, { timeout: 5_000 }),
-      ).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Апскейл (SeedVR2)' })).toBeInTheDocument();
       expect(router.state.location.pathname).toBe('/generations/seedvr2-upscale');
       // на странице — только настройки этого сценария
       expect(screen.getByLabelText('Минимальная ширина итогового изображения')).toBeInTheDocument();
@@ -316,10 +309,12 @@ describe('Генерация изображений', () => {
     it('Должен проверять форму до отправки теми же текстами, что бэкенд', async () => {
       const user = await renderPage('gpt-covers');
 
+      // название генерации присваивает бэкенд — в форме его нет
+      expect(screen.queryByLabelText('Название')).not.toBeInTheDocument();
+
       await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
 
       for (const text of [
-        'Введите название генерации',
         'Загрузите базовое изображение',
         'Выберите набор с фотографиями',
         'Введите промпт',
@@ -350,7 +345,6 @@ describe('Генерация изображений', () => {
       const user = await renderPage('gpt-covers');
       const image = new File(['png'], 'base.png', { type: 'image/png' });
 
-      await typeName(user);
       await user.upload(screen.getByLabelText('Базовое изображение'), image);
       await chooseSet(user, 'Набор с фотографиями', 'Джинсы / Осень');
       await user.type(screen.getByLabelText('Промпт'), 'Перекрась водолазку');
@@ -358,7 +352,6 @@ describe('Генерация изображений', () => {
 
       await waitFor(() =>
         expect(generationsApi.startCovers).toHaveBeenCalledWith('gpt-covers', {
-          name: NAME,
           baseImage: image,
           setId: AUTUMN.id,
           prompt: 'Перекрась водолазку',
@@ -391,14 +384,12 @@ describe('Генерация изображений', () => {
       const image = new File(['png'], 'base.png', { type: 'image/png' });
 
       expect(await screen.findByText('Отобрано фото: 2')).toBeInTheDocument();
-      await typeName(user);
       await user.upload(screen.getByLabelText('Базовое изображение'), image);
       await user.type(screen.getByLabelText('Промпт'), 'Перекрась водолазку');
       await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
 
       await waitFor(() =>
         expect(generationsApi.startCovers).toHaveBeenCalledWith('gpt-covers', {
-          name: NAME,
           baseImage: image,
           setId: AUTUMN.id,
           photoIds: ['a.jpg-id', 'b.jpg-id'],
@@ -417,7 +408,6 @@ describe('Генерация изображений', () => {
       });
 
       expect(await screen.findByText('Из галереи')).toBeInTheDocument();
-      await typeName(user);
       await chooseSet(user, 'Набор с фотографиями', 'Джинсы / Осень');
       await user.type(screen.getByLabelText('Промпт'), 'Перекрась водолазку');
       await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
@@ -443,7 +433,6 @@ describe('Генерация изображений', () => {
 
       await user.click(await screen.findByRole('button', { name: 'Взять весь набор' }));
       expect(screen.queryByText(/Отобрано фото/)).not.toBeInTheDocument();
-      await typeName(user);
       await user.click(screen.getByRole('button', { name: /Увеличить/ }));
 
       await waitFor(() => expect(generationsApi.startUpscale).toHaveBeenCalled());
@@ -469,7 +458,6 @@ describe('Генерация изображений', () => {
       );
       const user = await renderPage('gpt-covers');
 
-      await typeName(user);
       await user.upload(
         screen.getByLabelText('Базовое изображение'),
         new File(['png'], 'base.png', { type: 'image/png' }),
@@ -510,13 +498,11 @@ describe('Генерация изображений', () => {
 
       // одновременных задач больше не выбирают: у всех сценариев по 5
       expect(screen.queryByText('Одновременных генераций')).not.toBeInTheDocument();
-      await typeName(user);
       await chooseSet(user, 'Набор с исходными изображениями', 'Джинсы / Осень');
       await user.click(screen.getByRole('button', { name: /Увеличить/ }));
 
       await waitFor(() =>
         expect(generationsApi.startUpscale).toHaveBeenCalledWith({
-          name: NAME,
           setId: AUTUMN.id,
           width: 3000,
         }),

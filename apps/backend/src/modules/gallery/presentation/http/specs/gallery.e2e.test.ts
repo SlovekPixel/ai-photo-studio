@@ -171,15 +171,8 @@ describe('Gallery API (e2e)', () => {
     const covers = await createSet('Лето 2026', { section: 'wb', wbFolder: 'covers' });
     await upload(covers.id, [[PNG, 'cover.png']]);
 
-    expect(covers.path).toEqual([
-      'Исходный контент для Вайлдберис',
-      'Джинсы',
-      'Обложки',
-      'Лето 2026',
-    ]);
-    expect(
-      s3.objects.has('Исходный контент для Вайлдберис/Джинсы/Обложки/Лето 2026/cover.png'),
-    ).toBe(true);
+    expect(covers.path).toEqual(['Исходный контент для WB', 'Джинсы', 'Обложки', 'Лето 2026']);
+    expect(s3.objects.has('Исходный контент для WB/Джинсы/Обложки/Лето 2026/cover.png')).toBe(true);
     // в фото товара папок WB нет, а в контенте WB без них нельзя
     for (const location of [
       { section: 'wb', wbFolder: null },

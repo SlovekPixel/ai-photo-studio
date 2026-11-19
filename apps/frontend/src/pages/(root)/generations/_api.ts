@@ -12,7 +12,7 @@ import type {
   GenerationJobsQueryType,
   GenerationJobType,
   GenerationsStatusType,
-  RerunTaskType,
+  RerunTasksType,
   UpscaleGenerationType,
 } from 'types/generations';
 import { api, type ApiContext } from '~/apiInstance';
@@ -66,10 +66,8 @@ export const deleteGenerationJob = async (id: string) => {
  * Задача закончившейся генерации ещё раз — тем же сценарием, на тех же изображениях, с другим промптом.
  * Это новая генерация в очереди; результат ляжет в папку исходной рядом с прежним. index — с 0.
  */
-export const rerunGenerationTask = async (id: string, index: number, payload: RerunTaskType) =>
-  api
-    .post(`generations/jobs/${id}/items/${index}/rerun`, { json: payload })
-    .json<GenerationJobType>();
+export const rerunGenerationTasks = async (id: string, payload: RerunTasksType) =>
+  api.post(`generations/jobs/${id}/rerun`, { json: payload }).json<GenerationJobType>();
 
 /**
  * Пропуск на архив результатов генерации: fileIds — только эти. Результаты лежат в папке генерации

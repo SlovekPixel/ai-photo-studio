@@ -2,6 +2,7 @@ import DeleteOutlined from '@ant-design/icons/es/icons/DeleteOutlined';
 import DownloadOutlined from '@ant-design/icons/es/icons/DownloadOutlined';
 import SendOutlined from '@ant-design/icons/es/icons/SendOutlined';
 import { Button, Checkbox, Flex, Popconfirm, theme, Typography } from 'antd';
+import type { ReactNode } from 'react';
 import styled from 'styled-components';
 
 interface SelectionBarProps {
@@ -9,13 +10,19 @@ interface SelectionBarProps {
   selectedCount: number;
   onSelectAll: () => void;
   onClear: () => void;
+  /** Свои действия с выбранными — перед общими. */
+  actions?: ReactNode;
   /** Нет — в генерацию отсюда не отправить (результаты генерации). */
   onSend?: () => void;
   /** Скачать выбранные одним архивом; нет — скачивать нечего. */
   onDownload?: () => void;
+  /** Среди выбранных нечего скачать — например, одни задачи без результата. */
+  downloadDisabled?: boolean;
   downloading?: boolean;
   /** Нет — удалять нельзя. Ошибка — исключением: выбор остаётся. */
   onDelete?: () => Promise<void>;
+  /** Сколько из выбранного удалится; по умолчанию — всё выбранное. */
+  deleteCount?: number;
 }
 
 // при прокрутке длинной сетки панель остаётся сверху
@@ -32,10 +39,13 @@ export const SelectionBar = ({
   selectedCount,
   onSelectAll,
   onClear,
+  actions,
   onSend,
   onDownload,
+  downloadDisabled = false,
   downloading = false,
   onDelete,
+  deleteCount = selectedCount,
 }: SelectionBarProps) => {
   const { token } = theme.useToken();
   const nothing = selectedCount === 0;
@@ -61,6 +71,7 @@ export const SelectionBar = ({
         <Typography.Text type="secondary">Выбрано: {selectedCount}</Typography.Text>
       )}
       <Flex wrap gap="small" style={{ marginLeft: 'auto' }}>
+        {actions}
         {onSend ? (
           <Button type="primary" icon={<SendOutlined />} disabled={nothing} onClick={onSend}>
             Отправить в генерацию
@@ -69,7 +80,7 @@ export const SelectionBar = ({
         {onDownload ? (
           <Button
             icon={<DownloadOutlined />}
-            disabled={nothing}
+            disabled={nothing || downloadDisabled}
             loading={downloading}
             onClick={onDownload}
           >
@@ -78,15 +89,15 @@ export const SelectionBar = ({
         ) : null}
         {onDelete ? (
           <Popconfirm
-            title={`Удалить ${selectedCount} фото?`}
+            title={`Удалить ${deleteCount} фото?`}
             okText="Удалить"
             cancelText="Отмена"
             okButtonProps={{ danger: true }}
-            disabled={nothing}
+            disabled={deleteCount === 0}
             // текст ошибки уже показан глобальным toast из apiInstance
             onConfirm={() => onDelete().catch(() => undefined)}
           >
-            <Button danger icon={<DeleteOutlined />} disabled={nothing}>
+            <Button danger icon={<DeleteOutlined />} disabled={deleteCount === 0}>
               Удалить
             </Button>
           </Popconfirm>

@@ -32,7 +32,6 @@ describe('Отобранные в галерее фото', () => {
     const kit = await setup();
 
     const job = await kit.run(MARIA, 'gpt-covers', {
-      name: 'Тест',
       setId: SET_IDS.photos,
       photoIds: [photoIdOf('Осень', 'c.png'), photoIdOf('Осень', 'a.png')],
       prompt: 'Обложка',
@@ -51,7 +50,6 @@ describe('Отобранные в галерее фото', () => {
     const kit = await setup();
 
     const adaptive = await kit.run(MARIA, 'gpt-funnel-adaptive', {
-      name: 'Тест',
       firstSetId: SET_IDS.photos,
       firstPhotoIds: [photoIdOf('Осень', 'b.png')],
       secondSetId: SET_IDS.photos,
@@ -61,7 +59,6 @@ describe('Отобранные в галерее фото', () => {
     expect(adaptive.items.map(({ label }) => label)).toEqual(['b.png + a.png', 'b.png + c.png']);
 
     const upscale = await kit.run(MARIA, 'seedvr2-upscale', {
-      name: 'Тест',
       setId: SET_IDS.photos,
       photoIds: [photoIdOf('Осень', 'b.png')],
       width: 3000,
@@ -74,7 +71,6 @@ describe('Отобранные в галерее фото', () => {
 
     const error = await catchError(
       kit.startGeneration.execute(MARIA, 'seedvr2-upscale', {
-        name: 'Тест',
         setId: SET_IDS.photos,
         photoIds: ['0b9d6a3e-6f3c-4a59-9a8f-0000000000aa'],
         width: 3000,
@@ -89,7 +85,6 @@ describe('Отобранные в галерее фото', () => {
     const kit = await setup();
 
     const job = await kit.run(MARIA, 'nbp-covers', {
-      name: 'Тест',
       setId: SET_IDS.photos,
       baseImagePhotoId: photoIdOf('Обложки', 'cover.png'),
       prompt: 'Обложка',
@@ -111,7 +106,6 @@ describe('Отобранные в галерее фото', () => {
     const kit = await setup();
 
     const job = await kit.run(MARIA, 'nbp-funnel', {
-      name: 'Тест',
       setId: SET_IDS.photos,
       prompts: 'один',
       image1PhotoId: photoIdOf('Обложки', 'cover.png'),
@@ -126,7 +120,6 @@ describe('Отобранные в галерее фото', () => {
 
     const gone = await catchError(
       kit.startGeneration.execute(MARIA, 'nbp-funnel', {
-        name: 'Тест',
         setId: SET_IDS.photos,
         prompts: 'один',
         image1PhotoId: '0b9d6a3e-6f3c-4a59-9a8f-0000000000aa',

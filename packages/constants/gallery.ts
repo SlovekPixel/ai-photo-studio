@@ -8,7 +8,7 @@ export type GallerySectionName = (typeof GALLERY_SECTIONS)[number];
 
 export const GALLERY_SECTION_TITLES: Record<GallerySectionName, string> = {
   product: 'Исходные фото товара',
-  wb: 'Исходный контент для Вайлдберис',
+  wb: 'Исходный контент для WB',
 };
 
 /** Папки подкатегории в контенте WB — есть у каждой подкатегории сами. */

@@ -7,10 +7,9 @@ import type {
   GenerationJobsPageType,
   GenerationJobsQueryType,
   GenerationJobType,
-  RerunTaskType,
+  RerunTasksType,
 } from 'types/generations';
 import type { GenerationInputParamType } from '~/modules/generations/domain/types/generation-input-param.type';
-import type { GenerationItemParamType } from '~/modules/generations/domain/types/generation-item-param.type';
 import type { GenerationJobIdParamType } from '~/modules/generations/domain/types/generation-job-id-param.type';
 import type { GenerationResultParamType } from '~/modules/generations/domain/types/generation-result-param.type';
 
@@ -29,9 +28,9 @@ export interface IGenerationJobsControllerPort {
     user: AuthUserType,
     response: Response,
   ): Promise<ResultFileDeletionResultType>;
-  rerunTask(
-    params: GenerationItemParamType,
-    body: RerunTaskType,
+  rerunTasks(
+    params: GenerationJobIdParamType,
+    body: RerunTasksType,
     user: AuthUserType,
     response: Response,
   ): Promise<GenerationJobType>;

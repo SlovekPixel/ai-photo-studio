@@ -1,8 +1,8 @@
 import {
   GENERATION_INPUT_FIELDS,
-  GENERATION_NAME_MAX_LENGTH,
   GENERATION_WORKFLOWS,
   PROMPT_MAX_LENGTH,
+  RERUN_MAX_TASKS,
   UPSCALE_MAX_WIDTH,
 } from 'constants/generations';
 import { z } from 'zod';
@@ -37,14 +37,6 @@ const galleryImageSchema = (title: string) =>
     .optional()
     .meta({ title, description: 'Вместо файла: фото из галереи' });
 
-/** Своё название генерации: «тест гипотезы 1». По нему её узнают в истории и в галерее. */
-export const generationNameSchema = z
-  .string()
-  .trim()
-  .min(1, 'Введите название генерации')
-  .max(GENERATION_NAME_MAX_LENGTH, `Название — не длиннее ${GENERATION_NAME_MAX_LENGTH} символов`)
-  .meta({ title: 'Название генерации', example: 'тест гипотезы 1' });
-
 const promptSchema = z
   .string()
   .trim()
@@ -54,7 +46,6 @@ const promptSchema = z
 
 /** Обложки: базовое изображение (файл baseImage или фото галереи) + каждое фото набора. */
 export const coversGenerationSchema = z.object({
-  name: generationNameSchema,
   setId: photoSetIdSchema('Выберите набор с фотографиями').meta({
     title: 'Набор с фотографиями: результаты — в его results/',
   }),
@@ -65,7 +56,6 @@ export const coversGenerationSchema = z.object({
 
 /** Адаптив воронки: каждое фото набора 1 с каждым фото набора 2. */
 export const funnelAdaptiveGenerationSchema = z.object({
-  name: generationNameSchema,
   firstSetId: photoSetIdSchema('Выберите первый набор').meta({
     title: 'Набор 1: по именам его фото раскладываются результаты',
   }),
@@ -77,7 +67,6 @@ export const funnelAdaptiveGenerationSchema = z.object({
 
 /** Воронка: одно-два изображения (файлы image1, image2 или фото галереи) и несколько промптов. */
 export const funnelGenerationSchema = z.object({
-  name: generationNameSchema,
   prompts: z
     .string()
     .trim()
@@ -92,7 +81,6 @@ export const funnelGenerationSchema = z.object({
 });
 
 export const upscaleGenerationSchema = z.object({
-  name: generationNameSchema,
   setId: photoSetIdSchema('Выберите набор с фотографиями').meta({
     title: 'Набор с исходными изображениями: результаты — в его results/',
   }),
@@ -105,13 +93,23 @@ export const upscaleGenerationSchema = z.object({
     .meta({ title: 'Минимальная ширина итогового изображения', example: 3000 }),
 });
 
+const itemIndexSchema = z
+  .number('Некорректный номер задачи')
+  .int('Некорректный номер задачи')
+  .min(0, 'Некорректный номер задачи');
+
 /**
- * Перезапуск одной задачи закончившейся генерации с другим промптом: тот же сценарий, те же
- * изображения и настройки. Результат ложится в папку той же генерации рядом с прежним.
+ * Перезапуск выбранных задач закончившейся генерации с другим промптом: тот же сценарий, те же
+ * изображения и настройки. Результаты ложатся в папку той же генерации рядом с прежними.
  */
-export const rerunTaskSchema = z.object({
+export const rerunTasksSchema = z.object({
+  itemIndexes: z
+    .array(itemIndexSchema)
+    .min(1, 'Не выбрано ни одной задачи')
+    .max(RERUN_MAX_TASKS, `За раз — не больше ${RERUN_MAX_TASKS} задач`)
+    .meta({ title: 'Номера задач в генерации, с 0', example: [0, 2] }),
   prompt: promptSchema.meta({
-    title: 'Новый промпт задачи',
+    title: 'Новый промпт задач',
     example: 'Перекрась водолазку в тёмно-синий, остальное не меняй',
   }),
 });
@@ -227,12 +225,16 @@ export const generationResultsSchema = z.object({
 
 export const generationJobSummarySchema = z.object({
   id: z.uuid(),
-  name: z.string().nullable().meta({
-    title: 'Название генерации',
-    description:
-      'У перезапуска — как у исходной; null — у генераций, запущенных до появления названий',
-    example: 'тест гипотезы 1',
-  }),
+  name: z
+    .string()
+    .nullable()
+    .meta({
+      title: 'Название генерации',
+      description:
+        'Присваивается при запуске: <ник>_<дд.мм.гггг>_<время в секундах>; ' +
+        'null — у генераций, запущенных до появления названий',
+      example: 'maria_19.11.2026_1763551234',
+    }),
   workflow: generationWorkflowSchema,
   status: generationJobStatusSchema,
   queuePosition: z.number().int().nullable().meta({
@@ -253,15 +255,14 @@ export const generationJobSummarySchema = z.object({
   width: z.number().int().nullable().meta({ title: 'Минимальная ширина — только у апскейла' }),
   rerunOf: z
     .object({
-      jobId: z.uuid().meta({ title: 'Генерация, чью задачу перезапустили' }),
-      itemIndex: z.number().int().meta({ title: 'Номер задачи в ней, с 0' }),
+      jobId: z.uuid().meta({ title: 'Генерация, чьи задачи перезапустили' }),
+      itemIndexes: z.array(z.number().int()).meta({ title: 'Номера задач в ней, с 0' }),
     })
     .nullable()
     .meta({
-      title: 'Перезапуск задачи другой генерации',
+      title: 'Перезапуск задач другой генерации',
       description:
-        'Та же задача с другим промптом: POST /generations/jobs/{jobId}/items/{itemIndex}/rerun. ' +
-        'null — обычная генерация',
+        'Те же задачи с другим промптом: POST /generations/jobs/{jobId}/rerun. null — обычная генерация',
     }),
   canManage: z.boolean().meta({
     title: 'Может ли текущий пользователь остановить, удалить генерацию и перезапускать её задачи',

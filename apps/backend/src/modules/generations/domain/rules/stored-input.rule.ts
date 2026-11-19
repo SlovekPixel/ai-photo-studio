@@ -1,7 +1,6 @@
 import { GENERATION_INPUT_FIELDS, type GenerationInputFieldName } from 'constants/generations';
 import type {
   RerunInputType,
-  RerunRefType,
   StoredGenerationInputType,
   StoredImageType,
 } from '~/modules/generations/domain/types/generation-input.type';
@@ -17,9 +16,29 @@ export interface StoredInputFileType {
   image: StoredImageType;
 }
 
-/** Перезапуск задачи другой генерации, а не запуск сценария из формы. */
+/** Перезапуск задач другой генерации, а не запуск сценария из формы. */
 export const isRerunInput = (input: StoredGenerationInputType): input is RerunInputType =>
   'rerun' in input;
+
+/** Перезапуск, записанный, когда перезапускали по одной задаче. */
+interface LegacyRerunRefType {
+  jobId: string;
+  itemIndex: number;
+  taskIndex: number;
+}
+
+/**
+ * Вход генерации из БД. Перезапуски раньше записывались по одной задаче — приводим их к списку задач,
+ * чтобы дальше код знал только один вид.
+ */
+export const parseStoredInput = (raw: string): StoredGenerationInputType => {
+  const input = JSON.parse(raw) as StoredGenerationInputType;
+  if (!isRerunInput(input) || 'tasks' in input.rerun) return input;
+
+  const { jobId, itemIndex, taskIndex } = input.rerun as unknown as LegacyRerunRefType;
+
+  return { ...input, rerun: { jobId, tasks: [{ itemIndex, taskIndex }] } };
+};
 
 /**
  * Изображения формы генерации по полям — в порядке полей формы. У перезапуска это файлы
@@ -46,20 +65,21 @@ export const hasStoredImages = (input: StoredGenerationInputType): boolean =>
 export const resultsRunOf = (jobId: string, input: StoredGenerationInputType): string =>
   isRerunInput(input) ? input.rerun.jobId : jobId;
 
-/** Чью задачу перезапускает генерация — для истории; null — обычный запуск. */
+/** Чьи задачи перезапускает генерация — для истории; null — обычный запуск. */
 export const rerunOf = (
   input: StoredGenerationInputType,
-): Pick<RerunRefType, 'jobId' | 'itemIndex'> | null =>
-  isRerunInput(input) ? { jobId: input.rerun.jobId, itemIndex: input.rerun.itemIndex } : null;
+): { jobId: string; itemIndexes: number[] } | null =>
+  isRerunInput(input)
+    ? {
+        jobId: input.rerun.jobId,
+        itemIndexes: input.rerun.tasks.map(({ itemIndex }) => itemIndex),
+      }
+    : null;
 
-/**
- * Общие настройки генерации для истории: название, промпт (у воронки он у каждой задачи свой)
- * и ширина апскейла. У генераций, записанных до появления названий, названия во входе нет.
- */
+/** Общие настройки генерации для истории: промпт (у воронки он у каждой задачи свой) и ширина апскейла. */
 export const describeInput = (
   input: StoredGenerationInputType,
-): { name: string | null; prompt: string | null; width: number | null } => ({
-  name: (input as { name?: string | null }).name ?? null,
+): { prompt: string | null; width: number | null } => ({
   prompt: 'prompt' in input ? input.prompt : null,
   width: 'width' in input ? input.width : null,
 });

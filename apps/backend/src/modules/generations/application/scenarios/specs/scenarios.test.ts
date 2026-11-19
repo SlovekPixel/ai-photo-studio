@@ -41,7 +41,7 @@ const trackConcurrency = (kit: GenerationsKitType, result: ComfyPromptStateType 
   return peak;
 };
 
-const covers = { name: 'Тест', setId: SET_IDS.photos, prompt: 'Обложка', baseImage: uploadedPng() };
+const covers = { setId: SET_IDS.photos, prompt: 'Обложка', baseImage: uploadedPng() };
 const letters = (count: number, extension = 'png') =>
   Array.from({ length: count }, (_, index) => `${String.fromCharCode(97 + index)}.${extension}`);
 
@@ -85,7 +85,6 @@ describe('Сценарии генерации', () => {
       kit.addSet(SET_IDS.refs, 'Референсы', 'r1.png', 'r2.png', 'r3.png', 'r4.png', 'r5.png');
 
       const job = await kit.run(MARIA, 'nbp-funnel-adaptive', {
-        name: 'Тест',
         firstSetId: SET_IDS.models,
         secondSetId: SET_IDS.refs,
         prompt: 'Адаптив',
@@ -116,7 +115,6 @@ describe('Сценарии генерации', () => {
       kit.addSet(SET_IDS.photos, 'Воронки');
 
       const job = await kit.run(MARIA, 'nbp-funnel', {
-        name: 'Тест',
         prompts: 'один\n\nдва\n\nтри\n\nчетыре\n\nпять',
         setId: SET_IDS.photos,
         firstImage: uploadedPng(),
@@ -161,7 +159,6 @@ describe('Сценарии генерации', () => {
       kit.cloud.uploadImage.mockRejectedValue(createComfyError('cloud-unavailable', 'ENOTFOUND'));
 
       const job = await kit.run(MARIA, 'nbp-funnel', {
-        name: 'Тест',
         prompts: 'один\n\nдва',
         setId: SET_IDS.photos,
         firstImage: uploadedPng(),
@@ -209,7 +206,6 @@ describe('Сценарии генерации', () => {
       kit.cloud.getState.mockResolvedValue({ phase: 'done', result: cloudResult('11') });
 
       const job = await kit.run(MARIA, 'gpt-funnel-adaptive', {
-        name: 'Тест',
         firstSetId: SET_IDS.models,
         secondSetId: SET_IDS.refs,
         prompt: 'Адаптив',
@@ -246,7 +242,6 @@ describe('Сценарии генерации', () => {
         .mockResolvedValue({ phase: 'done', result: cloudResult('91') });
 
       const job = await kit.run(MARIA, 'seedvr2-upscale', {
-        name: 'Тест',
         setId: SET_IDS.photos,
         width: 3000,
       });
@@ -267,7 +262,6 @@ describe('Сценарии генерации', () => {
       kit.cloud.submit.mockRejectedValue(createComfyError('api-key-invalid', 'HTTP 401'));
 
       const job = await kit.run(MARIA, 'seedvr2-upscale', {
-        name: 'Тест',
         setId: SET_IDS.photos,
         width: 3000,
       });
@@ -285,7 +279,6 @@ describe('Сценарии генерации', () => {
       kit.cloud.download.mockResolvedValue(Buffer.alloc(0));
 
       const job = await kit.run(MARIA, 'seedvr2-upscale', {
-        name: 'Тест',
         setId: SET_IDS.photos,
         width: 3000,
       });
@@ -306,7 +299,6 @@ describe('Сценарии генерации', () => {
       );
 
       const job = await kit.run(MARIA, 'seedvr2-upscale', {
-        name: 'Тест',
         setId: SET_IDS.photos,
         width: 3000,
       });
@@ -329,7 +321,6 @@ describe('Сценарии генерации', () => {
     });
 
     const started = await kit.startGeneration.execute(MARIA, 'seedvr2-upscale', {
-      name: 'Тест',
       setId: SET_IDS.photos,
       width: 3000,
     });

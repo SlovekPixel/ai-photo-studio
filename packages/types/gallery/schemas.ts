@@ -125,7 +125,7 @@ export const resultRunSchema = z.object({
   name: z.string().nullable().meta({
     title: 'Название генерации',
     description: 'null — у генераций, запущенных до появления названий',
-    example: 'тест гипотезы 1',
+    example: 'maria_19.11.2026_1763551234',
   }),
   folder: z.string().meta({
     title: 'Папка генерации в results/ набора',

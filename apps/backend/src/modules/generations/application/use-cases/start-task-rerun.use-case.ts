@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { GENERATION_PROMPT_WORKFLOWS } from 'constants/generations';
 import type { AuthUserType } from 'types/auth';
-import type { GenerationJobType, RerunTaskType } from 'types/generations';
+import type { GenerationJobType, RerunTasksType } from 'types/generations';
 import { GENERATIONS_MESSAGES } from '~/modules/generations/application/constants/generations-messages';
 import {
   GENERATION_JOBS_STORE_PORT,
@@ -28,12 +28,14 @@ import { ErrorWithDetails } from '~/shared/errors/error-with-details';
 
 export interface StartedTaskRerunType {
   job: GenerationJobType;
-  /** Генерация, чью задачу перезапустили, — для журнала. */
+  /** Генерация, чьи задачи перезапустили, — для журнала. */
   source: GenerationJobRecordType;
+  /** Номера перезапущенных задач в ней, с 0, по порядку. */
+  itemIndexes: number[];
 }
 
 /**
- * Перезапуск одной задачи закончившейся генерации с другим промптом — из истории. Новый результат ляжет
+ * Перезапуск выбранных задач закончившейся генерации с другим промптом — из истории. Новые результаты лягут
  * в её папку, поэтому перезапускают те же, кто может удалять её результаты: автор и администратор.
  * Дальше это обычная генерация: встаёт в очередь, видна в истории, её можно остановить.
  */
@@ -48,8 +50,7 @@ export class StartTaskRerunUseCase {
   async execute(
     owner: AuthUserType,
     jobId: string,
-    itemIndex: number,
-    { prompt }: RerunTaskType,
+    { itemIndexes, prompt }: RerunTasksType,
   ): Promise<StartedTaskRerunType> {
     const source = await findJob(this.jobs, jobId);
     if (!canManageJob(source, owner))
@@ -62,13 +63,13 @@ export class StartTaskRerunUseCase {
       });
     if (!GENERATION_PROMPT_WORKFLOWS.includes(source.workflow))
       throw new BadRequestException(GENERATIONS_MESSAGES.rerunNoPrompt);
-    if (!source.items[itemIndex])
+    // по порядку задач и без повторов: в том же порядке они пойдут в очередь
+    const indexes = [...new Set(itemIndexes)].toSorted((a, b) => a - b);
+    if (indexes.some((index) => !source.items[index]))
       throw new NotFoundException(GENERATIONS_MESSAGES.rerunItemNotFound);
 
     const input: RerunInputType = {
-      rerun: this.toRerunRef(source, itemIndex),
-      // перезапуск узнают по названию исходной генерации
-      name: source.name,
+      rerun: this.toRerunRef(source, indexes),
       prompt,
       // те же файлы формы, что ушли в исходную задачу
       ...Object.fromEntries(storedImagesOf(source.input).map(({ field, image }) => [field, image])),
@@ -77,17 +78,25 @@ export class StartTaskRerunUseCase {
     return {
       job: await this.startGeneration.executeStored(owner, source.workflow, input),
       source,
+      itemIndexes: indexes,
     };
   }
 
-  /** Перезапуск перезапуска — та же задача исходной генерации: результат ляжет в ту же папку. */
-  private toRerunRef(source: GenerationJobRecordType, itemIndex: number): RerunRefType {
-    if (isRerunInput(source.input)) return source.input.rerun;
+  /** Перезапуск перезапуска — те же задачи исходной генерации: результаты лягут в ту же папку. */
+  private toRerunRef(source: GenerationJobRecordType, itemIndexes: number[]): RerunRefType {
+    if (isRerunInput(source.input)) {
+      const { jobId, tasks } = source.input.rerun;
+
+      // задача перезапуска с номером k — k-я из перезапущенных задач исходной генерации
+      return { jobId, tasks: itemIndexes.map((index) => tasks[index]!) };
+    }
 
     return {
       jobId: source.id,
-      itemIndex,
-      taskIndex: toRerunTaskIndex(source.workflow, source.items, itemIndex),
+      tasks: itemIndexes.map((itemIndex) => ({
+        itemIndex,
+        taskIndex: toRerunTaskIndex(source.workflow, source.items, itemIndex),
+      })),
     };
   }
 }

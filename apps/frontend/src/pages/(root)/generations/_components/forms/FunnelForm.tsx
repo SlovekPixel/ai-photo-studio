@@ -9,7 +9,6 @@ import { imageRules, photoSetRules, promptRules } from '../../_constants';
 import { draftValues } from '../../_helpers/draftValues';
 import { ImageField } from '../ImageField';
 import { PhotoSetSelect } from '../PhotoSetSelect';
-import { GenerationNameField } from './GenerationNameField';
 import { StartButton } from './StartButton';
 
 interface FunnelFormProps {
@@ -53,7 +52,6 @@ export const FunnelForm = ({
       initialValues={draftValues(draft)}
       onFinish={run}
     >
-      <GenerationNameField />
       <Form.Item
         name="image1"
         label="Изображение 1"

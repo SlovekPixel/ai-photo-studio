@@ -104,9 +104,9 @@ const TASK_RECIPES: Partial<Record<GenerationWorkflowType, (taskIndex: number) =
   };
 
 /**
- * Перезапуск одной задачи закончившейся генерации с другим промптом: тот же сценарий, те же фото наборов
- * и изображения формы, та же ветка шаблона. Задача и её вход берутся из истории исходной генерации,
- * новый результат ложится в её папку под свободным именем — рядом с прежним, по правилам сценария.
+ * Перезапуск задач закончившейся генерации с другим промптом: тот же сценарий, те же фото наборов
+ * и изображения формы, та же ветка шаблона у каждой задачи. Задачи и их вход берутся из истории исходной
+ * генерации, новые результаты ложатся в её папку под свободными именами — рядом с прежними, по правилам сценария.
  */
 @Injectable()
 export class TaskRerunScenario {
@@ -133,24 +133,37 @@ export class TaskRerunScenario {
         details: GENERATIONS_MESSAGES.rerunSourceJobGoneDetails,
       });
 
-    const item = source.items[rerun.itemIndex];
-    if (!item) throw new BadRequestException(GENERATIONS_MESSAGES.rerunItemNotFound);
-    if (item.sources.length === 0 || !item.resultName)
-      throw new ErrorWithDetails({
-        status: HttpStatus.BAD_REQUEST,
-        message: GENERATIONS_MESSAGES.rerunNoSources,
-        details: GENERATIONS_MESSAGES.rerunNoSourcesDetails,
-      });
+    const items = rerun.tasks.map(({ itemIndex, taskIndex }) => {
+      const item = source.items[itemIndex];
+      if (!item) throw new BadRequestException(GENERATIONS_MESSAGES.rerunItemNotFound);
+      if (item.sources.length === 0 || !item.resultName)
+        throw new ErrorWithDetails({
+          status: HttpStatus.BAD_REQUEST,
+          message: GENERATIONS_MESSAGES.rerunNoSources,
+          details: GENERATIONS_MESSAGES.rerunNoSourcesDetails,
+        });
+
+      return { item, resultName: item.resultName, taskIndex };
+    });
 
     const resultsSet = await this.inputs.requireResultsSet(source.resultsSet.id);
-    const cloudImages = await Promise.all(
-      item.sources.map((itemSource) => this.imageOf(itemSource, images)),
+    // занятые имена копятся: две задачи перезапуска не получат одно имя
+    const takenNames = new Set(await this.getRunFileNames.execute(source.id));
+    const tasks = await Promise.all(
+      items.map(async ({ item, resultName: previousName, taskIndex }) => {
+        const resultName = toRerunResultName(previousName, [...takenNames]);
+        takenNames.add(resultName);
+
+        return {
+          item,
+          resultName,
+          recipe: recipe(taskIndex),
+          images: await Promise.all(
+            item.sources.map((itemSource) => this.imageOf(itemSource, images)),
+          ),
+        };
+      }),
     );
-    const resultName = toRerunResultName(
-      item.resultName,
-      await this.getRunFileNames.execute(source.id),
-    );
-    const { build, saveNodeId } = recipe(rerun.taskIndex);
 
     return {
       resultsSet,
@@ -161,19 +174,22 @@ export class TaskRerunScenario {
         ownerLogin: source.ownerLogin,
         startedAt: source.startedAt ?? source.createdAt,
       },
-      // вход — тот же, что у исходной задачи; промпт — общий, он во входе перезапуска
-      items: [{ label: item.label, prompt: null, sources: item.sources, resultName }],
+      // вход — тот же, что у исходных задач; промпт — общий, он во входе перезапуска
+      items: tasks.map(({ item, resultName }) => ({
+        label: item.label,
+        prompt: null,
+        sources: item.sources,
+        resultName,
+      })),
       run: (context) =>
         this.cloud.runAll(
-          [
-            {
-              index: 0,
-              images: cloudImages,
-              build: (imageNames) => build(imageNames, prompt),
-              saveNodeId,
-              resultName,
-            },
-          ],
+          tasks.map(({ images: taskImages, recipe: { build, saveNodeId }, resultName }, index) => ({
+            index,
+            images: taskImages,
+            build: (imageNames: string[]) => build(imageNames, prompt),
+            saveNodeId,
+            resultName,
+          })),
           context,
         ),
     };

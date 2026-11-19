@@ -18,10 +18,10 @@ import type {
 import { countItemStatuses } from '~/modules/generations/domain/rules/generation-job.rule';
 import {
   describeInput,
+  parseStoredInput,
   rerunOf,
   resultsRunOf,
 } from '~/modules/generations/domain/rules/stored-input.rule';
-import type { StoredGenerationInputType } from '~/modules/generations/domain/types/generation-input.type';
 import type {
   GenerationItemRecordType,
   GenerationJobChangeType,
@@ -39,6 +39,7 @@ type ListenerType = (change: GenerationJobChangeType) => void;
 
 const jobRowSchema = z.object({
   id: z.string(),
+  name: z.string().nullable(),
   workflow: z.enum(GENERATION_WORKFLOWS),
   owner_id: z.string(),
   owner_login: z.string(),
@@ -146,9 +147,9 @@ export class SqliteGenerationJobsStoreAdapter implements IGenerationJobsStorePor
   constructor(private readonly database: SqliteDatabase) {
     this.insertJobStatement = database.prepare(`
       INSERT INTO generation_jobs
-        (id, workflow, owner_id, owner_login, status, input, results_set_id, results_set_name, created_at)
+        (id, name, workflow, owner_id, owner_login, status, input, results_set_id, results_set_name, created_at)
       VALUES
-        (:id, :workflow, :ownerId, :ownerLogin, 'queued', :input, :resultsSetId, :resultsSetName, :createdAt)
+        (:id, :name, :workflow, :ownerId, :ownerLogin, 'queued', :input, :resultsSetId, :resultsSetName, :createdAt)
     `);
     this.insertItemStatement = database.prepare(`
       INSERT INTO generation_job_items (job_id, idx, label, status, prompt, sources, result_name)
@@ -239,6 +240,7 @@ export class SqliteGenerationJobsStoreAdapter implements IGenerationJobsStorePor
 
       this.insertJobStatement.run({
         id: job.id,
+        name: job.name,
         workflow: job.workflow,
         ownerId: job.ownerId,
         ownerLogin: job.ownerLogin,
@@ -262,7 +264,7 @@ export class SqliteGenerationJobsStoreAdapter implements IGenerationJobsStorePor
 
     return {
       ...this.toSummary(job, this.queuePositions()),
-      input: JSON.parse(job.input) as StoredGenerationInputType,
+      input: parseStoredInput(job.input),
       items: items.map(({ index: _index, ...item }) => item),
     };
   }
@@ -473,10 +475,11 @@ export class SqliteGenerationJobsStoreAdapter implements IGenerationJobsStorePor
     job: JobRowType,
     positions: Map<string, number>,
   ): GenerationJobSummaryRecordType {
-    const input = JSON.parse(job.input) as StoredGenerationInputType;
+    const input = parseStoredInput(job.input);
 
     return {
       id: job.id,
+      name: job.name,
       workflow: job.workflow,
       ownerId: job.owner_id,
       ownerLogin: job.owner_login,

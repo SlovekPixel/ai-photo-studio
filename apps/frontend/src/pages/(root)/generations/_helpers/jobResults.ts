@@ -10,6 +10,10 @@ import type { SelectablePhotoType } from '~/hooks/usePhotoSelection';
 export const jobTitleOf = (job: Pick<GenerationJobSummaryType, 'name' | 'workflow'>): string =>
   job.name ?? GENERATION_WORKFLOW_TITLES[job.workflow];
 
+/** Какие задачи перезапущены: «задачи 2», «задач 1, 3». Номера — с 0. */
+export const describeRerunTasks = (itemIndexes: readonly number[]): string =>
+  `${itemIndexes.length === 1 ? 'задачи' : 'задач'} ${itemIndexes.map((index) => index + 1).join(', ')}`;
+
 /** Где взять файл исходника: фото набора или изображение формы запуска. */
 export const toSourcePath = (jobId: string, source: GenerationSourceType): string =>
   source.kind === 'photo'

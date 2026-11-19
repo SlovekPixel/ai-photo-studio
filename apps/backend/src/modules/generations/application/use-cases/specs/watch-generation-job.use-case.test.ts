@@ -34,10 +34,11 @@ const planItem = (name: string): GenerationPlanItemType => ({
 
 const newJob = (overrides: Partial<NewGenerationJobType> = {}): NewGenerationJobType => ({
   id: JOB_ID,
+  name: 'maria_19.11.2026_1763551234',
   workflow: 'gpt-covers',
   ownerId: MARIA.id,
   ownerLogin: MARIA.login,
-  input: { name: 'Тест', setId: SET_IDS.photos, width: 3000 },
+  input: { setId: SET_IDS.photos, width: 3000 },
   resultsSet: { id: SET_IDS.photos, name: 'Осень' },
   items: [planItem('a.png'), planItem('b.png')],
   createdAt: new Date('2026-10-29T10:00:00.000Z'),
@@ -208,7 +209,6 @@ describe('StopGenerationUseCase', () => {
     kit.addSet(SET_IDS.photos, 'Осень', 'a.png');
     holdCloud(kit);
     const started = await kit.startGeneration.execute(MARIA, 'nbp-covers', {
-      name: 'Тест',
       setId: SET_IDS.photos,
       prompt: 'Обложка',
       baseImage: uploadedPng(),

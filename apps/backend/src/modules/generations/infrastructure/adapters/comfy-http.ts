@@ -4,8 +4,8 @@ import { isRecord } from '~/shared/utils/is-record';
 
 /** Обычный запрос к ComfyUI — как в Python-версии. */
 export const REQUEST_TIMEOUT_MS = 10_000;
-/** Загрузка и скачивание изображений: файлы в несколько мегабайт. */
-export const TRANSFER_TIMEOUT_MS = 60_000;
+/** Загрузка и скачивание изображений: файлы в несколько мегабайт, а Cloud отвечает не сразу. */
+export const TRANSFER_TIMEOUT_MS = 120_000;
 /** Проверка доступности для экрана генерации. */
 export const STATUS_CHECK_TIMEOUT_MS = 5_000;
 

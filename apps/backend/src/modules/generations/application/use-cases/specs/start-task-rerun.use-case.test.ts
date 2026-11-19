@@ -23,9 +23,8 @@ import type { ErrorWithDetails } from '~/shared/errors/error-with-details';
 
 const NEW_PROMPT = 'Новый промпт для одной задачи';
 
-const covers = { name: 'Тест', setId: SET_IDS.photos, prompt: 'Обложка', baseImage: uploadedPng() };
+const covers = { setId: SET_IDS.photos, prompt: 'Обложка', baseImage: uploadedPng() };
 const adaptive = {
-  name: 'Тест',
   firstSetId: SET_IDS.models,
   secondSetId: SET_IDS.refs,
   prompt: 'Адаптив',
@@ -58,13 +57,16 @@ const setup = async <W extends GenerationWorkflowName>(
   const source = await kit.run(MARIA, workflow, request);
   const startRerun = new StartTaskRerunUseCase(kit.store, kit.startGeneration);
 
-  /** Перезапускает задачу и ждёт, пока очередь опустеет. */
+  /** Перезапускает задачи и ждёт, пока очередь опустеет. */
   const rerun = async (
     jobId: string,
-    itemIndex: number,
+    itemIndexes: number | number[],
     { who = MARIA, prompt = NEW_PROMPT } = {},
   ) => {
-    const { job } = await startRerun.execute(who, jobId, itemIndex, { prompt });
+    const { job } = await startRerun.execute(who, jobId, {
+      itemIndexes: Array.isArray(itemIndexes) ? itemIndexes : [itemIndexes],
+      prompt,
+    });
     await kit.queue.idle();
 
     return (await kit.store.findById(job.id))!;
@@ -73,7 +75,7 @@ const setup = async <W extends GenerationWorkflowName>(
   return { kit, source, startRerun, rerun };
 };
 
-describe('Перезапуск задачи с другим промптом', () => {
+describe('Перезапуск задач с другим промптом', () => {
   it.each([
     // у обложек NBP первая ветка — с соотношением сторон «auto», остальные — «3:4»
     { workflow: 'nbp-covers', request: covers, itemIndex: 0 },
@@ -84,7 +86,6 @@ describe('Перезапуск задачи с другим промптом', (
     {
       workflow: 'nbp-funnel',
       request: {
-        name: 'Тест',
         setId: SET_IDS.photos,
         prompts: 'один\n\nдва\n\nтри',
         firstImage: uploadedPng(),
@@ -120,7 +121,7 @@ describe('Перезапуск задачи с другим промптом', (
 
     expect(job).toMatchObject({
       prompt: NEW_PROMPT,
-      rerunOf: { jobId: source.id, itemIndex: 1 },
+      rerunOf: { jobId: source.id, itemIndexes: [1] },
       resultsRunId: source.id,
       resultsFolder: source.resultsFolder,
       resultsSet: { id: SET_IDS.photos, name: 'Осень' },
@@ -140,9 +141,32 @@ describe('Перезапуск задачи с другим промптом', (
     // перезапуск перезапуска — снова та же задача исходной генерации, следующий номер
     const again = await rerun(job.id, 0, { prompt: 'Ещё раз' });
     expect(again).toMatchObject({
-      rerunOf: { jobId: source.id, itemIndex: 1 },
+      rerunOf: { jobId: source.id, itemIndexes: [1] },
       resultsRunId: source.id,
     });
+    expect(kit.saved.at(-1)).toMatchObject({ runId: source.id, name: 'b_00003_.png' });
+  });
+
+  it('Должен перезапускать выбранные задачи одной генерацией — по порядку задач, со своим названием', async () => {
+    const { kit, source, rerun } = await setup('nbp-covers', covers);
+
+    const job = await rerun(source.id, [1, 0, 1]);
+
+    expect(job).toMatchObject({
+      rerunOf: { jobId: source.id, itemIndexes: [0, 1] },
+      counts: { total: 2, done: 2 },
+      resultsRunId: source.id,
+    });
+    expect(job.name).toMatch(/^maria_\d{2}\.\d{2}\.\d{4}_\d+$/);
+    expect(job.items.map(({ label, resultName }) => [label, resultName])).toEqual([
+      ['a.png', 'a_00002_.png'],
+      ['b.png', 'b_00002_.png'],
+    ]);
+    expect(kit.saved.slice(-2).map(({ name }) => name)).toEqual(['a_00002_.png', 'b_00002_.png']);
+
+    // перезапуск перезапуска: его задача 2 — задача 2 исходной генерации
+    const again = await rerun(job.id, 1, { prompt: 'Ещё раз' });
+    expect(again.rerunOf).toEqual({ jobId: source.id, itemIndexes: [1] });
     expect(kit.saved.at(-1)).toMatchObject({ runId: source.id, name: 'b_00003_.png' });
   });
 
@@ -157,7 +181,9 @@ describe('Перезапуск задачи с другим промптом', (
   it('Должен давать перезапускать только автору генерации и администратору', async () => {
     const { source, startRerun, rerun } = await setup('nbp-covers', covers);
 
-    const error = await caught(startRerun.execute(IVAN, source.id, 0, { prompt: NEW_PROMPT }));
+    const error = await caught(
+      startRerun.execute(IVAN, source.id, { itemIndexes: [0], prompt: NEW_PROMPT }),
+    );
     expect(error.getStatus()).toBe(HttpStatus.FORBIDDEN);
     expect(error.message).toBe('Перезапускать задачи генерации может её автор или администратор');
 
@@ -172,15 +198,18 @@ describe('Перезапуск задачи с другим промптом', (
     kit.addSet(SET_IDS.photos, 'Осень', 'a.png');
     const startRerun = new StartTaskRerunUseCase(kit.store, kit.startGeneration);
     const upscale = await kit.run(MARIA, 'seedvr2-upscale', {
-      name: 'Тест',
       setId: SET_IDS.photos,
       width: 3000,
     });
     const release = holdCloud(kit);
     const running = await kit.startGeneration.execute(IVAN, 'nbp-covers', covers);
 
-    const active = await caught(startRerun.execute(ADMIN, running.id, 0, { prompt: NEW_PROMPT }));
-    const noPrompt = await caught(startRerun.execute(MARIA, upscale.id, 0, { prompt: NEW_PROMPT }));
+    const active = await caught(
+      startRerun.execute(ADMIN, running.id, { itemIndexes: [0], prompt: NEW_PROMPT }),
+    );
+    const noPrompt = await caught(
+      startRerun.execute(MARIA, upscale.id, { itemIndexes: [0], prompt: NEW_PROMPT }),
+    );
     release();
     await kit.queue.idle();
 
@@ -198,7 +227,9 @@ describe('Перезапуск задачи с другим промптом', (
       photos: set.photos.filter(({ name }) => name !== 'b.png'),
     });
 
-    const error = await caught(startRerun.execute(MARIA, source.id, 1, { prompt: NEW_PROMPT }));
+    const error = await caught(
+      startRerun.execute(MARIA, source.id, { itemIndexes: [1], prompt: NEW_PROMPT }),
+    );
 
     expect(error.getStatus()).toBe(HttpStatus.BAD_REQUEST);
     expect(error.message).toBe('Фото «b.png» больше нет в наборе «Осень»');

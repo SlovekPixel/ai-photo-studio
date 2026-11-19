@@ -1,10 +1,5 @@
 import type { FormRule } from 'antd';
-import {
-  GENERATION_NAME_MAX_LENGTH,
-  IMAGE_MAX_SIZE_BYTES,
-  IMAGE_MAX_SIZE_MB,
-  PROMPT_MAX_LENGTH,
-} from 'constants/generations';
+import { IMAGE_MAX_SIZE_BYTES, IMAGE_MAX_SIZE_MB, PROMPT_MAX_LENGTH } from 'constants/generations';
 import { IMAGE_MIME_TYPES } from 'constants/images';
 import type { GenerationItemStatusType, GenerationJobStatusType } from 'types/generations';
 
@@ -38,14 +33,6 @@ export const ITEM_STATUS_META: Record<GenerationItemStatusType, { label: string;
 // а бэкенд всё равно перепроверяет.
 export const photoSetRules = (requiredMessage: string): FormRule[] => [
   { required: true, message: requiredMessage },
-];
-
-export const generationNameRules: FormRule[] = [
-  { required: true, whitespace: true, message: 'Введите название генерации' },
-  {
-    max: GENERATION_NAME_MAX_LENGTH,
-    message: `Название — не длиннее ${GENERATION_NAME_MAX_LENGTH} символов`,
-  },
 ];
 
 export const promptRules = (requiredMessage: string): FormRule[] => [

@@ -35,7 +35,7 @@ export interface GenerationItemRecordType {
 /** Генерация без задач — для списков и подписчиков. */
 export interface GenerationJobSummaryRecordType {
   id: string;
-  /** Своё название; null — у генераций, запущенных до появления названий. */
+  /** Название — присвоено при запуске; null — у генераций, запущенных до появления названий. */
   name: string | null;
   workflow: GenerationWorkflowType;
   ownerId: string;
@@ -49,8 +49,8 @@ export interface GenerationJobSummaryRecordType {
   resultsFolder: string | null;
   /** В чьей папке результаты: своя (ID генерации) или исходной — у перезапуска задачи. */
   resultsRunId: string;
-  /** Перезапуск задачи другой генерации — какой; null — обычный запуск. */
-  rerunOf: { jobId: string; itemIndex: number } | null;
+  /** Перезапуск задач другой генерации — каких; null — обычный запуск. */
+  rerunOf: { jobId: string; itemIndexes: number[] } | null;
   createdAt: Date;
   startedAt: Date | null;
   finishedAt: Date | null;
@@ -72,6 +72,8 @@ export interface GenerationJobRecordType extends GenerationJobSummaryRecordType 
 
 export interface NewGenerationJobType {
   id: string;
+  /** «<ник>_<дд.мм.гггг>_<время в секундах>» — toGenerationName. */
+  name: string;
   workflow: GenerationWorkflowType;
   ownerId: string;
   ownerLogin: string;

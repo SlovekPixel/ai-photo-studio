@@ -93,7 +93,6 @@ describe('Generations API (e2e)', () => {
   const startGptCovers = (client: ReturnType<typeof as>, fields: Record<string, string> = {}) =>
     client
       .post('/api/generations/gpt-covers')
-      .field('name', fields.name ?? 'Тест гипотезы')
       .field('setId', fields.setId ?? photos.id)
       .field('prompt', fields.prompt ?? 'Перекрась водолазку')
       .attach('baseImage', PNG_BYTES, 'водолазка.png');
@@ -162,7 +161,6 @@ describe('Generations API (e2e)', () => {
       createClient(app).delete(`/api/generations/jobs/${MISSING_ID}/results/${MISSING_ID}`),
       createClient(app)
         .post('/api/generations/gpt-covers')
-        .field('name', 'Тест')
         .attach('baseImage', PNG_BYTES, 'base.png'),
     ];
 
@@ -186,7 +184,8 @@ describe('Generations API (e2e)', () => {
     expect(started.status).toBe(201);
     const job = started.body as GenerationJobType;
     expect(job).toMatchObject({
-      name: 'Тест гипотезы',
+      // название присваивается само: ник, дата и время в секундах
+      name: expect.stringMatching(/^admin_\d{2}\.\d{2}\.\d{4}_\d+$/),
       workflow: 'gpt-covers',
       ownerLogin: 'admin',
       results: { setId: photos.id, setName: 'Джинсы / Осень' },
@@ -248,7 +247,6 @@ describe('Generations API (e2e)', () => {
 
     const started = await asMaria()
       .post('/api/generations/nbp-funnel')
-      .field('name', 'Тест')
       .field('prompts', 'один\n\nдва\n\nтри\n\nчетыре\n\nпять')
       .field('setId', photos.id)
       .attach('image1', PNG_BYTES, 'face.png');
@@ -295,7 +293,6 @@ describe('Generations API (e2e)', () => {
     it('Должен требовать изображение и проверять, что это изображение', async () => {
       const withoutImage = await asMaria()
         .post('/api/generations/gpt-covers')
-        .field('name', 'Тест')
         .field('setId', photos.id)
         .field('prompt', 'Перекрась');
       expect(withoutImage.body).toMatchObject({
@@ -305,7 +302,6 @@ describe('Generations API (e2e)', () => {
 
       const notImage = await asMaria()
         .post('/api/generations/gpt-covers')
-        .field('name', 'Тест')
         .field('setId', photos.id)
         .field('prompt', 'Перекрась')
         .attach('baseImage', Buffer.from('<svg onload="alert(1)"/>'), 'base.png');
@@ -318,7 +314,6 @@ describe('Generations API (e2e)', () => {
     it('Должен не принимать изображение больше 20 МБ', async () => {
       const response = await asMaria()
         .post('/api/generations/nbp-covers')
-        .field('name', 'Тест')
         .field('setId', photos.id)
         .attach('baseImage', Buffer.alloc(21 * 1024 * 1024), 'huge.png');
 
@@ -330,8 +325,8 @@ describe('Generations API (e2e)', () => {
     });
   });
 
-  describe('Перезапуск задачи с другим промптом', () => {
-    const rerunUrl = (index: number) => `/api/generations/jobs/${coversJobId}/items/${index}/rerun`;
+  describe('Перезапуск задач с другим промптом', () => {
+    const rerunUrl = () => `/api/generations/jobs/${coversJobId}/rerun`;
     const runFiles = async () =>
       (
         (await asMaria().get(`/api/photo-sets/${photos.id}/runs/${coversJobId}`))
@@ -344,19 +339,25 @@ describe('Generations API (e2e)', () => {
       const before = fake.received('POST', '/api/prompt').length;
 
       // обложки запускал администратор — Марии их задачи не перезапустить
-      expect((await asMaria().post(rerunUrl(0)).send({ prompt: 'новый' })).status).toBe(403);
+      expect(
+        (
+          await asMaria()
+            .post(rerunUrl())
+            .send({ itemIndexes: [0], prompt: 'новый' })
+        ).status,
+      ).toBe(403);
 
       const started = await asAdmin()
-        .post(rerunUrl(0))
-        .send({ prompt: 'Перекрась водолазку в синий' })
+        .post(rerunUrl())
+        .send({ itemIndexes: [0], prompt: 'Перекрась водолазку в синий' })
         .expect(201);
       const rerun = started.body as GenerationJobType;
       expect(rerun).toMatchObject({
         workflow: 'gpt-covers',
         prompt: 'Перекрась водолазку в синий',
-        rerunOf: { jobId: coversJobId, itemIndex: 0 },
-        // перезапуск узнают по названию исходной генерации
-        name: 'Тест гипотезы',
+        rerunOf: { jobId: coversJobId, itemIndexes: [0] },
+        // у перезапуска — своё название: кто и когда перезапустил
+        name: expect.stringMatching(/^admin_\d{2}\.\d{2}\.\d{4}_\d+$/),
         results: { setId: photos.id, setName: 'Джинсы / Осень', runId: coversJobId },
         // тот же вход: базовое изображение генерации и фото набора
         inputs: covers.inputs,
@@ -393,18 +394,40 @@ describe('Generations API (e2e)', () => {
       await asAdmin().delete(`/api/generations/jobs/${rerun.id}`).expect(204);
 
       // удалили перезапуск из истории — ушёл только его результат
-      const again = (await asAdmin().post(rerunUrl(1)).send({ prompt: 'ещё' }).expect(201))
-        .body as GenerationJobType;
+      const again = (
+        await asAdmin()
+          .post(rerunUrl())
+          .send({ itemIndexes: [1], prompt: 'ещё' })
+          .expect(201)
+      ).body as GenerationJobType;
       await watch(adminToken, adminIp, again.id);
       expect(await runFiles()).toEqual(['a.png', 'b.jpg', 'b_2.jpg']);
       await asAdmin().delete(`/api/generations/jobs/${again.id}`).expect(204);
       expect(await runFiles()).toEqual(['a.png', 'b.jpg']);
     });
 
-    it('Должен проверять номер задачи и промпт', async () => {
-      expect((await asAdmin().post(rerunUrl(-1)).send({ prompt: 'x' })).status).toBe(400);
-      expect((await asAdmin().post(rerunUrl(0)).send({ prompt: '   ' })).status).toBe(400);
-      expect((await asAdmin().post(rerunUrl(99)).send({ prompt: 'x' })).status).toBe(404);
+    it('Должен проверять номера задач и промпт', async () => {
+      expect(
+        (
+          await asAdmin()
+            .post(rerunUrl())
+            .send({ itemIndexes: [-1], prompt: 'x' })
+        ).status,
+      ).toBe(400);
+      expect(
+        (
+          await asAdmin()
+            .post(rerunUrl())
+            .send({ itemIndexes: [0], prompt: '   ' })
+        ).status,
+      ).toBe(400);
+      expect(
+        (
+          await asAdmin()
+            .post(rerunUrl())
+            .send({ itemIndexes: [99], prompt: 'x' })
+        ).status,
+      ).toBe(404);
     });
   });
 
@@ -414,7 +437,6 @@ describe('Generations API (e2e)', () => {
 
     const started = await asAdmin()
       .post('/api/generations/gpt-covers')
-      .field('name', 'Тест')
       .field('setId', photos.id)
       // multipart: отбор — строкой через запятую
       .field('photoIds', [first!.id].join(','))
@@ -436,7 +458,6 @@ describe('Generations API (e2e)', () => {
 
     const wrong = await asAdmin()
       .post('/api/generations/gpt-covers')
-      .field('name', 'Тест')
       .field('setId', photos.id)
       .field('photoIds', 'not-a-uuid')
       .field('prompt', 'x')
@@ -691,7 +712,7 @@ describe('Generations API без ключа Comfy (e2e)', () => {
     const started = await createClient(app, ip)
       .post('/api/generations/nbp-funnel-adaptive')
       .set('Authorization', `Bearer ${token}`)
-      .send({ name: 'Тест', firstSetId: MISSING_ID, secondSetId: MISSING_ID, prompt: 'Адаптив' });
+      .send({ firstSetId: MISSING_ID, secondSetId: MISSING_ID, prompt: 'Адаптив' });
 
     expect(started.status).toBe(503);
     expect(started.body).toMatchObject({

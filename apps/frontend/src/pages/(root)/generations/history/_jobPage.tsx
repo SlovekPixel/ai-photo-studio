@@ -2,12 +2,11 @@ import { App, Breadcrumb, Button, Card, Flex, Result, Spin } from 'antd';
 import { GENERATION_PROMPT_WORKFLOWS, GENERATION_WORKFLOW_TITLES } from 'constants/generations';
 import { Link, useNavigate, useParams } from '~/router/router';
 import { useStorageUsageStore } from '~/stores/storageUsageStore';
-import { deleteGenerationResult, rerunGenerationTask } from '../_api';
+import { deleteGenerationResult, rerunGenerationTasks } from '../_api';
 import { isJobActive } from '../_helpers/applyJobEvent';
 import { useJobProgress } from '../_hooks/useJobProgress';
 import { JobHeader } from './_components/JobHeader';
 import { ResultsFeed } from './_components/ResultsFeed';
-import type { NumberedItemType } from './_helpers/historyItems';
 
 const HISTORY_CRUMB = { title: <Link to="/generations/history">История генераций</Link> };
 
@@ -37,14 +36,14 @@ export const GenerationJobPage = () => {
     void message.success(`Удалено результатов: ${fileIds.length}`);
   };
 
-  /** Перезапуск — новая генерация: на её странице виден ход, а результат ляжет в папку этой. */
-  const handleRerun = async ({ number }: NumberedItemType, prompt: string) => {
-    const rerun = await rerunGenerationTask(id, number - 1, { prompt });
+  /** Перезапуск выбранных задач — одна новая генерация: на её странице виден ход, а результаты лягут в папку этой. */
+  const handleRerun = async (itemIndexes: number[], prompt: string) => {
+    const rerun = await rerunGenerationTasks(id, { itemIndexes, prompt });
 
     void message.success(
       rerun.queuePosition !== null && rerun.queuePosition > 1
-        ? `Перезапуск задачи ${number} в очереди: место ${rerun.queuePosition}`
-        : `Задача ${number} перезапущена`,
+        ? `Перезапуск в очереди: место ${rerun.queuePosition}`
+        : 'Перезапуск запущен',
     );
     navigate('/generations/history/:id', { params: { id: rerun.id } });
   };

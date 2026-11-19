@@ -14,7 +14,6 @@ import {
 import { ErrorWithDetails } from '~/shared/errors/error-with-details';
 
 const covers = (overrides = {}) => ({
-  name: 'Тест',
   setId: SET_IDS.photos,
   prompt: 'Обложка',
   baseImage: uploadedPng(),
@@ -102,7 +101,6 @@ describe('StartGenerationUseCase', () => {
 
       const error = await catchError(
         kit.startGeneration.execute(MARIA, 'gpt-funnel-adaptive', {
-          name: 'Тест',
           firstSetId: SET_IDS.models,
           secondSetId: SET_IDS.refs,
           prompt: 'Адаптив',
@@ -114,7 +112,7 @@ describe('StartGenerationUseCase', () => {
 
     it('Должен требовать хотя бы один промпт и набор для результатов в воронке', async () => {
       const kit = await createGenerationsKit();
-      const funnel = { name: 'Тест', firstImage: uploadedPng(), setId: SET_IDS.photos };
+      const funnel = { firstImage: uploadedPng(), setId: SET_IDS.photos };
 
       expect(
         (
@@ -140,7 +138,6 @@ describe('StartGenerationUseCase', () => {
 
       const error = await catchError(
         kit.startGeneration.execute(MARIA, 'gpt-funnel-adaptive', {
-          name: 'Тест',
           firstSetId: SET_IDS.models,
           secondSetId: SET_IDS.refs,
           prompt: 'Адаптив',

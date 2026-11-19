@@ -12,17 +12,17 @@ import { useRunArchiveDownload } from '~/hooks/useRunArchiveDownload';
 import { useShownCount } from '~/hooks/useShownCount';
 import { createRunArchiveTicket } from '../../_api';
 import { ITEM_STATUS_META } from '../../_constants';
-import { resultPhotosOf, toResultPath, toSourcePath } from '../../_helpers/jobResults';
+import { toResultPath, toSourcePath } from '../../_helpers/jobResults';
 import { loadFileQuietly } from '../../_helpers/loadFileQuietly';
 import { type NumberedItemType, numberItems } from '../_helpers/historyItems';
-import { RerunTaskButton } from './RerunTaskButton';
+import { RerunTasksButton } from './RerunTasksButton';
 
 interface ResultsFeedProps {
   job: GenerationJobType;
   /** Удалить выбранные результаты — автору генерации и администратору. Ошибка — исключением. */
   onDeleteResults?: (fileIds: string[]) => Promise<void>;
-  /** Перезапустить задачу с другим промптом — автору закончившейся генерации и администратору. */
-  onRerun?: (item: NumberedItemType, prompt: string) => Promise<void>;
+  /** Перезапустить выбранные задачи (номера с 0) с другим промптом — автору закончившейся генерации и администратору. */
+  onRerun?: (itemIndexes: number[], prompt: string) => Promise<void>;
 }
 
 // у генерации — до тысяч задач: строки дорисовываются по мере прокрутки
@@ -74,20 +74,31 @@ const NoResult = ({ item }: { item: NumberedItemType }) => {
   );
 };
 
+/** Задача как то, что выбирают галочкой: её номер — ID. */
+const toSelectable = (item: NumberedItemType) => ({
+  id: String(item.number),
+  name: item.label,
+  item,
+});
+
 /**
  * Вход и результат всех задач сразу, строка за строкой: крупные фото, без стрелок листания и имён файлов.
- * Изображения формы, общие для всех задач, — один раз сверху. Результаты выбираются галочкой —
- * чтобы скачать архивом или удалить.
+ * Изображения формы, общие для всех задач, — один раз сверху. Задачи выбираются галочкой — любые, и без
+ * результата: перезапустить с новым промптом можно все выбранные, а скачать и удалить — их готовые результаты.
  */
 export const ResultsFeed = ({ job, onDeleteResults, onRerun }: ResultsFeedProps) => {
-  const items = useMemo(() => numberItems(job.items), [job.items]);
-  const results = useMemo(() => resultPhotosOf(job), [job]);
-  const selection = usePhotoSelection(job.id, results);
+  const tasks = useMemo(() => numberItems(job.items).map(toSelectable), [job.items]);
+  const selection = usePhotoSelection(job.id, tasks);
   const archive = useRunArchiveDownload(createRunArchiveTicket);
   const { shown, showMore } = useShownCount(ROWS_PAGE_SIZE);
-  const selectedIds = () => selection.selected.map(({ id }) => id);
+  const selectedFileIds = selection.selected.flatMap(({ item }) =>
+    item.result?.fileId ? [item.result.fileId] : [],
+  );
+  const selectedIndexes = selection.selected.map(({ item }) => item.number - 1);
+  // промпт, с которого начнётся правка: общий у генерации или свой у первой выбранной задачи воронки
+  const rerunPrompt = job.prompt ?? selection.selected[0]?.item.prompt ?? '';
 
-  if (items.length === 0) return <Empty description="Задач нет" />;
+  if (tasks.length === 0) return <Empty description="Задач нет" />;
 
   return (
     <Flex vertical gap="large">
@@ -106,30 +117,41 @@ export const ResultsFeed = ({ job, onDeleteResults, onRerun }: ResultsFeedProps)
         </SharedInputs>
       ) : null}
 
-      {results.length > 0 ? (
-        <SelectionBar
-          total={results.length}
-          selectedCount={selection.selected.length}
-          onSelectAll={selection.selectAll}
-          onClear={selection.clear}
-          onDownload={() => archive.download(job.results.setId, job.results.runId, selectedIds())}
-          downloading={archive.downloading}
-          onDelete={
-            onDeleteResults
-              ? async () => {
-                  await onDeleteResults(selectedIds());
-                  selection.clear();
-                }
-              : undefined
-          }
-        />
-      ) : null}
+      <SelectionBar
+        total={tasks.length}
+        selectedCount={selection.selected.length}
+        onSelectAll={selection.selectAll}
+        onClear={selection.clear}
+        actions={
+          onRerun ? (
+            <RerunTasksButton
+              // окно собирается заново при каждом открытии: промпт в нём — выбранных сейчас задач
+              count={selectedIndexes.length}
+              prompt={rerunPrompt}
+              disabled={selectedIndexes.length === 0}
+              onRerun={(prompt) => onRerun(selectedIndexes, prompt)}
+            />
+          ) : null
+        }
+        onDownload={() => archive.download(job.results.setId, job.results.runId, selectedFileIds)}
+        downloadDisabled={selectedFileIds.length === 0}
+        downloading={archive.downloading}
+        onDelete={
+          onDeleteResults
+            ? async () => {
+                await onDeleteResults(selectedFileIds);
+                selection.clear();
+              }
+            : undefined
+        }
+        deleteCount={selectedFileIds.length}
+      />
 
-      {items.slice(0, shown).map((item) => {
+      {tasks.slice(0, shown).map((task) => {
+        const { item } = task;
         // фото набора у каждой задачи свои; изображения формы — общие, они сверху
         const photoSources = item.sources.filter(({ kind }) => kind === 'photo');
         const fileId = item.result?.fileId ?? null;
-        const prompt = item.prompt ?? job.prompt;
 
         return (
           <Flex
@@ -159,32 +181,18 @@ export const ResultsFeed = ({ job, onDeleteResults, onRerun }: ResultsFeedProps)
                 loadFile={loadFileQuietly}
                 maxHeight={PHOTO_MAX_HEIGHT}
                 placeholder={<NoResult item={item} />}
-                selection={
-                  fileId
-                    ? {
-                        selected: selection.isSelected({ id: fileId, name: item.label }),
-                        active: selection.active,
-                        label: `Выбрать результат ${item.number}`,
-                        onToggle: () => selection.toggle({ id: fileId, name: item.label }),
-                      }
-                    : undefined
-                }
+                selection={{
+                  selected: selection.isSelected(task),
+                  active: selection.active,
+                  label: `Выбрать задачу ${item.number}`,
+                  onToggle: () => selection.toggle(task),
+                }}
               />
             </PairRow>
-            {onRerun && prompt && item.sources.length > 0 ? (
-              <Flex justify="flex-end" style={{ maxWidth: rowMaxWidth(photoSources.length) }}>
-                <RerunTaskButton
-                  workflow={job.workflow}
-                  number={item.number}
-                  prompt={prompt}
-                  onRerun={(nextPrompt) => onRerun(item, nextPrompt)}
-                />
-              </Flex>
-            ) : null}
           </Flex>
         );
       })}
-      {shown < items.length ? <ShowMore key={shown} onShow={showMore} /> : null}
+      {shown < tasks.length ? <ShowMore key={shown} onShow={showMore} /> : null}
     </Flex>
   );
 };

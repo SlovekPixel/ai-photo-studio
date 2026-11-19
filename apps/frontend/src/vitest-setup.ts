@@ -1,10 +1,14 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 
 afterEach(() => {
   cleanup();
 });
+
+// Первый показ страницы ждёт ленивый чанк роута: при общем прогоне с тестами бэкенда это бывает
+// дольше стандартной секунды findBy*
+configure({ asyncUtilTimeout: 3_000 });
 
 // antd читает matchMedia (адаптивные компоненты) — в jsdom его нет
 Object.defineProperty(window, 'matchMedia', {

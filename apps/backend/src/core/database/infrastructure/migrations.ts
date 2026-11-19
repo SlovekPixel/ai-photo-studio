@@ -178,6 +178,13 @@ const MIGRATIONS: readonly string[] = [
   `
   ALTER TABLE result_runs ADD COLUMN name TEXT;
   `,
+  // название генерации присваивает бэкенд — отдельным столбцом. Генерации, запущенные, когда его задавали
+  // в форме, хранят его во входе: переносим
+  `
+  ALTER TABLE generation_jobs ADD COLUMN name TEXT;
+  UPDATE generation_jobs SET name = json_extract(input, '$.name')
+  WHERE json_type(input, '$.name') = 'text';
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

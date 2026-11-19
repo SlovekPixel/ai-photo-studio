@@ -38,6 +38,7 @@ import {
   toStoredImageKey,
   toStoredInputsPrefix,
 } from '~/modules/generations/domain/rules/stored-input.rule';
+import { toGenerationName } from '~/modules/generations/domain/rules/generation-name.rule';
 import { buildInputImageName } from '~/modules/generations/domain/rules/image-file.rule';
 import type {
   GenerationRequestsType,
@@ -119,15 +120,17 @@ export class StartGenerationUseCase {
     // изображения формы ждут запуска в хранилище, а потом остаются с генерацией для истории
     await Promise.all(uploads.map(({ write }) => write()));
 
+    const createdAt = new Date();
     const created = await this.jobs.create({
       id,
+      name: toGenerationName(owner.login, createdAt),
       workflow,
       ownerId: owner.id,
       ownerLogin: owner.login,
       input,
       resultsSet: plan.resultsSet,
       items: plan.items,
-      createdAt: new Date(),
+      createdAt,
     });
     if (created === 'owner-busy') {
       await this.discardUploads(id, uploads);

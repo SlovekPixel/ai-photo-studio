@@ -8,7 +8,7 @@ import { useStorageUsageStore } from '~/stores/storageUsageStore';
 import { deleteGenerationJob, stopGenerationJob } from '../../_api';
 import { JOB_STATUS_META } from '../../_constants';
 import { isJobActive } from '../../_helpers/applyJobEvent';
-import { jobTitleOf } from '../../_helpers/jobResults';
+import { describeRerunTasks, jobTitleOf } from '../../_helpers/jobResults';
 
 interface JobHeaderProps {
   job: GenerationJobType;
@@ -91,7 +91,7 @@ export const JobHeader = ({ job, onDeleted }: JobHeaderProps) => {
           showIcon
           title={
             <>
-              Перезапуск задачи {job.rerunOf.itemIndex + 1}{' '}
+              Перезапуск {describeRerunTasks(job.rerunOf.itemIndexes)}{' '}
               <Link to="/generations/history/:id" params={{ id: job.rerunOf.jobId }}>
                 исходной генерации
               </Link>{' '}

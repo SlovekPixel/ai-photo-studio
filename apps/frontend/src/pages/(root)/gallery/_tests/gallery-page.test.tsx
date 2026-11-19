@@ -100,7 +100,7 @@ const article = photoSet('PK-010');
 const funnel = photoSet('Лето', {
   section: 'wb',
   wbFolder: 'funnels',
-  path: ['Исходный контент для Вайлдберис', 'Джинсы', 'Воронки', 'Лето'],
+  path: ['Исходный контент для WB', 'Джинсы', 'Воронки', 'Лето'],
 });
 
 const listOf = (
@@ -207,10 +207,7 @@ describe('Галерея', () => {
       within(screen.getByRole('complementary')).getByRole('menuitem', { name: /Галерея/ }),
     );
 
-    // первый показ ждёт ленивый чанк роута: при общем прогоне с бэкендом это дольше секунды
-    expect(
-      await screen.findByRole('heading', { name: 'Галерея' }, { timeout: 5_000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Галерея' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/gallery');
   });
 
@@ -229,9 +226,7 @@ describe('Галерея', () => {
       vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(funnel, [photo('1.jpg')]));
       const { router, user } = await renderGallery();
 
-      await user.click(
-        await folderView().findByRole('link', { name: 'Исходный контент для Вайлдберис' }),
-      );
+      await user.click(await folderView().findByRole('link', { name: 'Исходный контент для WB' }));
       expect(folderView().getByRole('link', { name: 'Поло' })).toBeInTheDocument();
       await user.click(folderView().getByRole('link', { name: 'Джинсы' }));
       // в подкатегории контента WB — свои папки, они есть всегда
@@ -414,7 +409,7 @@ describe('Галерея', () => {
       await user.click(await folderView().findByRole('button', { name: /Загрузить папку/ }));
       await user.upload(screen.getByLabelText('Папка с фото'), [fileAt('Осень/a.jpg')]);
       expect(
-        screen.getByText('Исходный контент для Вайлдберис / Джинсы / Воронки / Осень'),
+        screen.getByText('Исходный контент для WB / Джинсы / Воронки / Осень'),
       ).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Загрузить' }));
 

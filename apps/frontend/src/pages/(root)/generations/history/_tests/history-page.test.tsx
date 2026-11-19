@@ -18,7 +18,7 @@ vi.mock('../../_api', () => ({
   stopGenerationJob: vi.fn(),
   deleteGenerationJob: vi.fn(),
   deleteGenerationResult: vi.fn(),
-  rerunGenerationTask: vi.fn(),
+  rerunGenerationTasks: vi.fn(),
   createRunArchiveTicket: vi.fn(),
   getFileBlob: vi.fn(),
   watchGenerationJob: vi.fn(),
@@ -133,7 +133,7 @@ describe('История генераций', () => {
     vi.mocked(generationsApi.stopGenerationJob).mockReset();
     vi.mocked(generationsApi.deleteGenerationJob).mockReset().mockResolvedValue(undefined);
     vi.mocked(generationsApi.deleteGenerationResult).mockReset();
-    vi.mocked(generationsApi.rerunGenerationTask).mockReset();
+    vi.mocked(generationsApi.rerunGenerationTasks).mockReset();
     vi.mocked(generationsApi.createRunArchiveTicket).mockReset();
     useStorageUsageStore.setState({ usage: null });
     vi.mocked(generationsApi.getFileBlob)
@@ -159,6 +159,7 @@ describe('История генераций', () => {
       expect(within(row).getByText('2')).toBeInTheDocument();
       expect(within(row).getByText('Готово')).toBeInTheDocument();
       expect(within(row).getByText('3 мин 05 с')).toBeInTheDocument();
+      expect(screen.queryByRole('columnheader', { name: 'Ошибок' })).not.toBeInTheDocument();
       expect(generationsApi.getGenerationJobs).toHaveBeenCalledWith({ page: 1, pageSize: 20 });
     });
 
@@ -247,19 +248,21 @@ describe('История генераций', () => {
       expect(viewer().queryByRole('table')).not.toBeInTheDocument();
     });
 
-    it('Должен перезапускать задачу с новым промптом и открывать перезапуск', async () => {
+    it('Должен перезапускать выбранные задачи одной кнопкой рядом со «Скачать» и открывать перезапуск', async () => {
       const rerun = job({
         id: RERUN_ID,
+        name: 'admin_01.11.2026_1761999999',
         status: 'queued',
         queuePosition: 1,
         prompt: 'Перекрась водолазку в синий',
-        rerunOf: { jobId: JOB_ID, itemIndex: 0 },
-        counts: { total: 1, pending: 1, active: 0, done: 0, failed: 0, skipped: 0 },
+        rerunOf: { jobId: JOB_ID, itemIndexes: [0, 1] },
+        counts: { total: 2, pending: 2, active: 0, done: 0, failed: 0, skipped: 0 },
         items: [
           item('a.png', 'pending', { result: { name: 'a_2.png', fileId: null, deleted: false } }),
+          item('b.png', 'pending', { result: { name: 'b_2.png', fileId: null, deleted: false } }),
         ],
       });
-      vi.mocked(generationsApi.rerunGenerationTask).mockResolvedValue(rerun);
+      vi.mocked(generationsApi.rerunGenerationTasks).mockResolvedValue(rerun);
       const source = job();
       vi.mocked(generationsApi.watchGenerationJob).mockImplementation((id, signal) =>
         streamOf({ type: 'snapshot', job: id === RERUN_ID ? rerun : source })(id, signal),
@@ -268,34 +271,50 @@ describe('История генераций', () => {
       await screen.findByRole('region', { name: 'Вход и результат' }, PAGE_LOAD);
       const user = userEvent.setup();
 
-      const rerunButton = task(1).getByRole('button', { name: /Перезапустить с новым промптом/ });
-      // главное действие над задачей — выделено
+      // кнопка одна — на панели выбора, у задач её нет
+      const toolbar = within(viewer().getByRole('toolbar', { name: 'Выбранные фото' }));
+      const rerunButton = toolbar.getByRole('button', { name: /Перезапустить с новым промптом/ });
+      expect(
+        viewer().getAllByRole('button', { name: /Перезапустить с новым промптом/ }),
+      ).toHaveLength(1);
+      expect(rerunButton).toBeDisabled();
+      // главное действие над выбранными — выделено
       expect(rerunButton).toHaveClass('ant-btn-primary');
+
+      // выбрать можно и задачу без результата — она упала с ошибкой
+      await user.click(task(2).getByRole('checkbox', { name: 'Выбрать задачу 2' }));
+      await user.click(task(1).getByRole('checkbox', { name: 'Выбрать задачу 1' }));
       await user.click(rerunButton);
-      const prompt = await screen.findByLabelText('Промпт', { selector: '#rerun-task_prompt' });
+      const prompt = await screen.findByLabelText('Промпт', { selector: '#rerun-tasks_prompt' });
+      expect(screen.getByText('Выбрано задач: 2')).toBeInTheDocument();
       // промпт на странице скрыт, а в окне — с него начинается правка
       expect(prompt).toHaveValue('Перекрась водолазку');
       await user.clear(prompt);
       await user.type(prompt, 'Перекрась водолазку в синий');
       await user.click(screen.getByRole('button', { name: 'Перезапустить' }));
 
-      expect(generationsApi.rerunGenerationTask).toHaveBeenCalledWith(JOB_ID, 0, {
+      expect(generationsApi.rerunGenerationTasks).toHaveBeenCalledWith(JOB_ID, {
+        itemIndexes: [0, 1],
         prompt: 'Перекрась водолазку в синий',
       });
       await waitFor(() =>
         expect(router.state.location.pathname).toBe(`/generations/history/${RERUN_ID}`),
       );
-      // страница перезапуска: ссылка на исходную генерацию
+      // страница перезапуска: своё название и ссылка на исходную генерацию
       expect(
         await screen.findByRole('link', { name: 'исходной генерации' }, PAGE_LOAD),
       ).toHaveAttribute('href', `/generations/history/${JOB_ID}`);
+      expect(screen.getByText(/Перезапуск задач 1, 2/)).toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { name: 'admin_01.11.2026_1761999999' }),
+      ).toBeInTheDocument();
     });
 
     it('Должен у перезапуска брать результат из папки исходной генерации', async () => {
       await openJob(
         job({
           id: RERUN_ID,
-          rerunOf: { jobId: JOB_ID, itemIndex: 1 },
+          rerunOf: { jobId: JOB_ID, itemIndexes: [1] },
           counts: { total: 1, pending: 0, active: 0, done: 1, failed: 0, skipped: 0 },
           items: [
             item('b.png', 'done', {
@@ -348,8 +367,12 @@ describe('История генераций', () => {
       try {
         const { user } = await openJob();
 
-        await user.click(await task(3).findByRole('checkbox', { name: 'Выбрать результат 3' }));
-        await user.click(task(1).getByRole('checkbox', { name: 'Выбрать результат 1' }));
+        // у упавшей задачи скачивать нечего
+        await user.click(await task(2).findByRole('checkbox', { name: 'Выбрать задачу 2' }));
+        expect(viewer().getByRole('button', { name: /Скачать/ })).toBeDisabled();
+        await user.click(task(2).getByRole('checkbox', { name: 'Выбрать задачу 2' }));
+        await user.click(await task(3).findByRole('checkbox', { name: 'Выбрать задачу 3' }));
+        await user.click(task(1).getByRole('checkbox', { name: 'Выбрать задачу 1' }));
         expect(viewer().getByText('Выбрано: 2')).toBeInTheDocument();
         await user.click(viewer().getByRole('button', { name: /Скачать/ }));
 
@@ -436,7 +459,7 @@ describe('История генераций', () => {
       });
       const { user } = await openJob();
 
-      await user.click(await task(1).findByRole('checkbox', { name: 'Выбрать результат 1' }));
+      await user.click(await task(1).findByRole('checkbox', { name: 'Выбрать задачу 1' }));
       await user.click(viewer().getByRole('button', { name: /Удалить$/ }));
       expect(await screen.findByText('Удалить 1 фото?')).toBeInTheDocument();
       await user.click((await screen.findAllByRole('button', { name: 'Удалить' })).at(-1)!);

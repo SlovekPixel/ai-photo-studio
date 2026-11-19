@@ -4,7 +4,7 @@ import dayjs from 'dayjs';
 import type { GenerationJobsQueryType, GenerationJobSummaryType } from 'types/generations';
 import { Link, useNavigate } from '~/router/router';
 import { DATE_TIME_FORMAT, JOB_STATUS_META } from '../../_constants';
-import { jobTitleOf } from '../../_helpers/jobResults';
+import { describeRerunTasks, jobTitleOf } from '../../_helpers/jobResults';
 import { HISTORY_PAGE_SIZE_OPTIONS } from '../_constants';
 import { formatDuration } from '../_helpers/historyItems';
 
@@ -45,7 +45,7 @@ const COLUMNS: TableColumnsType<GenerationJobSummaryType> = [
         {rerunOf ? (
           <Typography.Text type="secondary">
             {' '}
-            · перезапуск задачи {rerunOf.itemIndex + 1}
+            · перезапуск {describeRerunTasks(rerunOf.itemIndexes)}
           </Typography.Text>
         ) : null}
       </>
@@ -68,13 +68,6 @@ const COLUMNS: TableColumnsType<GenerationJobSummaryType> = [
     key: 'done',
     align: 'right',
     render: (_, { counts }) => <Typography.Text type="success">{counts.done}</Typography.Text>,
-  },
-  {
-    title: 'Ошибок',
-    key: 'failed',
-    align: 'right',
-    render: (_, { counts }) =>
-      counts.failed > 0 ? <Typography.Text type="danger">{counts.failed}</Typography.Text> : 0,
   },
   {
     title: 'Статус',
