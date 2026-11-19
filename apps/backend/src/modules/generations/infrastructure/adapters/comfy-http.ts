@@ -1,6 +1,7 @@
 import { createComfyError } from '~/modules/generations/application/errors/generations-errors';
 import type { ComfyErrorCodeType } from '~/modules/generations/domain/errors/comfy.error';
 import { isRecord } from '~/shared/utils/is-record';
+import { findConnectionErrorCode } from '~/shared/utils/network-error';
 
 /** Обычный запрос к ComfyUI — как в Python-версии. */
 export const REQUEST_TIMEOUT_MS = 10_000;
@@ -8,16 +9,6 @@ export const REQUEST_TIMEOUT_MS = 10_000;
 export const TRANSFER_TIMEOUT_MS = 120_000;
 /** Проверка доступности для экрана генерации. */
 export const STATUS_CHECK_TIMEOUT_MS = 5_000;
-
-/** Сервер не запущен или адрес неверный — повторять бесполезно. */
-const CONNECTION_ERROR_CODES = new Set([
-  'ECONNREFUSED',
-  'ENOTFOUND',
-  'EAI_AGAIN',
-  'EHOSTUNREACH',
-  'ENETUNREACH',
-  'UND_ERR_CONNECT_TIMEOUT',
-]);
 
 interface ComfyRequestOptionsType {
   /** Кому запрос — для текста ошибки, например «Comfy Cloud». */
@@ -34,27 +25,6 @@ export interface ComfyResponseType<T> {
   headers: Headers;
   body: T;
 }
-
-/** Код сетевой ошибки: undici кладёт его в cause, при нескольких адресах — в AggregateError. */
-const findErrorCode = (error: unknown): string | undefined => {
-  const queue: unknown[] = [error];
-
-  for (let checked = 0; checked < 6 && queue.length > 0; checked++) {
-    const current = queue.shift();
-    if (!isRecord(current) && !(current instanceof Error)) continue;
-
-    const { code, cause, errors } = current as {
-      code?: unknown;
-      cause?: unknown;
-      errors?: unknown;
-    };
-    if (typeof code === 'string') return code;
-
-    queue.push(cause, ...(Array.isArray(errors) ? errors : []));
-  }
-
-  return undefined;
-};
 
 /** fetch с таймаутом. Сбой соединения и чтения тела — ComfyError; HTTP-статус разбирает вызывающий. */
 const request = async <T>(
@@ -83,9 +53,8 @@ const request = async <T>(
     if (timeout.aborted)
       throw createComfyError('request-failed', `${target}: нет ответа за ${timeoutMs / 1000} с`);
 
-    const code = findErrorCode(error);
-    if (code && CONNECTION_ERROR_CODES.has(code))
-      throw createComfyError(unavailableCode, `${target}: ${code}`);
+    const code = findConnectionErrorCode(error);
+    if (code) throw createComfyError(unavailableCode, `${target}: ${code}`);
 
     throw createComfyError(
       'request-failed',

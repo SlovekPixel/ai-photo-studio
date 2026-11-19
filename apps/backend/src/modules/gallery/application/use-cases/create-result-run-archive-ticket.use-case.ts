@@ -2,11 +2,6 @@ import { randomBytes } from 'node:crypto';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { AuthUserType } from 'types/auth';
 import type { ResultRunArchiveTicketType } from 'types/gallery';
-import { createStorageNotConfiguredError } from '~/core/storage/application/errors/storage-errors';
-import {
-  FILE_STORAGE_PORT,
-  type IFileStoragePort,
-} from '~/core/storage/application/ports/file-storage.port';
 import { GALLERY_MESSAGES } from '~/modules/gallery/application/constants/gallery-messages';
 import {
   ARCHIVE_TICKET_BYTES,
@@ -16,10 +11,7 @@ import {
   ARCHIVE_TICKETS_STORE_PORT,
   type IArchiveTicketsStorePort,
 } from '~/modules/gallery/application/ports/archive-tickets-store.port';
-import {
-  type IResultRunsRepositoryPort,
-  RESULT_RUNS_REPOSITORY_PORT,
-} from '~/modules/gallery/application/ports/result-runs-repository.port';
+import { PickResultRunFilesUseCase } from '~/modules/gallery/application/use-cases/pick-result-run-files.use-case';
 
 /**
  * Пропуск на скачивание архива результатов генерации — всех или выбранных. Скачать может любой вошедший —
@@ -29,10 +21,7 @@ import {
 @Injectable()
 export class CreateResultRunArchiveTicketUseCase {
   constructor(
-    @Inject(RESULT_RUNS_REPOSITORY_PORT)
-    private readonly resultRuns: IResultRunsRepositoryPort,
-    @Inject(FILE_STORAGE_PORT)
-    private readonly storage: IFileStoragePort,
+    private readonly pickFiles: PickResultRunFilesUseCase,
     @Inject(ARCHIVE_TICKETS_STORE_PORT)
     private readonly tickets: IArchiveTicketsStorePort,
   ) {}
@@ -44,24 +33,15 @@ export class CreateResultRunArchiveTicketUseCase {
     fileIds: readonly string[] | null,
     user: AuthUserType,
   ): Promise<ResultRunArchiveTicketType> {
-    const run = await this.resultRuns.findById(runId);
-    if (!run || run.setId !== setId) throw new NotFoundException(GALLERY_MESSAGES.runNotFound);
-    if (run.filesCount === 0) throw new NotFoundException(GALLERY_MESSAGES.runEmpty);
-    if (!(await this.storage.isConfigured())) throw createStorageNotConfiguredError();
-
-    const picked = fileIds && [...new Set(fileIds)];
-    if (picked) {
-      const known = new Set((await this.resultRuns.findFiles(runId)).map(({ id }) => id));
-      // выбранный результат успели удалить — архив без него был бы не тем, что выбрали
-      if (picked.some((id) => !known.has(id)))
-        throw new NotFoundException(GALLERY_MESSAGES.resultFileNotFound);
-    }
+    const { missingIds } = await this.pickFiles.execute(setId, runId, fileIds);
+    // выбранный результат успели удалить — архив без него был бы не тем, что выбрали
+    if (missingIds.length > 0) throw new NotFoundException(GALLERY_MESSAGES.resultFileNotFound);
 
     const ticket = randomBytes(ARCHIVE_TICKET_BYTES).toString('base64url');
     const expiresAt = new Date(Date.now() + ARCHIVE_TICKET_TTL_MS);
     await this.tickets.save(
       ticket,
-      { setId, runId, login: user.login, fileIds: picked },
+      { setId, runId, login: user.login, fileIds: fileIds && [...new Set(fileIds)] },
       expiresAt,
     );
 

@@ -5,6 +5,10 @@ import {
   type IValidatedConfigPort,
   VALIDATED_CONFIG_PORT,
 } from '~/core/config/application/ports/validated-config.port';
+import {
+  type IIntegrationSecretsPort,
+  INTEGRATION_SECRETS_PORT,
+} from '~/core/secrets/application/ports/integration-secrets.port';
 import { createComfyError } from '~/modules/generations/application/errors/generations-errors';
 import type { IComfyCloudPort } from '~/modules/generations/application/ports/comfy-cloud.port';
 import { ComfyError } from '~/modules/generations/domain/errors/comfy.error';
@@ -47,7 +51,8 @@ const jobSchema = z.object({
 });
 
 /**
- * Comfy Cloud (docs.comfy.org/development/cloud/api-reference). Ключ — в X-API-Key,
+ * Comfy Cloud (docs.comfy.org/development/cloud/api-reference). Ключ — из «Настроек» (core/secrets),
+ * читается на каждом запросе: заменённый администратором ключ действует сразу. Он идёт в X-API-Key,
  * для платных узлов ещё и в extra_data. 401 — ключ, 402 — кредиты, 429 — подписка.
  */
 @Injectable()
@@ -56,7 +61,9 @@ export class HttpComfyCloudAdapter implements IComfyCloudPort {
 
   constructor(
     @Inject(VALIDATED_CONFIG_PORT)
-    private readonly config: IValidatedConfigPort,
+    config: IValidatedConfigPort,
+    @Inject(INTEGRATION_SECRETS_PORT)
+    private readonly secrets: IIntegrationSecretsPort,
   ) {
     this.baseUrl = config.get('COMFYUI_CLOUD_BASE_URL').replace(/\/+$/, '');
   }
@@ -86,18 +93,17 @@ export class HttpComfyCloudAdapter implements IComfyCloudPort {
   }
 
   async submit(workflow: ComfyWorkflowType, signal?: AbortSignal): Promise<string> {
+    const apiKey = await this.requireApiKey();
     const response = await this.request(
       '/api/prompt',
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          prompt: workflow,
-          extra_data: { api_key_comfy_org: this.apiKey },
-        }),
+        body: JSON.stringify({ prompt: workflow, extra_data: { api_key_comfy_org: apiKey } }),
       },
       REQUEST_TIMEOUT_MS,
       signal,
+      apiKey,
     );
 
     if (response.status === 400)
@@ -148,7 +154,7 @@ export class HttpComfyCloudAdapter implements IComfyCloudPort {
     const viewUrl = `${this.baseUrl}/api/view?${query}`;
     const response = await requestBuffer(
       viewUrl,
-      { method: 'GET', headers: { 'X-API-Key': this.apiKey }, redirect: 'manual' },
+      { method: 'GET', headers: { 'X-API-Key': await this.requireApiKey() }, redirect: 'manual' },
       this.options(TRANSFER_TIMEOUT_MS, signal),
     );
 
@@ -177,15 +183,14 @@ export class HttpComfyCloudAdapter implements IComfyCloudPort {
     return stored.body;
   }
 
-  /** Ключ проверяется чтением очереди: это не тратит кредиты. */
   async checkConnection(): Promise<ComfyServiceStatusType> {
-    if (!this.apiKey) return { ok: false, message: 'Comfy Cloud: не задан COMFYUI_API_KEY' };
+    const apiKey = await this.secrets.get('comfyui');
+    if (!apiKey) return { ok: false, message: 'Comfy Cloud: не задан ключ ComfyUI' };
 
     try {
-      const response = await this.request('/api/queue', { method: 'GET' }, STATUS_CHECK_TIMEOUT_MS);
-      if (response.ok) return { ok: true, message: 'Comfy Cloud доступен, ключ принят' };
+      await this.verifyKey(apiKey);
 
-      throw this.toHttpError(response, 'проверка ключа');
+      return { ok: true, message: 'Comfy Cloud доступен, ключ принят' };
     } catch (error) {
       if (!(error instanceof ComfyError)) throw error;
 
@@ -196,8 +201,24 @@ export class HttpComfyCloudAdapter implements IComfyCloudPort {
     }
   }
 
-  private get apiKey(): string {
-    return this.config.get('COMFYUI_API_KEY');
+  /** Ключ проверяется чтением очереди: это не тратит кредиты. */
+  async verifyKey(apiKey: string): Promise<void> {
+    const response = await this.request(
+      '/api/queue',
+      { method: 'GET' },
+      STATUS_CHECK_TIMEOUT_MS,
+      undefined,
+      apiKey,
+    );
+    if (!response.ok) throw this.toHttpError(response, 'проверка ключа');
+  }
+
+  /** Ключ из «Настроек»; удалили — запросы к Cloud не идут, генерация останавливается с понятной причиной. */
+  private async requireApiKey(): Promise<string> {
+    const apiKey = await this.secrets.get('comfyui');
+    if (!apiKey) throw createComfyError('api-key-missing');
+
+    return apiKey;
   }
 
   private async fetchResult(
@@ -260,10 +281,19 @@ export class HttpComfyCloudAdapter implements IComfyCloudPort {
     return createComfyError(code === 'execution-failed' ? 'request-failed' : code, technical);
   }
 
-  private request(path: string, init: RequestInit, timeoutMs: number, signal?: AbortSignal) {
+  /** apiKey — проверяемый ключ; без него — ключ из «Настроек». */
+  private async request(
+    path: string,
+    init: RequestInit,
+    timeoutMs: number,
+    signal?: AbortSignal,
+    apiKey?: string,
+  ) {
+    const key = apiKey ?? (await this.requireApiKey());
+
     return requestJson(
       `${this.baseUrl}${path}`,
-      { ...init, headers: { ...init.headers, 'X-API-Key': this.apiKey } },
+      { ...init, headers: { ...init.headers, 'X-API-Key': key } },
       this.options(timeoutMs, signal),
     );
   }

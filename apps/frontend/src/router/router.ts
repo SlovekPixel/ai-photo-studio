@@ -18,6 +18,7 @@ export type Path =
   | `/invite/:token`
   | `/login`
   | `/logs`
+  | `/settings`
   | `/users`
 
 export type Params = {

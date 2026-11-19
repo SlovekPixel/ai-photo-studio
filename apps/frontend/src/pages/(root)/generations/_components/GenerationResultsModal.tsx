@@ -19,7 +19,7 @@ const NO_RESULTS = 'Результатов пока нет';
 
 /**
  * Результаты генерации — все сразу, крупной сеткой. Идущая генерация дополняется на глазах.
- * Выбранные галочкой скачиваются одним архивом.
+ * Выбранные галочкой скачиваются одним архивом или выгружаются на Яндекс Диск.
  */
 export const GenerationResultsModal = ({ jobId, onClose }: GenerationResultsModalProps) => {
   const { job } = useJobProgress(jobId);
@@ -52,6 +52,12 @@ export const GenerationResultsModal = ({ jobId, onClose }: GenerationResultsModa
                 )
               }
               downloading={archive.downloading}
+              diskUpload={{
+                setId: job.results.setId,
+                runId: job.results.runId,
+                fileIds: selection.selected.map(({ id }) => id),
+                defaultFolder: jobTitleOf(job),
+              }}
             />
           ) : null}
           <PhotoGrid

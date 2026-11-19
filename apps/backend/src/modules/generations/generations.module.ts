@@ -3,6 +3,7 @@ import { AuthModule } from '~/core/auth/auth.module';
 import { ConfigModule } from '~/core/config/config.module';
 import { DatabaseModule } from '~/core/database/database.module';
 import { RateLimitModule } from '~/core/rate-limit/rate-limit.module';
+import { SecretsModule } from '~/core/secrets/secrets.module';
 import { StorageModule } from '~/core/storage/storage.module';
 import { GalleryModule } from '~/modules/gallery/gallery.module';
 import { COMFY_CLOUD_PORT } from '~/modules/generations/application/ports/comfy-cloud.port';
@@ -29,6 +30,7 @@ import { StartGenerationUseCase } from '~/modules/generations/application/use-ca
 import { StartTaskRerunUseCase } from '~/modules/generations/application/use-cases/start-task-rerun.use-case';
 import { StopGenerationUseCase } from '~/modules/generations/application/use-cases/stop-generation.use-case';
 import { StopOwnerGenerationsUseCase } from '~/modules/generations/application/use-cases/stop-owner-generations.use-case';
+import { VerifyComfyApiKeyUseCase } from '~/modules/generations/application/use-cases/verify-comfy-api-key.use-case';
 import { WatchGenerationJobUseCase } from '~/modules/generations/application/use-cases/watch-generation-job.use-case';
 import { BullmqGenerationQueueAdapter } from '~/modules/generations/infrastructure/adapters/bullmq-generation-queue.adapter';
 import { HttpComfyCloudAdapter } from '~/modules/generations/infrastructure/adapters/http-comfy-cloud.adapter';
@@ -40,7 +42,7 @@ import { GenerationsController } from '~/modules/generations/presentation/http/g
  * Генерация изображений через ComfyUI — перенос Python-версии (web/): те же настройки узлов
  * и раскладка результатов, мягкая остановка. Исходники — наборы галереи, результаты — в их results/;
  * задачу закончившейся генерации можно перезапустить с другим промптом — в её же папку.
- * Всё выполняется в Comfy Cloud. Генерации ждут в очереди (BullMQ в Redis), записи о них — в SQLite.
+ * Всё выполняется в Comfy Cloud, ключ к нему — из «Настроек» (core/secrets). Генерации ждут в очереди (BullMQ в Redis), записи о них — в SQLite.
  */
 @Module({
   imports: [
@@ -48,6 +50,7 @@ import { GenerationsController } from '~/modules/generations/presentation/http/g
     ConfigModule,
     DatabaseModule,
     RateLimitModule,
+    SecretsModule,
     StorageModule,
     GalleryModule,
   ],
@@ -64,6 +67,7 @@ import { GenerationsController } from '~/modules/generations/presentation/http/g
     StopOwnerGenerationsUseCase,
     WatchGenerationJobUseCase,
     GetGenerationsStatusUseCase,
+    VerifyComfyApiKeyUseCase,
     GenerationRunnerService,
     GenerationScenariosService,
     GenerationInputsService,
@@ -82,6 +86,8 @@ import { GenerationsController } from '~/modules/generations/presentation/http/g
   exports: [
     // modules/users останавливает генерации заблокированного или удалённого пользователя
     StopOwnerGenerationsUseCase,
+    // modules/settings проверяет ключ Comfy, прежде чем сохранить
+    VerifyComfyApiKeyUseCase,
   ],
 })
 export class GenerationsModule {}

@@ -89,6 +89,14 @@ as_root mv -f "$STATIC_DIR/.index.html.new" "$STATIC_DIR/index.html"
 # файлы текущей сборки только что перезаписаны, старше срока — только файлы прошлых сборок
 as_root find "$STATIC_DIR/assets" -type f -mtime +"$ASSETS_KEEP_DAYS" -delete
 
+# с версии с «Настройками» production без своего ключа шифрования не стартует — добавляем, если файл старый
+BACKEND_ENV=/etc/ai-photo-studio/backend.env
+if ! as_root grep -q '^SETTINGS_ENCRYPTION_KEY=' "$BACKEND_ENV"; then
+  log "Ключ шифрования настроек → $BACKEND_ENV"
+  printf '\n# Ключ шифрования ключей из «Настроек» (Comfy, Яндекс Диск). Сменили или потеряли — ключи введите на сайте заново\nSETTINGS_ENCRYPTION_KEY=%s\n' \
+    "$(openssl rand -base64 48)" | as_root tee -a "$BACKEND_ENV" >/dev/null
+fi
+
 log "Рестарт бэкенда"
 as_root systemctl restart "$SERVICE"
 for ((second = 0; second < STARTUP_TIMEOUT_S; second++)); do

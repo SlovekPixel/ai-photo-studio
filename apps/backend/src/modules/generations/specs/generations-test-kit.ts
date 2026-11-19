@@ -4,6 +4,7 @@ import { mock } from 'vitest-mock-extended';
 import type { CheckUserActiveUseCase } from '~/core/auth/application/use-cases/check-user-active.use-case';
 import type { ConfigSchemaType } from '~/core/config/domain/schemas/config.schema';
 import { SqliteDatabase } from '~/core/database/infrastructure/sqlite-database';
+import { InMemoryIntegrationSecrets } from '~/core/secrets/specs/in-memory-integration-secrets';
 import { InMemoryFileStorage } from '~/core/storage/specs/in-memory-file-storage';
 import type { AttachRunInputsUseCase } from '~/modules/gallery/application/use-cases/attach-run-inputs.use-case';
 import type { CreateResultRunUseCase } from '~/modules/gallery/application/use-cases/create-result-run.use-case';
@@ -99,6 +100,8 @@ export const createGenerationsKit = async (overrides: Partial<ConfigSchemaType> 
     COMFYUI_POLL_INTERVAL: 0,
     ...overrides,
   });
+  // ключ Comfy задаётся в «Настройках»; COMFYUI_API_KEY: '' — ключа нет
+  const secrets = new InMemoryIntegrationSecrets({ comfyui: config.get('COMFYUI_API_KEY') });
   const database = new SqliteDatabase(createConfigStub({ DATABASE_PATH: ':memory:' }));
   const store = new SqliteGenerationJobsStoreAdapter(database);
   const queue = new InMemoryGenerationQueueAdapter();
@@ -138,7 +141,7 @@ export const createGenerationsKit = async (overrides: Partial<ConfigSchemaType> 
     deleteResultRun,
   );
   const startGeneration = new StartGenerationUseCase(
-    config,
+    secrets,
     store,
     queue,
     storage,

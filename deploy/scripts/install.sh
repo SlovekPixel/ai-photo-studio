@@ -173,6 +173,8 @@ render "$APP_DIR/deploy/redis/redis.conf" "$REDIS_CONF" 0644 -e "s/__REDIS_PASSW
 
 BACKEND_ENV="$CONFIG_DIR/backend.env"
 BACKEND_ENV_CREATED=0
+# ключ Comfy и токен Яндекс Диска задаются на сайте в «Настройках» и хранятся в БД зашифрованными этим ключом
+SETTINGS_KEY_COMMENT='# Ключ шифрования ключей из «Настроек» (Comfy, Яндекс Диск). Сменили или потеряли — ключи введите на сайте заново'
 if [ ! -f "$BACKEND_ENV" ]; then
   (
     umask 077
@@ -190,6 +192,9 @@ ADMIN_PASSWORD=$(openssl rand -hex 12)
 JWT_ACCESS_SECRET=$(openssl rand -base64 48)
 JWT_REFRESH_SECRET=$(openssl rand -base64 48)
 
+$SETTINGS_KEY_COMMENT
+SETTINGS_ENCRYPTION_KEY=$(openssl rand -base64 48)
+
 # Redis в Docker (deploy/redis/compose.yml), пароль — из $REDIS_CONF
 REDIS_URL=redis://:$REDIS_PASSWORD@127.0.0.1:6379
 
@@ -200,9 +205,6 @@ STORAGE_S3_BUCKET=
 STORAGE_S3_ACCESS_KEY_ID=
 STORAGE_S3_SECRET_ACCESS_KEY=
 
-# Comfy Cloud — ключ с platform.comfy.org
-COMFYUI_API_KEY=
-
 # Swagger в production не нужен: /api/docs открыт без входа
 ENABLE_SWAGGER=false
 
@@ -211,11 +213,18 @@ ENABLE_SWAGGER=false
 EOF
   )
   BACKEND_ENV_CREATED=1
-  echo "создан $BACKEND_ENV: пароль администратора и секреты сгенерированы, ключи S3 и Comfy — пустые"
-elif ! grep -q "^REDIS_URL=redis://:$REDIS_PASSWORD@" "$BACKEND_ENV"; then
-  warn "REDIS_URL в $BACKEND_ENV не совпадает с паролем из $REDIS_CONF — бэкенд не подключится к Redis"
+  echo "создан $BACKEND_ENV: пароль администратора и секреты сгенерированы, ключи S3 — пустые"
 else
-  echo "$BACKEND_ENV уже есть — не трогаю"
+  if ! grep -q "^REDIS_URL=redis://:$REDIS_PASSWORD@" "$BACKEND_ENV"; then
+    warn "REDIS_URL в $BACKEND_ENV не совпадает с паролем из $REDIS_CONF — бэкенд не подключится к Redis"
+  fi
+  # файл от прежней версии: без этого ключа production не запустится
+  if ! grep -q '^SETTINGS_ENCRYPTION_KEY=' "$BACKEND_ENV"; then
+    printf '\n%s\nSETTINGS_ENCRYPTION_KEY=%s\n' "$SETTINGS_KEY_COMMENT" "$(openssl rand -base64 48)" >>"$BACKEND_ENV"
+    echo "в $BACKEND_ENV добавлен SETTINGS_ENCRYPTION_KEY"
+  else
+    echo "$BACKEND_ENV уже есть — не трогаю"
+  fi
 fi
 
 # ---------------------------------------------------------------------------------------------------------
@@ -328,7 +337,7 @@ bash "$APP_DIR/deploy/scripts/check-exposure.sh" || warn "есть замеча�
 
 log "Готово"
 if [ "$BACKEND_ENV_CREATED" -eq 1 ]; then
-  echo "1. Ключи S3 и Comfy Cloud: sudoedit $BACKEND_ENV"
+  echo "1. Ключи S3: sudoedit $BACKEND_ENV; ключ Comfy и токен Яндекс Диска — на сайте, «Настройки»"
 else
   echo "1. Настройки бэкенда: sudoedit $BACKEND_ENV"
 fi

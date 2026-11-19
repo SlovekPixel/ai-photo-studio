@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { InMemoryIntegrationSecrets } from '~/core/secrets/specs/in-memory-integration-secrets';
 import { HttpComfyCloudAdapter } from '~/modules/generations/infrastructure/adapters/http-comfy-cloud.adapter';
 import { createConfigStub } from '~/shared/test-utils/create-config-stub';
 
@@ -19,7 +20,8 @@ const routeFetch = (routes: Record<string, (request: Request) => Response | Prom
 
 const createAdapter = (apiKey = 'cloud-key') =>
   new HttpComfyCloudAdapter(
-    createConfigStub({ COMFYUI_API_KEY: apiKey, COMFYUI_CLOUD_BASE_URL: `${BASE_URL}/` }),
+    createConfigStub({ COMFYUI_CLOUD_BASE_URL: `${BASE_URL}/` }),
+    new InMemoryIntegrationSecrets({ comfyui: apiKey }),
   );
 
 const WORKFLOW = { '6': { inputs: { prompt: 'p' }, class_type: 'OpenAIGPTImageNodeV2' } };
@@ -187,6 +189,35 @@ describe('HttpComfyCloudAdapter', () => {
     });
   });
 
+  it('Должен без ключа не ходить в Cloud, а называть причину', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(createAdapter('').submit(WORKFLOW)).rejects.toMatchObject({
+      code: 'api-key-missing',
+      message: 'Не задан ключ ComfyUI',
+      isFatal: true,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('Должен проверять переданный ключ, а не сохранённый', async () => {
+    vi.stubGlobal(
+      'fetch',
+      routeFetch({
+        'GET /api/queue': (request) =>
+          request.headers.get('X-API-Key') === 'new-key'
+            ? json(200, { queue_running: [] })
+            : json(401, { message: 'Invalid API key' }),
+      }),
+    );
+
+    await expect(createAdapter('old-key').verifyKey('new-key')).resolves.toBeUndefined();
+    await expect(createAdapter('new-key').verifyKey('old-key')).rejects.toMatchObject({
+      code: 'api-key-invalid',
+    });
+  });
+
   describe('checkConnection', () => {
     it('Должен сообщать, что ключ не задан, и не ходить в сеть', async () => {
       const fetchMock = vi.fn();
@@ -194,7 +225,7 @@ describe('HttpComfyCloudAdapter', () => {
 
       await expect(createAdapter('').checkConnection()).resolves.toEqual({
         ok: false,
-        message: 'Comfy Cloud: не задан COMFYUI_API_KEY',
+        message: 'Comfy Cloud: не задан ключ ComfyUI',
       });
       expect(fetchMock).not.toHaveBeenCalled();
     });

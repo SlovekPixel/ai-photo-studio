@@ -1,6 +1,7 @@
 import CameraOutlined from '@ant-design/icons/es/icons/CameraOutlined';
 import HistoryOutlined from '@ant-design/icons/es/icons/HistoryOutlined';
 import PictureOutlined from '@ant-design/icons/es/icons/PictureOutlined';
+import SettingOutlined from '@ant-design/icons/es/icons/SettingOutlined';
 import TeamOutlined from '@ant-design/icons/es/icons/TeamOutlined';
 import { GENERATION_WORKFLOW_TITLES, GENERATION_WORKFLOWS } from 'constants/generations';
 import type { ReactNode } from 'react';
@@ -51,6 +52,13 @@ export const MENU_ITEMS: MenuItemConfig[] = [
     path: '/users',
     label: 'Пользователи',
     icon: <TeamOutlined />,
+    adminOnly: true,
+  },
+  {
+    // ключ ComfyUI и токен Яндекс Диска: без них нет генерации и выгрузки
+    path: '/settings',
+    label: 'Настройки',
+    icon: <SettingOutlined />,
     adminOnly: true,
   },
   // Журнал (/logs) в меню не показывается: администратор открывает его по прямой ссылке

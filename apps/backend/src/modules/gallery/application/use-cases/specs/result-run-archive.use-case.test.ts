@@ -12,6 +12,7 @@ import type {
 } from '~/modules/gallery/application/ports/zip-archive.port';
 import { CreateResultRunArchiveTicketUseCase } from '~/modules/gallery/application/use-cases/create-result-run-archive-ticket.use-case';
 import { GetResultRunArchiveUseCase } from '~/modules/gallery/application/use-cases/get-result-run-archive.use-case';
+import { PickResultRunFilesUseCase } from '~/modules/gallery/application/use-cases/pick-result-run-files.use-case';
 import type { PhotoSetRecordType } from '~/modules/gallery/domain/types/photo-set.type';
 import type {
   ResultFileRecordType,
@@ -81,6 +82,7 @@ describe('Архив результатов генерации', () => {
     for (const port of [resultRuns, photoSets, storage, tickets, zip]) mockReset(port);
     vi.useFakeTimers({ now: NOW });
     resultRuns.findById.mockResolvedValue(RUN);
+    resultRuns.findFiles.mockResolvedValue([]);
     storage.isConfigured.mockResolvedValue(true);
   });
 
@@ -89,7 +91,10 @@ describe('Архив результатов генерации', () => {
   });
 
   describe('CreateResultRunArchiveTicketUseCase', () => {
-    const createTicket = new CreateResultRunArchiveTicketUseCase(resultRuns, storage, tickets);
+    const createTicket = new CreateResultRunArchiveTicketUseCase(
+      new PickResultRunFilesUseCase(resultRuns, storage),
+      tickets,
+    );
 
     it('Должен выдавать одноразовый пропуск на минуту и запоминать, кто его взял', async () => {
       const result = await createTicket.execute(SET.id, RUN.id, null, MARIA);

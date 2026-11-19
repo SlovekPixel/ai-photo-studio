@@ -29,6 +29,7 @@ import { GetResultFileUseCase } from '~/modules/gallery/application/use-cases/ge
 import { GetResultRunArchiveUseCase } from '~/modules/gallery/application/use-cases/get-result-run-archive.use-case';
 import { GetStorageUsageUseCase } from '~/modules/gallery/application/use-cases/get-storage-usage.use-case';
 import { GetResultRunUseCase } from '~/modules/gallery/application/use-cases/get-result-run.use-case';
+import { PickResultRunFilesUseCase } from '~/modules/gallery/application/use-cases/pick-result-run-files.use-case';
 import { ManageCategoriesUseCase } from '~/modules/gallery/application/use-cases/manage-categories.use-case';
 import { RenamePhotoSetUseCase } from '~/modules/gallery/application/use-cases/rename-photo-set.use-case';
 import { SaveResultFileUseCase } from '~/modules/gallery/application/use-cases/save-result-file.use-case';
@@ -45,7 +46,7 @@ import { PhotoSetsController } from '~/modules/gallery/presentation/http/photo-s
  * Галерея: дерево папок — раздел (фото товара или контент WB) → общие подкатегории → наборы;
  * смотрят все вошедшие, меняет администратор. Папка с компьютера грузится в набор частями,
  * каждое фото проверяется по содержимому. Генерации кладут результаты в results/ набора,
- * их можно скачать одним ZIP; перезапуск задачи кладёт новый результат в папку той же генерации.
+ * их можно скачать одним ZIP или выгрузить на Яндекс Диск (modules/yandex-disk); перезапуск задачи кладёт новый результат в папку той же генерации.
  * Опись и объёмы — в SQLite, файлы — в бакете S3 Selectel (core/storage), пропуска на скачивание — в Redis.
  */
 @Module({
@@ -66,6 +67,7 @@ import { PhotoSetsController } from '~/modules/gallery/presentation/http/photo-s
     GetResultRunUseCase,
     GetResultFileUseCase,
     DeleteResultFileUseCase,
+    PickResultRunFilesUseCase,
     CreateResultRunArchiveTicketUseCase,
     GetResultRunArchiveUseCase,
     GetPhotoSetSourcesUseCase,
@@ -98,6 +100,8 @@ import { PhotoSetsController } from '~/modules/gallery/presentation/http/photo-s
     // перезапуск задачи кладёт новый результат в папку той же генерации под свободным именем
     GetResultRunFileNamesUseCase,
     DeleteRunFilesUseCase,
+    // modules/yandex-disk выгружает результаты — те же, что ушли бы в архив
+    PickResultRunFilesUseCase,
   ],
 })
 export class GalleryModule {}

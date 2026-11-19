@@ -1,10 +1,10 @@
 import type { ComfyErrorCodeType } from '~/modules/generations/domain/errors/comfy.error';
 
-const COMFY_KEY_HINT = 'Ключ создаётся на platform.comfy.org';
-
 export const GENERATIONS_MESSAGES = {
-  apiKeyMissing: 'Не задан API-ключ Comfy',
-  apiKeyMissingDetails: `Добавьте COMFYUI_API_KEY в .env и перезапустите бэкенд. ${COMFY_KEY_HINT}`,
+  apiKeyMissing: 'Не задан ключ ComfyUI',
+  apiKeyMissingDetails: 'Генерация недоступна, пока администратор не задаст ключ в «Настройках»',
+  apiKeyRejectedDetails: 'Ключ не сохранён — проверьте, что скопировали его целиком',
+  keyCheckFailedDetails: 'Ключ не сохранён — попробуйте ещё раз позже',
   ownerBusy: 'У вас уже есть генерация в очереди или в работе',
   ownerBusyDetails: 'Дождитесь её окончания или остановите её',
   ownerDisabled: 'Учётная запись заблокирована администратором',
@@ -69,7 +69,7 @@ export const COMFY_ERROR_MESSAGES: Record<ComfyErrorCodeType, { message: string;
     },
     'api-key-invalid': {
       message: 'API-ключ Comfy неверный или отозван',
-      hint: `Проверьте COMFYUI_API_KEY в .env и перезапустите бэкенд. ${COMFY_KEY_HINT}`,
+      hint: 'Администратор может заменить ключ в «Настройках». Ключ создаётся на platform.comfy.org',
     },
     'insufficient-credits': {
       message: 'На аккаунте Comfy закончились кредиты',

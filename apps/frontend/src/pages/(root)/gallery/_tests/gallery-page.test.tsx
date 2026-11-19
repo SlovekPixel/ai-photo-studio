@@ -1,5 +1,6 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { clearCache } from 'ahooks';
 import type {
   CategoryType,
   PhotoSetDetailsType,
@@ -10,8 +11,12 @@ import type {
 } from 'types/gallery';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GenerationDraftStateType } from '~/helpers/generationDraft';
+import { YANDEX_DISK_STATUS_CACHE_KEY } from '~/hooks/useYandexDiskStatus';
 import { useAuthStore } from '~/pages/(auth)/_store';
+import * as diskApi from '~/stores/diskUploadsApi';
+import { useDiskUploadsStore } from '~/stores/diskUploadsStore';
 import { useStorageUsageStore } from '~/stores/storageUsageStore';
+import { diskUpload } from '~/test-utils/diskUpload';
 import { createSession, renderApp } from '~/test-utils/renderApp';
 import * as galleryApi from '../_api';
 
@@ -45,6 +50,12 @@ vi.mock('../../generations/_api', () => ({
 // своя сверка шкалы в шапке не отвечает: её число приходит из ответов галереи
 vi.mock('~/stores/storageUsageApi', () => ({
   getStorageUsage: vi.fn(() => new Promise(() => {})),
+}));
+
+vi.mock('~/stores/diskUploadsApi', () => ({
+  getYandexDiskStatus: vi.fn(),
+  startDiskUpload: vi.fn(),
+  getDiskUploads: vi.fn(),
 }));
 
 const GB = 1024 ** 3;
@@ -170,6 +181,11 @@ describe('Галерея', () => {
   });
 
   beforeEach(() => {
+    clearCache(YANDEX_DISK_STATUS_CACHE_KEY);
+    vi.mocked(diskApi.getYandexDiskStatus).mockReset().mockResolvedValue({ configured: true });
+    vi.mocked(diskApi.startDiskUpload).mockReset();
+    vi.mocked(diskApi.getDiskUploads).mockReset().mockResolvedValue({ items: [] });
+    useDiskUploadsStore.setState({ uploads: {}, hidden: {} });
     vi.mocked(galleryApi.getPhotoSets)
       .mockReset()
       .mockResolvedValue(listOf([article, funnel]));
@@ -768,6 +784,63 @@ describe('Галерея', () => {
       } finally {
         click.mockRestore();
       }
+    });
+
+    it('Должен выгружать на Яндекс Диск выбранные результаты и генерацию целиком', async () => {
+      const run = resultRun('run-id');
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(
+        details(article, [photo('1.jpg')], [run]),
+      );
+      vi.mocked(galleryApi.getResultRun).mockResolvedValue({
+        ...run,
+        files: [photo('a.png'), photo('b.png')],
+      });
+      vi.mocked(diskApi.startDiskUpload).mockResolvedValue(diskUpload());
+      const { user } = await renderGallery(`/gallery?set=${article.id}&run=${run.id}`);
+
+      // выбранные — с панели выбора, рядом со «Скачать»
+      await user.click(await folderView().findByRole('checkbox', { name: 'Выбрать «b.png»' }));
+      const toolbar = within(folderView().getByRole('toolbar', { name: 'Выбранные фото' }));
+      await user.click(toolbar.getByRole('button', { name: /Выгрузить на Яндекс Диск/ }));
+      const selected = within(
+        (await screen.findByText('Фото: 1')).closest<HTMLElement>('.ant-modal')!,
+      );
+      expect(selected.getByLabelText('Папка')).toHaveValue('тест гипотезы 1');
+      await user.click(selected.getByRole('button', { name: 'Выгрузить' }));
+      expect(diskApi.startDiskUpload).toHaveBeenLastCalledWith({
+        setId: article.id,
+        runId: run.id,
+        fileIds: ['b.png-id'],
+        folder: 'тест гипотезы 1',
+      });
+
+      // вся генерация — рядом со «Скачать ZIP», без списка файлов
+      const wholeRun = folderView()
+        .getAllByRole('button', { name: /Выгрузить на Яндекс Диск/ })
+        .find((button) => !button.closest('[role="toolbar"]'))!;
+      // у пользователя одна выгрузка за раз: пока идёт первая, вторую не начать
+      await waitFor(() => expect(wholeRun).toBeDisabled());
+      act(() =>
+        useDiskUploadsStore
+          .getState()
+          .sync([
+            diskUpload({ status: 'done', uploaded: 1, finishedAt: '2026-11-19T10:05:00.000Z' }),
+          ]),
+      );
+      await waitFor(() => expect(wholeRun).toBeEnabled());
+      await user.click(wholeRun);
+      // у этой кнопки своё окно — прежнее в jsdom ещё доигрывает анимацию закрытия
+      const dialog = within(
+        (await screen.findByText('Фото: 2')).closest<HTMLElement>('.ant-modal')!,
+      );
+      expect(dialog.getByLabelText('Папка')).toHaveValue('тест гипотезы 1');
+      await user.click(dialog.getByRole('button', { name: 'Выгрузить' }));
+      expect(diskApi.startDiskUpload).toHaveBeenLastCalledWith({
+        setId: article.id,
+        runId: run.id,
+        fileIds: undefined,
+        folder: 'тест гипотезы 1',
+      });
     });
 
     it('Должен удалять генерацию её автору и возвращать к фото', async () => {

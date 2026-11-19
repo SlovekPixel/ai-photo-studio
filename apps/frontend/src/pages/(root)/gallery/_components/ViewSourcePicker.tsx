@@ -6,9 +6,13 @@ import { GENERATION_WORKFLOW_TITLES } from 'constants/generations';
 import dayjs from 'dayjs';
 import { useMemo } from 'react';
 import type { ResultRunType } from 'types/gallery';
+import { DiskUploadButton } from '~/components/yandex-disk/DiskUploadButton';
 import { formatBytes } from '~/helpers/formatBytes';
+import { diskFolderOf } from '../_helpers/diskFolder';
 
 interface ViewSourcePickerProps {
+  setId: string;
+  setName: string;
   photosCount: number;
   /** Генерации набора с результатами, новые первыми. */
   runs: ResultRunType[];
@@ -31,8 +35,13 @@ interface RunOptionType {
 const RUN_DATE_FORMAT = 'DD.MM.YYYY HH:mm';
 const RUN_SELECT_STYLE = { flex: 1, minWidth: 240 };
 
-/** Что листать: фото набора или результаты одной из его генераций (results/<папка генерации>). */
+/**
+ * Что листать: фото набора или результаты одной из его генераций (results/<папка генерации>).
+ * Результаты генерации целиком — скачать одним ZIP или выгрузить на Яндекс Диск.
+ */
 export const ViewSourcePicker = ({
+  setId,
+  setName,
   photosCount,
   runs,
   runId,
@@ -95,6 +104,15 @@ export const ViewSourcePicker = ({
             Скачать ZIP
           </Button>
         </Tooltip>
+      ) : null}
+      {selectedRun ? (
+        <DiskUploadButton
+          setId={setId}
+          runId={selectedRun.id}
+          count={selectedRun.filesCount}
+          defaultFolder={diskFolderOf(selectedRun, setName)}
+          tooltip={`Все результаты генерации: ${selectedRun.filesCount} шт.`}
+        />
       ) : null}
       {selectedRun?.canDelete ? (
         <Popconfirm

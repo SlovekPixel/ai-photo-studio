@@ -20,6 +20,8 @@ export interface IComfyCloudPort {
   submit(workflow: ComfyWorkflowType, signal?: AbortSignal): Promise<string>;
   getState(promptId: string, signal?: AbortSignal): Promise<ComfyPromptStateType>;
   download(file: ComfyOutputFileType, signal?: AbortSignal): Promise<Buffer>;
-  /** Отвечает ли Cloud и принят ли ключ — для экрана генерации, без траты кредитов. */
+  /** Отвечает ли Cloud и принят ли ключ из «Настроек» — для экрана генерации, без траты кредитов. */
   checkConnection(): Promise<ComfyServiceStatusType>;
+  /** Принимает ли Cloud этот ключ — перед сохранением в «Настройках». Нет — ComfyError с причиной. */
+  verifyKey(apiKey: string): Promise<void>;
 }

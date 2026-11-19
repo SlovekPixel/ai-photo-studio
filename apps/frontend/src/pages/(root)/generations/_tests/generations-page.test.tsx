@@ -14,6 +14,10 @@ import type {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '~/pages/(auth)/_store';
 import type { GenerationDraftStateType, GenerationDraftType } from '~/helpers/generationDraft';
+import { YANDEX_DISK_STATUS_CACHE_KEY } from '~/hooks/useYandexDiskStatus';
+import * as diskApi from '~/stores/diskUploadsApi';
+import { useDiskUploadsStore } from '~/stores/diskUploadsStore';
+import { diskUpload } from '~/test-utils/diskUpload';
 import { createSession, renderApp } from '~/test-utils/renderApp';
 import * as generationsApi from '../_api';
 import { GENERATIONS_STATUS_CACHE_KEY } from '../_hooks/useGenerationsStatus';
@@ -32,9 +36,21 @@ vi.mock('../_api', () => ({
   createRunArchiveTicket: vi.fn(),
 }));
 
+vi.mock('~/stores/diskUploadsApi', () => ({
+  getYandexDiskStatus: vi.fn(),
+  startDiskUpload: vi.fn(),
+  getDiskUploads: vi.fn(),
+}));
+
 const READY: GenerationsStatusType = {
   apiKeyConfigured: true,
   cloud: { ok: true, message: 'Comfy Cloud доступен, ключ принят' },
+  queueAvailable: true,
+};
+
+const NO_KEY: GenerationsStatusType = {
+  apiKeyConfigured: false,
+  cloud: { ok: false, message: 'Не задан ключ ComfyUI' },
   queueAvailable: true,
 };
 
@@ -148,6 +164,11 @@ describe('Генерация изображений', () => {
     // статус кэшируется на всё приложение — каждому тесту свой
     clearCache(GENERATIONS_STATUS_CACHE_KEY);
     vi.mocked(generationsApi.getGenerationsStatus).mockReset().mockResolvedValue(READY);
+    clearCache(YANDEX_DISK_STATUS_CACHE_KEY);
+    vi.mocked(diskApi.getYandexDiskStatus).mockReset().mockResolvedValue({ configured: true });
+    vi.mocked(diskApi.startDiskUpload).mockReset().mockResolvedValue(diskUpload());
+    vi.mocked(diskApi.getDiskUploads).mockReset().mockResolvedValue({ items: [] });
+    useDiskUploadsStore.setState({ uploads: {}, hidden: {} });
     vi.mocked(generationsApi.getPhotoSets)
       .mockReset()
       .mockResolvedValue({
@@ -280,16 +301,35 @@ describe('Генерация изображений', () => {
     });
 
     it('Должен объяснять, что ключ не задан, и не давать запускать', async () => {
-      vi.mocked(generationsApi.getGenerationsStatus).mockResolvedValue({
-        apiKeyConfigured: false,
-        cloud: { ok: false, message: 'Comfy Cloud: не задан COMFYUI_API_KEY' },
-        queueAvailable: true,
-      });
+      vi.mocked(generationsApi.getGenerationsStatus).mockResolvedValue(NO_KEY);
       await renderPage();
 
-      expect(await screen.findByText('Не задан API-ключ Comfy')).toBeInTheDocument();
-      expect(screen.getByText(/добавьте COMFYUI_API_KEY в \.env/)).toBeInTheDocument();
+      expect(await screen.findByText('Не задан ключ ComfyUI')).toBeInTheDocument();
+      // администратору — ссылка туда, где ключ задаётся
+      expect(screen.getByRole('link', { name: '«Настройках»' })).toHaveAttribute(
+        'href',
+        '/settings',
+      );
       expect(screen.getByRole('button', { name: /Сгенерировать/ })).toBeDisabled();
+    });
+
+    it('Должен говорить пользователю, что ключ задаёт администратор, и перепроверять по кнопке', async () => {
+      useAuthStore.getState().setSession(createSession({ login: 'maria', isAdmin: false }));
+      vi.mocked(generationsApi.getGenerationsStatus)
+        .mockResolvedValueOnce(NO_KEY)
+        .mockResolvedValue(READY);
+      const user = await renderPage();
+
+      expect(
+        await screen.findByText('Генерация недоступна, пока администратор не задаст ключ'),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: '«Настройках»' })).not.toBeInTheDocument();
+
+      // администратор задал ключ — проверка ещё раз открывает запуск
+      await user.click(screen.getByRole('button', { name: /Проверить ещё раз/ }));
+      await waitFor(() =>
+        expect(screen.queryByText('Не задан ключ ComfyUI')).not.toBeInTheDocument(),
+      );
     });
 
     it('Должен объяснять, что очередь (Redis) недоступна, и не давать запускать', async () => {
@@ -650,6 +690,20 @@ describe('Генерация изображений', () => {
           'job-1',
           expect.any(AbortSignal),
         );
+
+        // рядом со «Скачать» — выгрузка тех же выбранных на Яндекс Диск, в папку с названием генерации
+        await user.click(results.getByRole('button', { name: /Выгрузить на Яндекс Диск/ }));
+        const upload = within(
+          (await screen.findByText('Фото: 1')).closest<HTMLElement>('.ant-modal')!,
+        );
+        expect(upload.getByLabelText('Папка')).toHaveValue('Обложки весна');
+        await user.click(upload.getByRole('button', { name: 'Выгрузить' }));
+        expect(diskApi.startDiskUpload).toHaveBeenCalledWith({
+          setId: AUTUMN.id,
+          runId: 'job-1',
+          fileIds: ['c.png-file'],
+          folder: 'Обложки весна',
+        });
       } finally {
         click.mockRestore();
       }

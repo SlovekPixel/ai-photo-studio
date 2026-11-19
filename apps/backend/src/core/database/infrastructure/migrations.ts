@@ -185,6 +185,39 @@ const MIGRATIONS: readonly string[] = [
   UPDATE generation_jobs SET name = json_extract(input, '$.name')
   WHERE json_type(input, '$.name') = 'text';
   `,
+  // выгрузки результатов на Яндекс Диск: идут в фоне, ход виден на сайте и после перезагрузки страницы.
+  // file_ids — JSON выбранных результатов, NULL — все; failures — JSON первых неудач с причинами
+  `
+  CREATE TABLE disk_uploads (
+    id          TEXT    PRIMARY KEY,
+    owner_id    TEXT    NOT NULL,
+    owner_login TEXT    NOT NULL,
+    set_id      TEXT    NOT NULL,
+    run_id      TEXT    NOT NULL,
+    file_ids    TEXT,
+    folder      TEXT    NOT NULL,
+    status      TEXT    NOT NULL CHECK (status IN ('queued', 'running', 'done', 'failed')),
+    total       INTEGER NOT NULL,
+    uploaded    INTEGER NOT NULL DEFAULT 0,
+    failed      INTEGER NOT NULL DEFAULT 0,
+    failures    TEXT    NOT NULL DEFAULT '[]',
+    error       TEXT,
+    created_at  INTEGER NOT NULL,
+    finished_at INTEGER
+  );
+  CREATE INDEX idx_disk_uploads_owner ON disk_uploads (owner_id, created_at);
+  CREATE INDEX idx_disk_uploads_status ON disk_uploads (status);
+  `,
+  // ключи внешних сервисов из «Настроек» — зашифрованными (core/secrets). value NULL — администратор ключ удалил:
+  // строка остаётся, чтобы ключ из устаревшей переменной .env не перенёсся заново
+  `
+  CREATE TABLE integration_secrets (
+    name       TEXT    PRIMARY KEY CHECK (name IN ('comfyui', 'yandex-disk')),
+    value      TEXT,
+    updated_at INTEGER NOT NULL,
+    updated_by TEXT    NOT NULL
+  );
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

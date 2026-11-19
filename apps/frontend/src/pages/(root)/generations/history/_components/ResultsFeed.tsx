@@ -12,7 +12,7 @@ import { useRunArchiveDownload } from '~/hooks/useRunArchiveDownload';
 import { useShownCount } from '~/hooks/useShownCount';
 import { createRunArchiveTicket } from '../../_api';
 import { ITEM_STATUS_META } from '../../_constants';
-import { toResultPath, toSourcePath } from '../../_helpers/jobResults';
+import { jobTitleOf, toResultPath, toSourcePath } from '../../_helpers/jobResults';
 import { loadFileQuietly } from '../../_helpers/loadFileQuietly';
 import { type NumberedItemType, numberItems } from '../_helpers/historyItems';
 import { RerunTasksButton } from './RerunTasksButton';
@@ -84,7 +84,8 @@ const toSelectable = (item: NumberedItemType) => ({
 /**
  * Вход и результат всех задач сразу, строка за строкой: крупные фото, без стрелок листания и имён файлов.
  * Изображения формы, общие для всех задач, — один раз сверху. Задачи выбираются галочкой — любые, и без
- * результата: перезапустить с новым промптом можно все выбранные, а скачать и удалить — их готовые результаты.
+ * результата: перезапустить с новым промптом можно все выбранные, а скачать, выгрузить на Яндекс Диск
+ * и удалить — их готовые результаты.
  */
 export const ResultsFeed = ({ job, onDeleteResults, onRerun }: ResultsFeedProps) => {
   const tasks = useMemo(() => numberItems(job.items).map(toSelectable), [job.items]);
@@ -136,6 +137,12 @@ export const ResultsFeed = ({ job, onDeleteResults, onRerun }: ResultsFeedProps)
         onDownload={() => archive.download(job.results.setId, job.results.runId, selectedFileIds)}
         downloadDisabled={selectedFileIds.length === 0}
         downloading={archive.downloading}
+        diskUpload={{
+          setId: job.results.setId,
+          runId: job.results.runId,
+          fileIds: selectedFileIds,
+          defaultFolder: jobTitleOf(job),
+        }}
         onDelete={
           onDeleteResults
             ? async () => {

@@ -706,7 +706,7 @@ describe('Generations API без ключа Comfy (e2e)', () => {
       .set('Authorization', `Bearer ${token}`);
     expect(status.body).toMatchObject({
       apiKeyConfigured: false,
-      cloud: { ok: false, message: 'Comfy Cloud: не задан COMFYUI_API_KEY' },
+      cloud: { ok: false, message: 'Не задан ключ ComfyUI' },
     });
 
     const started = await createClient(app, ip)
@@ -716,8 +716,8 @@ describe('Generations API без ключа Comfy (e2e)', () => {
 
     expect(started.status).toBe(503);
     expect(started.body).toMatchObject({
-      message: 'Не задан API-ключ Comfy',
-      details: expect.stringContaining('COMFYUI_API_KEY'),
+      message: 'Не задан ключ ComfyUI',
+      details: expect.stringContaining('«Настройках»'),
     });
     expect(fake.received('POST', '/api/prompt')).toHaveLength(0);
   });

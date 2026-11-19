@@ -19,10 +19,15 @@ interface ReceivedRequestType {
 
 /**
  * Comfy Cloud на локальном порту — ровно те ответы, что разбирает адаптер.
- * hold = true держит все задачи «в работе», пока его не снимут.
+ * hold = true держит все задачи «в работе», пока его не снимут. validKey — какой ключ Cloud принимает
+ * (с другим — 401); null — любой.
  */
 export const startFakeComfy = async () => {
-  const state = { hold: false, requests: [] as ReceivedRequestType[] };
+  const state = {
+    hold: false,
+    validKey: null as string | null,
+    requests: [] as ReceivedRequestType[],
+  };
   let promptNumber = 0;
 
   const server = createServer(async (request, response) => {
@@ -42,6 +47,9 @@ export const startFakeComfy = async () => {
       response.writeHead(status, { 'Content-Type': 'application/json' });
       response.end(JSON.stringify(body));
     };
+
+    if (state.validKey !== null && request.headers['x-api-key'] !== state.validKey)
+      return send(401, { message: 'Invalid API key' });
 
     if (method === 'GET' && pathname === '/api/queue')
       return send(200, { queue_running: [], queue_pending: [] });

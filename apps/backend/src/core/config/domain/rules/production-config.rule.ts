@@ -1,4 +1,7 @@
-import type { ConfigSchemaType } from '~/core/config/domain/schemas/config.schema';
+import {
+  type ConfigSchemaType,
+  DEV_SETTINGS_ENCRYPTION_KEY,
+} from '~/core/config/domain/schemas/config.schema';
 
 export const MIN_PRODUCTION_ADMIN_PASSWORD_LENGTH = 12;
 
@@ -21,6 +24,8 @@ export const findProductionConfigProblems = ({
   ADMIN_PASSWORD,
   COMFYUI_CLOUD_BASE_URL,
   STORAGE_S3_ENDPOINT,
+  YANDEX_DISK_BASE_URL,
+  SETTINGS_ENCRYPTION_KEY,
 }: ConfigSchemaType): string[] => [
   ...(ADMIN_PASSWORD.length < MIN_PRODUCTION_ADMIN_PASSWORD_LENGTH
     ? [
@@ -30,10 +35,18 @@ export const findProductionConfigProblems = ({
   ...(ADMIN_PASSWORD === ADMIN_LOGIN
     ? ['ADMIN_PASSWORD: пароль администратора не должен совпадать с ADMIN_LOGIN']
     : []),
+  ...(SETTINGS_ENCRYPTION_KEY === DEV_SETTINGS_ENCRYPTION_KEY
+    ? [
+        'SETTINGS_ENCRYPTION_KEY: задайте свой ключ шифрования ключей из «Настроек» (openssl rand -base64 48)',
+      ]
+    : []),
   ...(isSafeTransport(COMFYUI_CLOUD_BASE_URL)
     ? []
     : ['COMFYUI_CLOUD_BASE_URL: только https — с каждым запросом уходит ключ comfy.org']),
   ...(isSafeTransport(STORAGE_S3_ENDPOINT)
     ? []
     : ['STORAGE_S3_ENDPOINT: только https — через него идут все фото']),
+  ...(isSafeTransport(YANDEX_DISK_BASE_URL)
+    ? []
+    : ['YANDEX_DISK_BASE_URL: только https — с каждым запросом уходит токен Яндекс Диска']),
 ];

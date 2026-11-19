@@ -17,7 +17,7 @@ import {
 } from '~/modules/generations/application/ports/comfy-cloud.port';
 import type { GenerationRunContextType } from '~/modules/generations/application/scenarios/generation-scenario.type';
 import type { SourcePhotoType } from '~/modules/generations/application/services/generation-inputs.service';
-import { runWithConcurrency } from '~/modules/generations/application/services/run-with-concurrency';
+import { runWithConcurrency } from '~/shared/utils/run-with-concurrency';
 import { waitForPrompt } from '~/modules/generations/application/services/wait-for-prompt';
 import { extractPrimaryOutputFile } from '~/modules/generations/domain/rules/comfy-failure.rule';
 import type {

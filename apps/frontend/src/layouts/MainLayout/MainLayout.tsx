@@ -5,6 +5,7 @@ import { useLocalStorageState, useRequest } from 'ahooks';
 import { Button, Layout, Space, Typography } from 'antd';
 import { useMemo } from 'react';
 import { Outlet } from 'react-router';
+import { DiskUploadsTracker } from '~/components/yandex-disk/DiskUploadsTracker';
 import { useIsAdmin } from '~/hooks/useIsAdmin';
 import { useAuthStore } from '~/pages/(auth)/_store';
 import { MENU_ITEMS } from '~/pages/(root)/_constants/menuItems';
@@ -35,6 +36,8 @@ export const MainLayout = () => {
 
   return (
     <Root>
+      {/* ход выгрузок на Яндекс Диск виден на любой странице */}
+      <DiskUploadsTracker />
       <Header>
         <HeaderStart>
           {hasMenu ? (

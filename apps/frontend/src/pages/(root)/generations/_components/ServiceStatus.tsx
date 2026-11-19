@@ -1,6 +1,8 @@
 import ReloadOutlined from '@ant-design/icons/es/icons/ReloadOutlined';
 import { Alert, Button } from 'antd';
 import type { GenerationsStatusType } from 'types/generations';
+import { useIsAdmin } from '~/hooks/useIsAdmin';
+import { Link } from '~/router/router';
 
 interface ServiceStatusProps {
   status: GenerationsStatusType | undefined;
@@ -9,27 +11,38 @@ interface ServiceStatusProps {
 }
 
 /**
- * Показывается, только когда что-то не так. Без ключа генерация невозможна — это ошибка,
- * и повторная проверка не поможет до перезапуска; Redis и Cloud могут вернуться — их можно проверить ещё раз.
+ * Показывается, только когда что-то не так. Без ключа ComfyUI генерация невозможна: его задаёт администратор
+ * в «Настройках» — ему ссылка туда. Ключ, Redis и Cloud могут появиться — всё можно проверить ещё раз.
  */
 export const ServiceStatus = ({ status, loading, onRefresh }: ServiceStatusProps) => {
-  if (!status || (status.apiKeyConfigured && status.cloud.ok && status.queueAvailable)) return null;
+  const isAdmin = useIsAdmin();
 
-  if (!status.apiKeyConfigured)
-    return (
-      <Alert
-        type="error"
-        showIcon
-        title="Не задан API-ключ Comfy"
-        description="Генерация недоступна: добавьте COMFYUI_API_KEY в .env и перезапустите бэкенд. Ключ создаётся на platform.comfy.org"
-      />
-    );
+  if (!status || (status.apiKeyConfigured && status.cloud.ok && status.queueAvailable)) return null;
 
   const refresh = (
     <Button size="small" icon={<ReloadOutlined />} loading={loading} onClick={onRefresh}>
       Проверить ещё раз
     </Button>
   );
+
+  if (!status.apiKeyConfigured)
+    return (
+      <Alert
+        type="error"
+        showIcon
+        title="Не задан ключ ComfyUI"
+        description={
+          isAdmin ? (
+            <>
+              Генерация недоступна: задайте ключ в <Link to="/settings">«Настройках»</Link>
+            </>
+          ) : (
+            'Генерация недоступна, пока администратор не задаст ключ'
+          )
+        }
+        action={refresh}
+      />
+    );
 
   if (!status.queueAvailable)
     return (

@@ -35,8 +35,8 @@ describe('StartGenerationUseCase', () => {
     const error = await catchError(kit.startGeneration.execute(MARIA, 'gpt-covers', covers()));
 
     expect(error.getStatus()).toBe(HttpStatus.SERVICE_UNAVAILABLE);
-    expect(error.message).toBe('Не задан API-ключ Comfy');
-    expect(error.details).toContain('COMFYUI_API_KEY');
+    expect(error.message).toBe('Не задан ключ ComfyUI');
+    expect(error.details).toContain('«Настройках»');
     expect(kit.photoSetSources.execute).not.toHaveBeenCalled();
   });
 

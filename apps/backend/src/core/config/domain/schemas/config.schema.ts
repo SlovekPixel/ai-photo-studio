@@ -11,6 +11,12 @@ const createJwtSecretSchema = () =>
     .min(32, 'Секрет JWT должен быть не короче 32 символов')
     .default(randomBytes(32).toString('base64url'));
 
+/**
+ * Ключ шифрования ключей сервисов из «Настроек» — только для разработки: в коде он известен всем,
+ * поэтому production с ним не запускается (production-config.rule).
+ */
+export const DEV_SETTINGS_ENCRYPTION_KEY = 'dev-only-settings-encryption-key-not-for-production';
+
 export const configSchema = z.object({
   BACKEND_PORT: z.coerce.number().int().min(1).max(65_535).default(5500),
   // Адрес, который слушает prod-сборка (в dev его задаёт Vite). 127.0.0.1 — API доступен только через прокси
@@ -55,8 +61,14 @@ export const configSchema = z.object({
   // Сколько живёт ссылка-приглашение; потом бэкенд удаляет её сам
   INVITE_TTL: durationSchema.prefault('5m'),
 
-  // Ключ comfy.org (создаётся на platform.comfy.org): им авторизуется Comfy Cloud и платят API-узлы.
-  // Без ключа приложение стартует, но генерации отвечают понятной ошибкой
+  // Ключами Comfy и Яндекс Диска администратор управляет в «Настройках»; в БД они лежат зашифрованными этим
+  // ключом (AES-256-GCM). Сменили или потеряли — ключи сервисов придётся ввести в «Настройках» заново
+  SETTINGS_ENCRYPTION_KEY: z
+    .string()
+    .min(32, 'Ключ шифрования настроек должен быть не короче 32 символов')
+    .default(DEV_SETTINGS_ENCRYPTION_KEY),
+  // Устарело: ключ comfy.org задаётся в «Настройках». Значение отсюда переносится туда один раз, при первом
+  // запуске, если на сайте ключ ещё не задавали
   COMFYUI_API_KEY: z.string().trim().default(''),
   COMFYUI_CLOUD_BASE_URL: z.url().default('https://cloud.comfy.org'),
   // Сколько ждать одну задачу Cloud с момента отправки
@@ -65,6 +77,9 @@ export const configSchema = z.object({
   // Сколько генераций выполняется одновременно; остальные ждут в очереди. 1 — строго друг за другом.
   // У пользователя в очереди или в работе — не больше одной
   GENERATION_MAX_ACTIVE_JOBS: z.coerce.number().int().min(1).default(1),
+  // Устарело, как и COMFYUI_API_KEY: токен Яндекс Диска задаётся в «Настройках» и переносится туда отсюда один раз
+  YANDEX_DISK_TOKEN: z.string().trim().default(''),
+  YANDEX_DISK_BASE_URL: z.url().default('https://cloud-api.yandex.net'),
   // Redis: сессии, ссылки-приглашения и очередь генераций (BullMQ). Для разработки — docker compose up -d в корне репозитория
   REDIS_URL: z.string().trim().min(1).default('redis://127.0.0.1:6379'),
 

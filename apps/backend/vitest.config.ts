@@ -23,6 +23,9 @@ export default defineProject({
       STORAGE_S3_BUCKET: '',
       STORAGE_S3_ACCESS_KEY_ID: '',
       STORAGE_S3_SECRET_ACCESS_KEY: '',
+      // ключи сервисов из окружения разработчика не переносятся в «Настройки» тестовых приложений
+      COMFYUI_API_KEY: '',
+      YANDEX_DISK_TOKEN: '',
     },
   },
 });

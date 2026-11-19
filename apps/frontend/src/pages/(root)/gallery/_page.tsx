@@ -56,6 +56,7 @@ import { UploadProgress } from './_components/UploadProgress';
 import { UploadReport } from './_components/UploadReport';
 import { UploadSetModal } from './_components/UploadSetModal';
 import { ViewSourcePicker } from './_components/ViewSourcePicker';
+import { diskFolderOf } from './_helpers/diskFolder';
 import { toFilesPath } from './_helpers/filesPath';
 import {
   ancestorsOf,
@@ -359,6 +360,8 @@ export const GalleryPage = () => {
       <Flex vertical gap="middle">
         {runs.length > 0 ? (
           <ViewSourcePicker
+            setId={set.id}
+            setName={set.name}
             photosCount={photos.length}
             runs={runs}
             runId={selectedRun?.id ?? null}
@@ -392,6 +395,16 @@ export const GalleryPage = () => {
                     : undefined
                 }
                 downloading={archive.downloading}
+                diskUpload={
+                  selectedRun
+                    ? {
+                        setId: set.id,
+                        runId: selectedRun.id,
+                        fileIds: selection.selected.map(({ id }) => id),
+                        defaultFolder: diskFolderOf(selectedRun, set.name),
+                      }
+                    : undefined
+                }
                 onDelete={deleteSelected}
               />
             ) : null}

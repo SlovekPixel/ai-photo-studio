@@ -5,9 +5,9 @@ import type { AuthUserType } from 'types/auth';
 import type { GenerationJobType, GenerationWorkflowType } from 'types/generations';
 import { CheckUserActiveUseCase } from '~/core/auth/application/use-cases/check-user-active.use-case';
 import {
-  type IValidatedConfigPort,
-  VALIDATED_CONFIG_PORT,
-} from '~/core/config/application/ports/validated-config.port';
+  type IIntegrationSecretsPort,
+  INTEGRATION_SECRETS_PORT,
+} from '~/core/secrets/application/ports/integration-secrets.port';
 import {
   FILE_STORAGE_PORT,
   type IFileStoragePort,
@@ -62,8 +62,8 @@ export class StartGenerationUseCase {
   private readonly logger = new Logger('Generations');
 
   constructor(
-    @Inject(VALIDATED_CONFIG_PORT)
-    private readonly config: IValidatedConfigPort,
+    @Inject(INTEGRATION_SECRETS_PORT)
+    private readonly secrets: IIntegrationSecretsPort,
     @Inject(GENERATION_JOBS_STORE_PORT)
     private readonly jobs: IGenerationJobsStorePort,
     @Inject(GENERATION_QUEUE_PORT)
@@ -102,7 +102,7 @@ export class StartGenerationUseCase {
   /** Дешёвые проверки — до чтения наборов и загрузки файлов; окончательно владельца сверит хранилище. */
   private async checkCanStart(owner: AuthUserType): Promise<void> {
     // ключ нужен всем сценариям: без него ComfyUI не пустит ни к API-узлам, ни в Cloud
-    if (!this.config.get('COMFYUI_API_KEY')) throw createApiKeyMissingError();
+    if (!(await this.secrets.get('comfyui'))) throw createApiKeyMissingError();
     if ((await this.jobs.findActiveByOwner(owner.id)).length > 0) throw createOwnerBusyError();
     if (!(await this.queue.isAvailable())) throw createQueueUnavailableError();
   }

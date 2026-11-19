@@ -1,9 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { ComfyServiceStatusType, GenerationsStatusType } from 'types/generations';
 import {
-  type IValidatedConfigPort,
-  VALIDATED_CONFIG_PORT,
-} from '~/core/config/application/ports/validated-config.port';
+  type IIntegrationSecretsPort,
+  INTEGRATION_SECRETS_PORT,
+} from '~/core/secrets/application/ports/integration-secrets.port';
+import { GENERATIONS_MESSAGES } from '~/modules/generations/application/constants/generations-messages';
 import {
   COMFY_CLOUD_PORT,
   type IComfyCloudPort,
@@ -17,14 +18,14 @@ import {
 @Injectable()
 export class GetGenerationsStatusUseCase {
   /**
-   * Принятый ключ больше не проверяется: он из env и до рестарта не меняется. Отказ не запоминается —
+   * Принятый ключ больше не проверяется, пока администратор его не сменит. Отказ не запоминается —
    * Cloud мог просто не ответить. Если ключ отзовут, генерация сама скажет, что он неверный.
    */
-  private accepted: ComfyServiceStatusType | null = null;
+  private accepted: { apiKey: string; cloud: ComfyServiceStatusType } | null = null;
 
   constructor(
-    @Inject(VALIDATED_CONFIG_PORT)
-    private readonly config: IValidatedConfigPort,
+    @Inject(INTEGRATION_SECRETS_PORT)
+    private readonly secrets: IIntegrationSecretsPort,
     @Inject(COMFY_CLOUD_PORT)
     private readonly cloud: IComfyCloudPort,
     @Inject(GENERATION_QUEUE_PORT)
@@ -34,18 +35,20 @@ export class GetGenerationsStatusUseCase {
   async execute(): Promise<GenerationsStatusType> {
     // Redis проверяется каждый раз: он может упасть и подняться, пока открыта страница
     const queueAvailable = await this.queue.isAvailable();
+    const apiKey = await this.secrets.get('comfyui');
 
-    if (!this.accepted) {
-      const cloud = await this.cloud.checkConnection();
-      if (cloud.ok) this.accepted = cloud;
-
+    if (!apiKey)
       return {
-        apiKeyConfigured: Boolean(this.config.get('COMFYUI_API_KEY')),
-        cloud,
+        apiKeyConfigured: false,
+        cloud: { ok: false, message: GENERATIONS_MESSAGES.apiKeyMissing },
         queueAvailable,
       };
-    }
+    if (this.accepted?.apiKey === apiKey)
+      return { apiKeyConfigured: true, cloud: this.accepted.cloud, queueAvailable };
 
-    return { apiKeyConfigured: true, cloud: this.accepted, queueAvailable };
+    const cloud = await this.cloud.checkConnection();
+    this.accepted = cloud.ok ? { apiKey, cloud } : null;
+
+    return { apiKeyConfigured: true, cloud, queueAvailable };
   }
 }

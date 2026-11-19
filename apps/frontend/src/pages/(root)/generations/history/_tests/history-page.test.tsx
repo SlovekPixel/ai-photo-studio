@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { clearCache } from 'ahooks';
 import type {
   GenerationItemType,
   GenerationJobEventType,
@@ -8,8 +9,12 @@ import type {
 } from 'types/generations';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventStreamError } from '~/eventStream';
+import { YANDEX_DISK_STATUS_CACHE_KEY } from '~/hooks/useYandexDiskStatus';
 import { useAuthStore } from '~/pages/(auth)/_store';
+import * as diskApi from '~/stores/diskUploadsApi';
+import { useDiskUploadsStore } from '~/stores/diskUploadsStore';
 import { useStorageUsageStore } from '~/stores/storageUsageStore';
+import { diskUpload } from '~/test-utils/diskUpload';
 import { createSession, renderApp } from '~/test-utils/renderApp';
 import * as generationsApi from '../../_api';
 
@@ -27,6 +32,12 @@ vi.mock('../../_api', () => ({
 // своя сверка шкалы в шапке не отвечает: её число приходит из ответов на удаление
 vi.mock('~/stores/storageUsageApi', () => ({
   getStorageUsage: vi.fn(() => new Promise(() => {})),
+}));
+
+vi.mock('~/stores/diskUploadsApi', () => ({
+  getYandexDiskStatus: vi.fn(),
+  startDiskUpload: vi.fn(),
+  getDiskUploads: vi.fn(),
 }));
 
 const SET_ID = '0b9d6a3e-6f3c-4a59-9a8f-000000000001';
@@ -140,6 +151,11 @@ describe('История генераций', () => {
       .mockReset()
       .mockImplementation(async (path) => new File(['png'], path, { type: 'image/png' }));
     vi.mocked(generationsApi.watchGenerationJob).mockReset();
+    clearCache(YANDEX_DISK_STATUS_CACHE_KEY);
+    vi.mocked(diskApi.getYandexDiskStatus).mockReset().mockResolvedValue({ configured: true });
+    vi.mocked(diskApi.startDiskUpload).mockReset();
+    vi.mocked(diskApi.getDiskUploads).mockReset().mockResolvedValue({ items: [] });
+    useDiskUploadsStore.setState({ uploads: {}, hidden: {} });
     useAuthStore.getState().setSession(createSession());
   });
 
@@ -389,6 +405,64 @@ describe('История генераций', () => {
       } finally {
         click.mockRestore();
       }
+    });
+
+    it('Должен выгружать выбранные результаты на Яндекс Диск в папку с названием генерации', async () => {
+      vi.mocked(diskApi.startDiskUpload).mockResolvedValue(diskUpload({ total: 1 }));
+      const { user } = await openJob();
+
+      // кнопка — на панели выбора, рядом со «Скачать»
+      const toolbar = within(viewer().getByRole('toolbar', { name: 'Выбранные фото' }));
+      const button = toolbar.getByRole('button', { name: /Выгрузить на Яндекс Диск/ });
+      expect(button).toBeDisabled();
+      // у упавшей задачи выгружать нечего
+      await user.click(await task(2).findByRole('checkbox', { name: 'Выбрать задачу 2' }));
+      expect(button).toBeDisabled();
+      await user.click(task(3).getByRole('checkbox', { name: 'Выбрать задачу 3' }));
+      await user.click(button);
+
+      const folder = await screen.findByLabelText('Папка');
+      expect(folder).toHaveValue('тест гипотезы 1');
+      expect(screen.getByText('Фото: 1')).toBeInTheDocument();
+      await user.clear(folder);
+      await user.type(folder, 'Обложки/осень');
+      await user.click(screen.getByRole('button', { name: 'Выгрузить' }));
+      expect(
+        await screen.findByText('Без символов \\ / : * ? " < > | и без точки в конце'),
+      ).toBeInTheDocument();
+      expect(diskApi.startDiskUpload).not.toHaveBeenCalled();
+
+      await user.clear(folder);
+      await user.type(folder, ' Обложки осень ');
+      await user.click(screen.getByRole('button', { name: 'Выгрузить' }));
+
+      expect(diskApi.startDiskUpload).toHaveBeenCalledWith({
+        setId: SET_ID,
+        runId: JOB_ID,
+        fileIds: ['result-c.png'],
+        folder: 'Обложки осень',
+      });
+      // фото уходят в фоне — ход в уведомлении со ссылкой на папку
+      expect(await screen.findByText('Выгрузка на Яндекс Диск')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'ai_photo_studio/Обложки осень' })).toHaveAttribute(
+        'href',
+        diskUpload().url,
+      );
+      // у пользователя одна выгрузка за раз: пока она идёт, кнопка неактивна
+      expect(toolbar.getByRole('button', { name: /Выгрузить на Яндекс Диск/ })).toBeDisabled();
+    });
+
+    it('Должен не давать выгрузить, пока Яндекс Диск не подключён', async () => {
+      vi.mocked(diskApi.getYandexDiskStatus).mockResolvedValue({ configured: false });
+      const { user } = await openJob();
+
+      await user.click(await task(1).findByRole('checkbox', { name: 'Выбрать задачу 1' }));
+
+      await waitFor(() =>
+        expect(viewer().getByRole('button', { name: /Выгрузить на Яндекс Диск/ })).toBeDisabled(),
+      );
+      // скачать при этом можно
+      expect(viewer().getByRole('button', { name: /Скачать/ })).toBeEnabled();
     });
 
     it('Должен прятать промпт и у задач воронки, а её изображения показывать один раз сверху', async () => {
