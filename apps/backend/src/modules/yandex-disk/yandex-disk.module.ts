@@ -6,6 +6,7 @@ import { StorageModule } from '~/core/storage/storage.module';
 import { GalleryModule } from '~/modules/gallery/gallery.module';
 import { DISK_UPLOADS_REPOSITORY_PORT } from '~/modules/yandex-disk/application/ports/disk-uploads-repository.port';
 import { YANDEX_DISK_PORT } from '~/modules/yandex-disk/application/ports/yandex-disk.port';
+import { DiskUploadFilesService } from '~/modules/yandex-disk/application/services/disk-upload-files.service';
 import { DiskUploadRunnerService } from '~/modules/yandex-disk/application/services/disk-upload-runner.service';
 import { GetDiskUploadsUseCase } from '~/modules/yandex-disk/application/use-cases/get-disk-uploads.use-case';
 import { GetYandexDiskStatusUseCase } from '~/modules/yandex-disk/application/use-cases/get-yandex-disk-status.use-case';
@@ -30,6 +31,7 @@ import { YandexDiskController } from '~/modules/yandex-disk/presentation/http/ya
     GetDiskUploadsUseCase,
     VerifyYandexDiskTokenUseCase,
     DiskUploadRunnerService,
+    DiskUploadFilesService,
     { provide: YANDEX_DISK_PORT, useClass: HttpYandexDiskAdapter },
     { provide: DISK_UPLOADS_REPOSITORY_PORT, useClass: SqliteDiskUploadsRepositoryAdapter },
   ],

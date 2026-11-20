@@ -30,21 +30,36 @@ export const diskFolderNameSchema = z
     example: 'Обложки поло',
   });
 
-/** Что выгрузить: результаты генерации — выбранные или, без fileIds, все. */
-export const startDiskUploadSchema = z.object({
-  setId: z.uuid('Некорректный ID набора').meta({ title: 'ID набора с результатами' }),
-  runId: z.uuid('Некорректный ID генерации').meta({ title: 'ID генерации' }),
-  fileIds: z
-    .array(z.uuid('Некорректный ID результата'))
-    .min(1, 'Не выбрано ни одного результата')
-    .max(
-      DISK_UPLOAD_MAX_PICKED_FILES,
-      `За одну выгрузку — не больше ${DISK_UPLOAD_MAX_PICKED_FILES} фото`,
-    )
-    .optional()
-    .meta({ title: 'Только эти результаты', description: 'Нет — все результаты генерации' }),
-  folder: diskFolderNameSchema,
-});
+/**
+ * Что выгрузить: результаты генерации (setId и runId) — выбранные или, без fileIds, все;
+ * или выбранные результаты разных генераций — только fileIds.
+ */
+export const startDiskUploadSchema = z
+  .object({
+    setId: z
+      .uuid('Некорректный ID набора')
+      .optional()
+      .meta({ title: 'ID набора с результатами', description: 'Вместе с runId' }),
+    runId: z
+      .uuid('Некорректный ID генерации')
+      .optional()
+      .meta({ title: 'ID генерации', description: 'Нет — выгружаются fileIds из любых генераций' }),
+    fileIds: z
+      .array(z.uuid('Некорректный ID результата'))
+      .min(1, 'Не выбрано ни одного результата')
+      .max(
+        DISK_UPLOAD_MAX_PICKED_FILES,
+        `За одну выгрузку — не больше ${DISK_UPLOAD_MAX_PICKED_FILES} фото`,
+      )
+      .optional()
+      .meta({ title: 'Только эти результаты', description: 'Без генерации — обязательно' }),
+    folder: diskFolderNameSchema,
+  })
+  .refine(
+    ({ setId, runId, fileIds }) =>
+      setId && runId ? true : !setId && !runId && fileIds !== undefined,
+    { message: 'Укажите генерацию (setId и runId) или выбранные результаты', path: ['fileIds'] },
+  );
 
 export const diskUploadStatusSchema = z.enum(DISK_UPLOAD_STATUSES).meta({
   title: 'Состояние выгрузки',

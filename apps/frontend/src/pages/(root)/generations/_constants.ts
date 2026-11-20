@@ -4,7 +4,7 @@ import { IMAGE_MIME_TYPES } from 'constants/images';
 import type { GenerationItemStatusType, GenerationJobStatusType } from 'types/generations';
 
 export const DATE_TIME_FORMAT = 'DD.MM.YYYY HH:mm';
-/** Сколько своих генераций видно на странице сценария — остальные в истории. */
+/** Сколько последних генераций сценария в ленте результатов — остальные в истории. */
 export const RECENT_JOBS_COUNT = 10;
 export const IMAGE_ACCEPT = IMAGE_MIME_TYPES.join(',');
 

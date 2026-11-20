@@ -8,13 +8,26 @@ import { hashSecret } from '~/shared/utils/hash-secret';
 // ссылка с пропуском попадает в журнал nginx и историю загрузок — в Redis лежит только хэш
 const ticketKey = (ticket: string) => `archive-ticket:${hashSecret(ticket)}`;
 
-const storedTicketSchema = z.object({
+const runTicketSchema = z.object({
+  // пропуска, выданные до архивов из разных генераций, — на генерацию
+  scope: z.literal('run').default('run'),
   setId: z.string(),
   runId: z.string(),
   login: z.string(),
   // пропуска, выданные до выбора результатов, — на весь архив
   fileIds: z.array(z.string()).nullable().default(null),
-}) satisfies z.ZodType<ArchiveTicketType, unknown>;
+});
+
+const filesTicketSchema = z.object({
+  scope: z.literal('files'),
+  login: z.string(),
+  fileIds: z.array(z.string()),
+});
+
+const storedTicketSchema = z.union([filesTicketSchema, runTicketSchema]) satisfies z.ZodType<
+  ArchiveTicketType,
+  unknown
+>;
 
 const parseTicket = (raw: string | null): ArchiveTicketType | null => {
   if (raw === null) return null;

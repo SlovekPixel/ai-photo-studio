@@ -3,6 +3,7 @@ import type { AuthUserType } from 'types/auth';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mock, mockReset } from 'vitest-mock-extended';
 import { SqliteDatabase } from '~/core/database/infrastructure/sqlite-database';
+import type { PickResultFilesUseCase } from '~/modules/gallery/application/use-cases/pick-result-files.use-case';
 import type { PickResultRunFilesUseCase } from '~/modules/gallery/application/use-cases/pick-result-run-files.use-case';
 import type {
   ResultFileRecordType,
@@ -10,6 +11,7 @@ import type {
 } from '~/modules/gallery/domain/types/result-run.type';
 import { createDiskError } from '~/modules/yandex-disk/application/errors/yandex-disk-errors';
 import type { DiskUploadRunnerService } from '~/modules/yandex-disk/application/services/disk-upload-runner.service';
+import { DiskUploadFilesService } from '~/modules/yandex-disk/application/services/disk-upload-files.service';
 import { StartDiskUploadUseCase } from '~/modules/yandex-disk/application/use-cases/start-disk-upload.use-case';
 import { SqliteDiskUploadsRepositoryAdapter } from '~/modules/yandex-disk/infrastructure/adapters/sqlite-disk-uploads-repository.adapter';
 import { InMemoryYandexDisk } from '~/modules/yandex-disk/specs/in-memory-yandex-disk';
@@ -31,6 +33,7 @@ const caught = (promise: Promise<unknown>) =>
 
 describe('StartDiskUploadUseCase', () => {
   const pickFiles = mock<PickResultRunFilesUseCase>();
+  const pickResultFiles = mock<PickResultFilesUseCase>();
   const runner = mock<DiskUploadRunnerService>();
   let database: SqliteDatabase;
   let uploads: SqliteDiskUploadsRepositoryAdapter;
@@ -48,7 +51,12 @@ describe('StartDiskUploadUseCase', () => {
     database = new SqliteDatabase(createConfigStub({ DATABASE_PATH: ':memory:' }));
     uploads = new SqliteDiskUploadsRepositoryAdapter(database);
     disk = new InMemoryYandexDisk();
-    startUpload = new StartDiskUploadUseCase(disk, uploads, pickFiles, runner);
+    startUpload = new StartDiskUploadUseCase(
+      disk,
+      uploads,
+      new DiskUploadFilesService(pickFiles, pickResultFiles),
+      runner,
+    );
   });
 
   afterEach(() => {
@@ -123,6 +131,42 @@ describe('StartDiskUploadUseCase', () => {
 
     expect(results.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
     expect(runner.enqueue).toHaveBeenCalledOnce();
+  });
+
+  it('Должен выгружать выбранные результаты разных генераций — без набора и генерации', async () => {
+    mockReset(pickResultFiles);
+    pickResultFiles.execute.mockResolvedValue({
+      runs: [
+        { run: RUN, setName: 'Осень', files: [file('a')] },
+        { run: { ...RUN, id: 'other-run' }, setName: 'Лето', files: [file('b')] },
+      ],
+      missingIds: [],
+    });
+
+    const upload = await startUpload.execute(MARIA, { fileIds: ['a', 'b'], folder: 'Лента' });
+
+    expect(upload).toMatchObject({ total: 2, status: 'queued' });
+    expect(await uploads.findById(upload.id)).toMatchObject({
+      setId: null,
+      runId: null,
+      fileIds: ['a', 'b'],
+    });
+    expect(pickFiles.execute).not.toHaveBeenCalled();
+  });
+
+  it('Должен отвечать 404, если выбранный результат другой генерации удалили', async () => {
+    mockReset(pickResultFiles);
+    pickResultFiles.execute.mockResolvedValue({
+      runs: [{ run: RUN, setName: 'Осень', files: [file('a')] }],
+      missingIds: ['b'],
+    });
+
+    const error = await caught(
+      startUpload.execute(MARIA, { fileIds: ['a', 'b'], folder: 'Лента' }),
+    );
+
+    expect(error?.getStatus()).toBe(HttpStatus.NOT_FOUND);
+    expect(runner.enqueue).not.toHaveBeenCalled();
   });
 
   it('Должен без токена объяснять, что Диск не подключён', async () => {

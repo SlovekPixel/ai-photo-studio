@@ -1,36 +1,58 @@
 import ReloadOutlined from '@ant-design/icons/es/icons/ReloadOutlined';
 import { Alert, App, Breadcrumb, Button, Card, Col, Flex, Row, Typography } from 'antd';
 import { GENERATION_WORKFLOW_TITLES, type GenerationWorkflowName } from 'constants/generations';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useLocation } from 'react-router';
 import type { GenerationJobType } from 'types/generations';
 import { readGenerationDraft } from '~/helpers/generationDraft';
+import { useIsAdmin } from '~/hooks/useIsAdmin';
+import { usePhotoSelection } from '~/hooks/usePhotoSelection';
+import { useResultsArchiveDownload } from '~/hooks/useRunArchiveDownload';
 import { useAuthStore } from '~/pages/(auth)/_store';
 import { Link } from '~/router/router';
-import { GenerationResultsModal } from './_components/GenerationResultsModal';
+import { useStorageUsageStore } from '~/stores/storageUsageStore';
+import { createResultsArchiveTicket, deleteGenerationResult, rerunGenerationTasks } from './_api';
 import { JobProgress } from './_components/JobProgress';
-import { JobsList } from './_components/JobsList';
+import { ResultDetailsModal } from './_components/ResultDetailsModal';
+import { ResultsStrip } from './_components/ResultsStrip';
+import { ResultsToolbar } from './_components/ResultsToolbar';
 import { ServiceStatus } from './_components/ServiceStatus';
 import { WorkflowForm } from './_components/WorkflowForm';
 import { WorkflowModel } from './_components/WorkflowModel';
 import { isJobActive } from './_helpers/applyJobEvent';
+import { type FeedTileType, isTileSelectable, toFeedTiles } from './_helpers/resultsFeed';
 import { useGenerationJobs } from './_hooks/useGenerationJobs';
 import { useGenerationsStatus } from './_hooks/useGenerationsStatus';
 import { usePhotoSetOptions } from './_hooks/usePhotoSetOptions';
+import { useResultsFeed } from './_hooks/useResultsFeed';
+
+const queuedMessage = (job: GenerationJobType, started: string) =>
+  job.status === 'queued' && job.queuePosition !== null && job.queuePosition > 1
+    ? `${started} в очереди: место ${job.queuePosition}`
+    : `${started} запущена`;
 
 /** Страница сценария: открывается из бургер-меню, на ней — только его настройки и ход генераций. */
 export const GenerationPage = ({ workflow }: { workflow: GenerationWorkflowName }) => {
   const { message } = App.useApp();
   const login = useAuthStore((state) => state.user?.login);
+  const isAdmin = useIsAdmin();
+  const setUsage = useStorageUsageStore((state) => state.setUsage);
   const status = useGenerationsStatus();
-  const { jobs, loading, refresh, upsert } = useGenerationJobs();
+  const { jobs, upsert } = useGenerationJobs();
+  const feed = useResultsFeed(workflow);
   const photoSets = usePhotoSetOptions();
   // фото, отправленные из галереи, — в state навигации
   const location = useLocation();
   const draft = readGenerationDraft(location.state, workflow);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  // генерация, чьи результаты открыты в окне
-  const [resultsJobId, setResultsJobId] = useState<string | null>(null);
+  // открытая в окне задача: из свежей ленты — идущая обновляется прямо в окне
+  const [openedTileId, setOpenedTileId] = useState<string | null>(null);
+
+  const tiles = useMemo(() => toFeedTiles(feed.jobs), [feed.jobs]);
+  const selectable = useMemo(() => tiles.filter(isTileSelectable), [tiles]);
+  const selection = usePhotoSelection(workflow, selectable);
+  const archive = useResultsArchiveDownload(createResultsArchiveTicket);
+  const openedTile = tiles.find(({ id }) => id === openedTileId) ?? null;
 
   // у пользователя одна генерация в очереди или в работе — как и проверяет бэкенд
   const ownActiveJob = jobs.find((job) => job.ownerLogin === login && isJobActive(job.status));
@@ -40,15 +62,46 @@ export const GenerationPage = ({ workflow }: { workflow: GenerationWorkflowName 
   const apiKeyMissing = status.status?.apiKeyConfigured === false;
   const queueUnavailable = status.status?.queueAvailable === false;
 
-  const handleStarted = (job: GenerationJobType) => {
+  /** Новая генерация — в «Ход генерации» и, если она этого сценария, в ленту. */
+  const follow = (job: GenerationJobType) => {
     upsert(job);
     setSelectedId(job.id);
-    void message.success(
-      job.status === 'queued' && job.queuePosition !== null && job.queuePosition > 1
-        ? `Генерация в очереди: место ${job.queuePosition}`
-        : 'Генерация запущена',
-    );
+    feed.reload();
   };
+
+  const handleStarted = (job: GenerationJobType) => {
+    follow(job);
+    void message.success(queuedMessage(job, 'Генерация'));
+  };
+
+  /** Перегенерация задач одной генерации — новая генерация в очереди, её результаты лягут рядом с прежними. */
+  const handleRerun = async (picked: FeedTileType[], prompt: string) => {
+    const rerun = await rerunGenerationTasks(picked[0]!.job.id, {
+      itemIndexes: picked.map(({ index }) => index),
+      prompt,
+    });
+
+    follow(rerun);
+    selection.clear();
+    setOpenedTileId(null);
+    void message.success(queuedMessage(rerun, 'Перегенерация'));
+  };
+
+  const handleDelete = async (picked: FeedTileType[]) => {
+    for (const { job, fileId } of picked) {
+      const { usage } = await deleteGenerationResult(job.id, fileId!);
+
+      feed.markDeleted(job.id, new Set([fileId!]));
+      // шкала в шапке видит освободившееся место сразу
+      setUsage(usage);
+    }
+
+    selection.clear();
+    void message.success(`Удалено результатов: ${picked.length}`);
+  };
+
+  // пользователю — свои генерации, администратору — всех
+  const feedTitle = isAdmin ? 'Последние генерации' : 'Мои последние генерации';
 
   return (
     <>
@@ -95,30 +148,38 @@ export const GenerationPage = ({ workflow }: { workflow: GenerationWorkflowName 
                 <JobProgress jobId={shownJobId} onChange={upsert} />
               </Card>
               <Card
-                title="Мои последние генерации"
+                title={feedTitle}
                 role="region"
-                aria-label="Мои последние генерации"
+                aria-label={feedTitle}
                 extra={
                   <Flex align="center" gap="small">
                     <Link to="/generations/history">Вся история</Link>
                     <Button
                       type="text"
                       icon={<ReloadOutlined />}
-                      aria-label="Обновить список генераций"
-                      loading={loading}
-                      onClick={refresh}
+                      aria-label="Обновить ленту"
+                      loading={feed.loading}
+                      onClick={feed.reload}
                     />
                   </Flex>
                 }
               >
-                <JobsList
-                  jobs={jobs}
-                  loading={loading}
-                  selectedId={shownJobId}
-                  onSelect={(id) => {
-                    setSelectedId(id);
-                    setResultsJobId(id);
-                  }}
+                {selection.selected.length > 0 ? (
+                  <ResultsToolbar
+                    selected={selection.selected}
+                    downloading={archive.downloading}
+                    onClear={selection.clear}
+                    onRerun={handleRerun}
+                    onDownload={archive.download}
+                    onDelete={handleDelete}
+                  />
+                ) : null}
+                <ResultsStrip
+                  jobs={feed.jobs}
+                  tiles={tiles}
+                  loading={feed.loading}
+                  selection={selection}
+                  onOpen={(tile) => setOpenedTileId(tile.id)}
                 />
               </Card>
             </Flex>
@@ -126,7 +187,11 @@ export const GenerationPage = ({ workflow }: { workflow: GenerationWorkflowName 
         </Row>
       </Flex>
 
-      <GenerationResultsModal jobId={resultsJobId} onClose={() => setResultsJobId(null)} />
+      <ResultDetailsModal
+        tile={openedTile}
+        onClose={() => setOpenedTileId(null)}
+        onRerun={(tile, prompt) => handleRerun([tile], prompt)}
+      />
     </>
   );
 };

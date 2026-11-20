@@ -17,6 +17,24 @@ export type CreateArchiveTicketType = (
 export const toRunArchiveUrl = (setId: string, runId: string, ticket: string): string =>
   `${PREFIX_URL}/photo-sets/${setId}/runs/${runId}/archive?ticket=${encodeURIComponent(ticket)}`;
 
+/** Ссылка на ZIP выбранных результатов разных генераций — по одноразовому пропуску. */
+export const toResultsArchiveUrl = (ticket: string): string =>
+  `${PREFIX_URL}/results/archive?ticket=${encodeURIComponent(ticket)}`;
+
+/** Выбранные результаты любых генераций одним ZIP: у каждой генерации своя папка, из одной — как её архив. */
+export const useResultsArchiveDownload = (
+  createTicket: (fileIds: string[]) => Promise<ResultRunArchiveTicketType>,
+) => {
+  const { run, loading } = useRequest(
+    async (fileIds: string[]) =>
+      startDownload(toResultsArchiveUrl((await createTicket(fileIds)).ticket)),
+    // текст ошибки уже показан глобальным toast из apiInstance
+    { manual: true, onError: () => undefined },
+  );
+
+  return { download: run, downloading: loading };
+};
+
 /**
  * ZIP с результатами генерации — всеми или выбранными. Пропуск берётся обычным запросом — с access-токеном
  * и его обновлением, а сам архив браузер качает по ссылке: на гигабайтах он не копится в памяти страницы.

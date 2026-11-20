@@ -57,7 +57,7 @@ export class GetResultRunArchiveUseCase {
 
   async execute(setId: string, runId: string, ticket: string): Promise<ResultRunArchiveType> {
     const grant = await this.tickets.consume(ticket);
-    if (!grant || grant.setId !== setId || grant.runId !== runId)
+    if (!grant || grant.scope !== 'run' || grant.setId !== setId || grant.runId !== runId)
       throw createArchiveTicketInvalidError();
 
     const [set, run, allFiles] = await Promise.all([

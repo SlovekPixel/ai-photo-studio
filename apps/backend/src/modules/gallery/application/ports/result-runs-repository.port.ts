@@ -28,6 +28,8 @@ export interface IResultRunsRepositoryPort {
   /** Результаты по пути внутри папки (сравнение по кодам символов). */
   findFiles(runId: string): Promise<ResultFileRecordType[]>;
   findFile(runId: string, fileId: string): Promise<ResultFileRecordType | null>;
+  /** Результаты по ID из любых генераций; несуществующие пропускаются. По генерации, затем по пути. */
+  findFilesByIds(fileIds: readonly string[]): Promise<ResultFileRecordType[]>;
   /** Ключи изображений формы папки: они лежат не в папке набора, удалять их нужно по одному. */
   findInputKeys(runId: string): Promise<string[]>;
   /** То же для всех папок набора — когда удаляют набор. */

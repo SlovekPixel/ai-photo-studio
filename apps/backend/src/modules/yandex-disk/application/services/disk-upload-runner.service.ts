@@ -10,7 +10,6 @@ import {
   FILE_STORAGE_PORT,
   type IFileStoragePort,
 } from '~/core/storage/application/ports/file-storage.port';
-import { PickResultRunFilesUseCase } from '~/modules/gallery/application/use-cases/pick-result-run-files.use-case';
 import type { ResultFileRecordType } from '~/modules/gallery/domain/types/result-run.type';
 import {
   FILES_CONCURRENCY,
@@ -34,6 +33,7 @@ import {
   YANDEX_DISK_PORT,
 } from '~/modules/yandex-disk/application/ports/yandex-disk.port';
 import { DiskFolders } from '~/modules/yandex-disk/application/services/disk-folders';
+import { DiskUploadFilesService } from '~/modules/yandex-disk/application/services/disk-upload-files.service';
 import { DiskError } from '~/modules/yandex-disk/domain/errors/disk.error';
 import {
   pickFreeName,
@@ -85,7 +85,7 @@ export class DiskUploadRunnerService implements OnModuleInit, OnModuleDestroy {
     private readonly disk: IYandexDiskPort,
     @Inject(FILE_STORAGE_PORT)
     private readonly storage: IFileStoragePort,
-    private readonly pickFiles: PickResultRunFilesUseCase,
+    private readonly uploadFiles: DiskUploadFilesService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -149,11 +149,7 @@ export class DiskUploadRunnerService implements OnModuleInit, OnModuleDestroy {
 
     try {
       // генерацию или выбранные результаты могли удалить, пока выгрузка ждала очереди
-      const { files, missingIds } = await this.pickFiles.execute(
-        upload.setId,
-        upload.runId,
-        upload.fileIds,
-      );
+      const { files, missingIds } = await this.uploadFiles.pick(upload);
       if (missingIds.length > 0)
         await this.uploads.addProgress(
           upload.id,

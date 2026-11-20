@@ -17,8 +17,9 @@ export interface DiskUploadRecordType {
   /** Кто выгружает: ход видят только у своих выгрузок. */
   ownerId: string;
   ownerLogin: string;
-  setId: string;
-  runId: string;
+  /** Генерация, из которой выгрузка; null — выбранные результаты разных генераций (fileIds). */
+  setId: string | null;
+  runId: string | null;
   /** Выбранные результаты; null — все результаты генерации. */
   fileIds: string[] | null;
   /** Папка внутри ai_photo_studio/ — как её назвали на сайте. */

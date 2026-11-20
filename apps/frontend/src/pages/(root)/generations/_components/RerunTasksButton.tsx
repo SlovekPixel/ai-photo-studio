@@ -1,8 +1,8 @@
 import RedoOutlined from '@ant-design/icons/es/icons/RedoOutlined';
 import { useRequest } from 'ahooks';
-import { Button, Form, Input, Modal, Typography } from 'antd';
+import { Button, Form, Input, Modal, Tooltip, Typography } from 'antd';
 import { useState } from 'react';
-import { promptRules } from '../../_constants';
+import { promptRules } from '../_constants';
 
 interface RerunTasksButtonProps {
   /** Сколько задач выбрано. */
@@ -10,6 +10,9 @@ interface RerunTasksButtonProps {
   /** Промпт, с которым задачи выполнялись: с него начинается правка. */
   prompt: string;
   disabled: boolean;
+  /** Почему перезапустить нельзя — в подсказке у неактивной кнопки. */
+  disabledReason?: string | null;
+  label?: string;
   onRerun: (prompt: string) => Promise<void>;
 }
 
@@ -21,7 +24,14 @@ interface FormValuesType {
  * Перезапуск выбранных задач с другим промптом — одной генерацией. Модель, изображения и настройки —
  * те же, менять можно только промпт. Результаты лягут в папку этой генерации рядом с прежними.
  */
-export const RerunTasksButton = ({ count, prompt, disabled, onRerun }: RerunTasksButtonProps) => {
+export const RerunTasksButton = ({
+  count,
+  prompt,
+  disabled,
+  disabledReason,
+  label = 'Перезапустить с новым промптом',
+  onRerun,
+}: RerunTasksButtonProps) => {
   const [open, setOpen] = useState(false);
 
   const { run: rerun, loading } = useRequest(
@@ -35,18 +45,22 @@ export const RerunTasksButton = ({ count, prompt, disabled, onRerun }: RerunTask
 
   return (
     <>
-      {/* главное действие над выбранными — выделено */}
-      <Button
-        type="primary"
-        icon={<RedoOutlined />}
-        disabled={disabled}
-        onClick={() => setOpen(true)}
-      >
-        Перезапустить с новым промптом
-      </Button>
+      {/* главное действие над выбранными — выделено; у неактивной подсказку держит обёртка */}
+      <Tooltip title={disabled ? disabledReason : undefined}>
+        <span>
+          <Button
+            type="primary"
+            icon={<RedoOutlined />}
+            disabled={disabled}
+            onClick={() => setOpen(true)}
+          >
+            {label}
+          </Button>
+        </span>
+      </Tooltip>
 
       <Modal
-        title="Перезапустить с новым промптом"
+        title={label}
         open={open}
         okText="Перезапустить"
         cancelText="Отмена"

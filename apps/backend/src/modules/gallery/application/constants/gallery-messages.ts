@@ -52,6 +52,8 @@ export const GALLERY_MESSAGES = {
   notRunManager: 'Удалять результаты генерации может её автор или администратор',
   resultFileNotFound: 'Результат не найден',
   runEmpty: 'В этой генерации нет результатов',
+  pickedResultsGone: 'Выбранных результатов уже нет',
+  pickedResultsGoneDetails: 'Их удалили, пока ссылка на архив шла до браузера',
   archiveTicketInvalid: 'Ссылка на скачивание недействительна',
   archiveTicketInvalidDetails: 'Она одноразовая и живёт минуту — запросите архив ещё раз',
   resultsSetGone: 'Набор для результатов удалён',

@@ -169,6 +169,21 @@ export const createResultRunArchiveTicketSchema = z.object({
     .meta({ title: 'Только эти результаты', description: 'Нет — все результаты генерации' }),
 });
 
+/** Выбранные результаты любых генераций — одним архивом. */
+export const createResultsArchiveTicketSchema = z.object({
+  fileIds: z
+    .array(z.uuid('Некорректный ID результата'))
+    .min(1, 'Не выбрано ни одного результата')
+    .max(
+      RESULT_ARCHIVE_MAX_PICKED_FILES,
+      `В архиве — не больше ${RESULT_ARCHIVE_MAX_PICKED_FILES} результатов`,
+    )
+    .meta({
+      title: 'Какие результаты',
+      description: 'Из одной генерации или из разных — у каждой генерации своя папка в архиве',
+    }),
+});
+
 export const resultRunArchiveTicketSchema = z.object({
   ticket: z.string().meta({
     title: 'Пропуск на скачивание',

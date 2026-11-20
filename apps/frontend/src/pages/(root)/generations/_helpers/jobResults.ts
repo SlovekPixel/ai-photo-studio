@@ -1,10 +1,5 @@
 import { GENERATION_WORKFLOW_TITLES } from 'constants/generations';
-import type {
-  GenerationJobSummaryType,
-  GenerationJobType,
-  GenerationSourceType,
-} from 'types/generations';
-import type { SelectablePhotoType } from '~/hooks/usePhotoSelection';
+import type { GenerationJobSummaryType, GenerationSourceType } from 'types/generations';
 
 /** Как генерацию узнают: по её названию; у старых, без названия, — по сценарию. */
 export const jobTitleOf = (job: Pick<GenerationJobSummaryType, 'name' | 'workflow'>): string =>
@@ -23,9 +18,3 @@ export const toSourcePath = (jobId: string, source: GenerationSourceType): strin
 /** Результат лежит в папке генерации в наборе галереи; у перезапуска задачи — в папке исходной. */
 export const toResultPath = (job: Pick<GenerationJobSummaryType, 'results'>, fileId: string) =>
   `photo-sets/${job.results.setId}/runs/${job.results.runId}/files/${fileId}`;
-
-/** Сохранённые результаты генерации — в порядке задач; у перезапуска — только его собственный. */
-export const resultPhotosOf = (job: Pick<GenerationJobType, 'items'>): SelectablePhotoType[] =>
-  job.items.flatMap(({ result }) =>
-    result?.fileId ? [{ id: result.fileId, name: result.name }] : [],
-  );

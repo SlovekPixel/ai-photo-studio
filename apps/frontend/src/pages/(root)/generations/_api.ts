@@ -55,6 +55,10 @@ const FILE_TIMEOUT_MS = 2 * 60_000;
 export const getGenerationJobs = async (query: GenerationJobsQueryType) =>
   api.get('generations/jobs', { searchParams: query }).json<GenerationJobsPageType>();
 
+/** Генерация целиком: задачи с входом и результатом. */
+export const getGenerationJob = async (id: string) =>
+  api.get(`generations/jobs/${id}`).json<GenerationJobType>();
+
 export const stopGenerationJob = async (id: string) =>
   api.post(`generations/jobs/${id}/stop`).json<GenerationJobType>();
 
@@ -77,6 +81,10 @@ export const createRunArchiveTicket = async (setId: string, runId: string, fileI
   api
     .post(`photo-sets/${setId}/runs/${runId}/archive-ticket`, { json: { fileIds } })
     .json<ResultRunArchiveTicketType>();
+
+/** Пропуск на один архив выбранных результатов разных генераций — например, из ленты последних. */
+export const createResultsArchiveTicket = async (fileIds: string[]) =>
+  api.post('results/archive-ticket', { json: { fileIds } }).json<ResultRunArchiveTicketType>();
 
 /** Один результат: из папки генерации в наборе, а в истории задача остаётся с пометкой «удалён». */
 export const deleteGenerationResult = async (id: string, fileId: string) =>

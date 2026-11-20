@@ -41,7 +41,7 @@ export class CreateResultRunArchiveTicketUseCase {
     const expiresAt = new Date(Date.now() + ARCHIVE_TICKET_TTL_MS);
     await this.tickets.save(
       ticket,
-      { setId, runId, login: user.login, fileIds: fileIds && [...new Set(fileIds)] },
+      { scope: 'run', setId, runId, login: user.login, fileIds: fileIds && [...new Set(fileIds)] },
       expiresAt,
     );
 

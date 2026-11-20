@@ -31,6 +31,10 @@ interface LazyPhotoProps {
   selection?: LazyPhotoSelectionType;
   /** Высота не больше — чтобы крупное фото целиком помещалось на экране. */
   maxHeight?: CSSProperties['maxHeight'];
+  /** Клик открывает своё окно вместо просмотра на весь экран — и у фото, и у заглушки. */
+  onOpen?: () => void;
+  /** Маленькая плитка ленты: заглушка без полей. */
+  compact?: boolean;
 }
 
 const IMAGE_STYLES = {
@@ -49,9 +53,9 @@ const Frame = styled.div`
   overflow: hidden;
 `;
 
-const PlaceholderBox = styled.div`
+const PlaceholderBox = styled.div<{ $compact: boolean }>`
   max-width: 100%;
-  padding: 16px;
+  padding: ${({ $compact }) => ($compact ? '4px' : '16px')};
   text-align: center;
 `;
 
@@ -88,6 +92,8 @@ export const LazyPhoto = ({
   failedText = 'Не загрузилось',
   selection,
   maxHeight,
+  onOpen,
+  compact = false,
 }: LazyPhotoProps) => {
   const { token } = theme.useToken();
   const frameRef = useRef<HTMLDivElement>(null);
@@ -97,10 +103,15 @@ export const LazyPhoto = ({
   const selecting = selection?.active ?? false;
 
   const renderContent = () => {
-    if (!path) return <PlaceholderBox>{placeholder}</PlaceholderBox>;
+    if (!path) return <PlaceholderBox $compact={compact}>{placeholder}</PlaceholderBox>;
     if (url)
       return (
-        <Image src={url} alt={alt} styles={IMAGE_STYLES} preview={selecting ? false : PREVIEW} />
+        <Image
+          src={url}
+          alt={alt}
+          styles={IMAGE_STYLES}
+          preview={selecting || onOpen ? false : PREVIEW}
+        />
       );
     if (failed) return <Typography.Text type="secondary">{failedText}</Typography.Text>;
 
@@ -116,9 +127,24 @@ export const LazyPhoto = ({
         borderRadius: token.borderRadiusLG,
         outline: selection?.selected ? `3px solid ${token.colorPrimary}` : undefined,
         outlineOffset: -3,
-        cursor: selecting ? 'pointer' : undefined,
+        cursor: selecting || onOpen ? 'pointer' : undefined,
       }}
-      onClick={selecting ? selection?.onToggle : undefined}
+      // своё окно открывается всегда; иначе, пока что-то выбрано, клик выбирает
+      onClick={onOpen ?? (selecting ? selection?.onToggle : undefined)}
+      {...(onOpen
+        ? {
+            role: 'button',
+            tabIndex: 0,
+            'aria-label': `Открыть «${alt}»`,
+            onKeyDown: (event: React.KeyboardEvent) => {
+              if (
+                event.target === event.currentTarget &&
+                (event.key === 'Enter' || event.key === ' ')
+              )
+                onOpen();
+            },
+          }
+        : {})}
     >
       {renderContent()}
       {selection ? (

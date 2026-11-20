@@ -30,6 +30,9 @@ import { GetResultRunArchiveUseCase } from '~/modules/gallery/application/use-ca
 import { GetStorageUsageUseCase } from '~/modules/gallery/application/use-cases/get-storage-usage.use-case';
 import { GetResultRunUseCase } from '~/modules/gallery/application/use-cases/get-result-run.use-case';
 import { PickResultRunFilesUseCase } from '~/modules/gallery/application/use-cases/pick-result-run-files.use-case';
+import { PickResultFilesUseCase } from '~/modules/gallery/application/use-cases/pick-result-files.use-case';
+import { CreateResultsArchiveTicketUseCase } from '~/modules/gallery/application/use-cases/create-results-archive-ticket.use-case';
+import { GetResultsArchiveUseCase } from '~/modules/gallery/application/use-cases/get-results-archive.use-case';
 import { ManageCategoriesUseCase } from '~/modules/gallery/application/use-cases/manage-categories.use-case';
 import { RenamePhotoSetUseCase } from '~/modules/gallery/application/use-cases/rename-photo-set.use-case';
 import { SaveResultFileUseCase } from '~/modules/gallery/application/use-cases/save-result-file.use-case';
@@ -41,6 +44,7 @@ import { SqliteResultRunsRepositoryAdapter } from '~/modules/gallery/infrastruct
 import { YazlZipArchiveAdapter } from '~/modules/gallery/infrastructure/adapters/yazl-zip-archive.adapter';
 import { PhotoSetCategoriesController } from '~/modules/gallery/presentation/http/photo-set-categories.controller';
 import { PhotoSetsController } from '~/modules/gallery/presentation/http/photo-sets.controller';
+import { ResultsArchiveController } from '~/modules/gallery/presentation/http/results-archive.controller';
 
 /**
  * Галерея: дерево папок — раздел (фото товара или контент WB) → общие подкатегории → наборы;
@@ -51,7 +55,7 @@ import { PhotoSetsController } from '~/modules/gallery/presentation/http/photo-s
  */
 @Module({
   imports: [DatabaseModule, StorageModule, RateLimitModule, RedisModule],
-  controllers: [PhotoSetsController, PhotoSetCategoriesController],
+  controllers: [PhotoSetsController, PhotoSetCategoriesController, ResultsArchiveController],
   providers: [
     GetPhotoSetsUseCase,
     GetStorageUsageUseCase,
@@ -68,8 +72,11 @@ import { PhotoSetsController } from '~/modules/gallery/presentation/http/photo-s
     GetResultFileUseCase,
     DeleteResultFileUseCase,
     PickResultRunFilesUseCase,
+    PickResultFilesUseCase,
     CreateResultRunArchiveTicketUseCase,
     GetResultRunArchiveUseCase,
+    CreateResultsArchiveTicketUseCase,
+    GetResultsArchiveUseCase,
     GetPhotoSetSourcesUseCase,
     GetResultRunFileNamesUseCase,
     CreateResultRunUseCase,
@@ -100,8 +107,9 @@ import { PhotoSetsController } from '~/modules/gallery/presentation/http/photo-s
     // перезапуск задачи кладёт новый результат в папку той же генерации под свободным именем
     GetResultRunFileNamesUseCase,
     DeleteRunFilesUseCase,
-    // modules/yandex-disk выгружает результаты — те же, что ушли бы в архив
+    // modules/yandex-disk выгружает результаты — те же, что ушли бы в архив: одной генерации или разных
     PickResultRunFilesUseCase,
+    PickResultFilesUseCase,
   ],
 })
 export class GalleryModule {}

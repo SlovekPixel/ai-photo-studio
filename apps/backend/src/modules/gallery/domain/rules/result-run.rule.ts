@@ -26,7 +26,17 @@ export const toResultRunArchiveName = (
   runName: string | null,
   setName: string,
   folder: string,
-): string => `${(runName && toStoredPhotoName(runName)) || `${setName}_${folder}`}.zip`;
+): string => `${toResultRunLabel(runName, setName, folder)}.zip`;
+
+/** Имя архива из результатов нескольких генераций. */
+export const RESULTS_ARCHIVE_NAME = 'Результаты генераций.zip';
+
+/**
+ * Папка генерации в архиве из разных генераций — по её названию; у старых, без названия, — набор и папка.
+ * Как и имя архива, очищена до допустимого имени файла.
+ */
+export const toResultRunLabel = (runName: string | null, setName: string, folder: string): string =>
+  (runName && toStoredPhotoName(runName)) || toStoredPhotoName(`${setName}_${folder}`);
 
 /**
  * Путь результата внутри папки генерации — каждая часть годится в имя файла.

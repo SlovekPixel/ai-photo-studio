@@ -15,7 +15,7 @@ import { ITEM_STATUS_META } from '../../_constants';
 import { jobTitleOf, toResultPath, toSourcePath } from '../../_helpers/jobResults';
 import { loadFileQuietly } from '../../_helpers/loadFileQuietly';
 import { type NumberedItemType, numberItems } from '../_helpers/historyItems';
-import { RerunTasksButton } from './RerunTasksButton';
+import { RerunTasksButton } from '../../_components/RerunTasksButton';
 
 interface ResultsFeedProps {
   job: GenerationJobType;

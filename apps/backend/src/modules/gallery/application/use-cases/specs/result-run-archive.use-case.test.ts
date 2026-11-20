@@ -63,7 +63,13 @@ const resultFile = (name: string, size: number): ResultFileRecordType => ({
   createdAt: new Date('2026-11-01T14:06:00.000Z'),
 });
 
-const GRANT = { setId: SET.id, runId: RUN.id, login: 'maria', fileIds: null };
+const GRANT = {
+  scope: 'run' as const,
+  setId: SET.id,
+  runId: RUN.id,
+  login: 'maria',
+  fileIds: null as string[] | null,
+};
 
 const caught = (promise: Promise<unknown>) =>
   promise.then(

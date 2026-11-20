@@ -10,8 +10,9 @@ import { selectHasActiveUpload, useDiskUploadsStore } from '~/stores/diskUploads
 import { DISK_FOLDER_RULES } from './diskFolderRules';
 
 interface DiskUploadButtonProps {
-  setId: string;
-  runId: string;
+  /** Генерация; без неё — выбранные результаты разных генераций (fileIds). */
+  setId?: string;
+  runId?: string;
   /** Выбранные результаты; нет — все результаты генерации. */
   fileIds?: string[];
   /** Сколько фото уйдёт на Диск. */
@@ -21,6 +22,7 @@ interface DiskUploadButtonProps {
   disabled?: boolean;
   /** Подсказка к кнопке — например, что уйдут все результаты. */
   tooltip?: string;
+  label?: string;
 }
 
 interface FormValuesType {
@@ -44,6 +46,7 @@ export const DiskUploadButton = ({
   defaultFolder,
   disabled = false,
   tooltip,
+  label = 'Выгрузить на Яндекс Диск',
 }: DiskUploadButtonProps) => {
   const status = useYandexDiskStatus();
   const isAdmin = useIsAdmin();
@@ -77,7 +80,7 @@ export const DiskUploadButton = ({
       disabled={disabled || blocked !== null}
       onClick={() => setOpen(true)}
     >
-      Выгрузить на Яндекс Диск
+      {label}
     </Button>
   );
 

@@ -107,6 +107,7 @@ export class SqliteResultRunsRepositoryAdapter implements IResultRunsRepositoryP
   private readonly selectByIdStatement: StatementSync;
   private readonly selectFilesStatement: StatementSync;
   private readonly selectFileStatement: StatementSync;
+  private readonly selectFilesByIdsStatement: StatementSync;
   private readonly selectFileByNameStatement: StatementSync;
   private readonly selectInputKeysStatement: StatementSync;
   private readonly selectInputKeysBySetStatement: StatementSync;
@@ -139,6 +140,12 @@ export class SqliteResultRunsRepositoryAdapter implements IResultRunsRepositoryP
     this.selectFileStatement = database.prepare(
       "SELECT * FROM result_files WHERE run_id = :runId AND id = :id AND kind = 'result'",
     );
+    // список ID — одним JSON-параметром: их до 10 000, столько плейсхолдеров не собрать
+    this.selectFilesByIdsStatement = database.prepare(`
+      SELECT * FROM result_files
+      WHERE kind = 'result' AND id IN (SELECT value FROM json_each(:ids))
+      ORDER BY run_id, name
+    `);
     this.selectFileByNameStatement = database.prepare(
       'SELECT id FROM result_files WHERE run_id = :runId AND name_key = :nameKey',
     );
@@ -191,6 +198,10 @@ export class SqliteResultRunsRepositoryAdapter implements IResultRunsRepositoryP
     const row = this.selectFileStatement.get({ runId, id: fileId });
 
     return row === undefined ? null : toFile(row);
+  }
+
+  async findFilesByIds(fileIds: readonly string[]): Promise<ResultFileRecordType[]> {
+    return this.selectFilesByIdsStatement.all({ ids: JSON.stringify(fileIds) }).map(toFile);
   }
 
   async findInputKeys(runId: string): Promise<string[]> {

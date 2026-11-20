@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mock, mockReset } from 'vitest-mock-extended';
 import { SqliteDatabase } from '~/core/database/infrastructure/sqlite-database';
 import type { IFileStoragePort } from '~/core/storage/application/ports/file-storage.port';
+import type { PickResultFilesUseCase } from '~/modules/gallery/application/use-cases/pick-result-files.use-case';
 import type { PickResultRunFilesUseCase } from '~/modules/gallery/application/use-cases/pick-result-run-files.use-case';
 import type {
   ResultFileRecordType,
@@ -11,6 +12,7 @@ import type {
 } from '~/modules/gallery/domain/types/result-run.type';
 import { RETRY_DELAYS_MS } from '~/modules/yandex-disk/application/constants/disk-upload-limits';
 import { createDiskError } from '~/modules/yandex-disk/application/errors/yandex-disk-errors';
+import { DiskUploadFilesService } from '~/modules/yandex-disk/application/services/disk-upload-files.service';
 import { DiskUploadRunnerService } from '~/modules/yandex-disk/application/services/disk-upload-runner.service';
 import { SqliteDiskUploadsRepositoryAdapter } from '~/modules/yandex-disk/infrastructure/adapters/sqlite-disk-uploads-repository.adapter';
 import { InMemoryYandexDisk } from '~/modules/yandex-disk/specs/in-memory-yandex-disk';
@@ -45,6 +47,7 @@ const FOLDER = 'ai_photo_studio/Обложки';
 describe('DiskUploadRunnerService', () => {
   const storage = mock<IFileStoragePort>();
   const pickFiles = mock<PickResultRunFilesUseCase>();
+  const pickResultFiles = mock<PickResultFilesUseCase>();
   let database: SqliteDatabase;
   let uploads: SqliteDiskUploadsRepositoryAdapter;
   let disk: InMemoryYandexDisk;
@@ -91,7 +94,12 @@ describe('DiskUploadRunnerService', () => {
     database = new SqliteDatabase(createConfigStub({ DATABASE_PATH: ':memory:' }));
     uploads = new SqliteDiskUploadsRepositoryAdapter(database);
     disk = new InMemoryYandexDisk();
-    runner = new DiskUploadRunnerService(uploads, disk, storage, pickFiles);
+    runner = new DiskUploadRunnerService(
+      uploads,
+      disk,
+      storage,
+      new DiskUploadFilesService(pickFiles, pickResultFiles),
+    );
   });
 
   afterEach(async () => {
@@ -119,6 +127,38 @@ describe('DiskUploadRunnerService', () => {
     ]);
     expect(disk.files.get(`${FOLDER}/a.png`)?.toString()).toBe('a.png');
     expect(pickFiles.execute).toHaveBeenCalledWith(RUN.setId, RUN.id, null);
+  });
+
+  it('Должен выгружать выбранные результаты разных генераций в одну папку', async () => {
+    pickResultFiles.execute.mockResolvedValue({
+      runs: [
+        { run: RUN, setName: 'Осень', files: [resultFile('a.png')] },
+        {
+          run: { ...RUN, id: 'other-run' },
+          setName: 'Лето',
+          files: [{ ...resultFile('a.png'), id: 'other-a', runId: 'other-run' }],
+        },
+      ],
+      missingIds: [],
+    });
+    const created = await uploads.create({
+      ownerId: 'maria-id',
+      ownerLogin: 'maria',
+      setId: null,
+      runId: null,
+      fileIds: ['a.png-id', 'other-a'],
+      folder: 'Обложки',
+      total: 2,
+    });
+    if (created === 'owner-busy') throw new Error('занято');
+
+    runner.enqueue(created.id);
+    await runner.waitFor(created.id);
+
+    expect(await uploads.findById(created.id)).toMatchObject({ status: 'done', uploaded: 2 });
+    expect([...disk.files.keys()].sort()).toEqual([`${FOLDER}/a (1).png`, `${FOLDER}/a.png`]);
+    expect(pickResultFiles.execute).toHaveBeenCalledWith(['a.png-id', 'other-a']);
+    expect(pickFiles.execute).not.toHaveBeenCalled();
   });
 
   it('Должен класть повтор рядом с номером, ничего не перезаписывая', async () => {
