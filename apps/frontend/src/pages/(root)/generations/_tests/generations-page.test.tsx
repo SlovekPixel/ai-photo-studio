@@ -818,9 +818,8 @@ describe('Генерация изображений', () => {
       );
       const dialog = within(await screen.findByRole('dialog', { name: 'Обложки весна' }));
       expect(dialog.getByText('Обложки (GPT) · задача 1: a.png')).toBeInTheDocument();
-      expect(
-        within(dialog.getByRole('region', { name: 'Вход' })).getByText('Базовое изображение'),
-      ).toBeInTheDocument();
+      // вход и результат — одной строкой
+      expect(dialog.getByRole('region', { name: 'Вход: Базовое изображение' })).toBeInTheDocument();
       expect(
         await within(dialog.getByRole('region', { name: 'Результат' })).findByRole('img', {
           name: 'Результат: a.png',

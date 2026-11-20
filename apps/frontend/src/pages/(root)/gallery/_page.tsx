@@ -12,6 +12,7 @@ import {
   Card,
   Col,
   Dropdown,
+  Empty,
   Flex,
   type MenuProps,
   Row,
@@ -48,7 +49,6 @@ import {
   renamePhotoSet,
 } from './_api';
 import { AddPhotosButton } from './_components/AddPhotosButton';
-import { FolderTiles } from './_components/FolderTiles';
 import { FolderTree } from './_components/FolderTree';
 import { NameModal } from './_components/NameModal';
 import { SendToGenerationModal } from './_components/SendToGenerationModal';
@@ -425,7 +425,15 @@ export const GalleryPage = () => {
     if (!photoSets.ready) return <Loading />;
     if (folder.kind === 'set') return renderSet(folder.set);
 
-    return <FolderTiles folders={childrenOf(folder, categories, sets)} onOpen={open} />;
+    // папки открываются в дереве слева — здесь только фото открытого набора
+    return (
+      <Empty
+        image={Empty.PRESENTED_IMAGE_SIMPLE}
+        description={
+          childrenOf(folder, categories, sets).length === 0 ? 'Пусто' : 'Откройте папку слева'
+        }
+      />
+    );
   };
 
   const breadcrumbItems = [...ancestorsOf(folder, categories), folder].map((item, index, all) => ({
@@ -453,14 +461,14 @@ export const GalleryPage = () => {
       )}
 
       <Row gutter={[24, 24]}>
-        <Col xs={24} lg={7} xxl={5}>
+        <Col xs={24} lg={8} xxl={6}>
           {/* дерево не уезжает, пока листают длинную сетку фото */}
           <Card size="small" styles={TREE_CARD_STYLES} style={{ position: 'sticky', top: 24 }}>
             <FolderTree categories={categories} sets={sets} selected={folder} onSelect={open} />
           </Card>
         </Col>
 
-        <Col xs={24} lg={17} xxl={19}>
+        <Col xs={24} lg={16} xxl={18}>
           <Card
             title={<Breadcrumb items={breadcrumbItems} />}
             extra={renderActions()}

@@ -149,6 +149,13 @@ const renderGallery = async (path = '/gallery') => {
 /** Содержимое открытой папки — без дерева слева. */
 const folderView = () => within(screen.getByRole('region', { name: 'Папка' }));
 
+/** Дерево папок слева — вся навигация галереи. */
+const tree = () => within(screen.getByRole('tree', { name: 'Папки галереи' }));
+
+/** Папка открывается кликом в дереве — заодно раскрывается. */
+const openFolder = async (user: ReturnType<typeof userEvent.setup>, name: string) =>
+  user.click(await tree().findByText(name));
+
 // заголовок окна подтверждения antd рисует дважды — видимый и для экранного диктора
 const CONFIRM_TITLE = { selector: '.ant-modal-confirm-title' };
 
@@ -242,13 +249,13 @@ describe('Галерея', () => {
       vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(funnel, [photo('1.jpg')]));
       const { router, user } = await renderGallery();
 
-      await user.click(await folderView().findByRole('link', { name: 'Исходный контент для WB' }));
-      expect(folderView().getByRole('link', { name: 'Поло' })).toBeInTheDocument();
-      await user.click(folderView().getByRole('link', { name: 'Джинсы' }));
+      await openFolder(user, 'Исходный контент для WB');
+      expect(tree().getByText('Поло')).toBeInTheDocument();
+      await openFolder(user, 'Джинсы');
       // в подкатегории контента WB — свои папки, они есть всегда
-      expect(folderView().getByRole('link', { name: 'Обложки' })).toBeInTheDocument();
-      await user.click(folderView().getByRole('link', { name: 'Воронки' }));
-      await user.click(folderView().getByRole('link', { name: 'Лето' }));
+      expect(tree().getByText('Обложки')).toBeInTheDocument();
+      await openFolder(user, 'Воронки');
+      await openFolder(user, 'Лето');
 
       expect(await folderView().findByRole('img', { name: '1.jpg' })).toBeInTheDocument();
       expect(paramsOf(router)).toEqual({
@@ -260,7 +267,9 @@ describe('Галерея', () => {
 
       await user.click(folderView().getByRole('link', { name: 'Воронки' }));
       expect(paramsOf(router)).toEqual({ section: 'wb', category: JEANS.id, wb: 'funnels' });
-      expect(await folderView().findByRole('link', { name: 'Лето' })).toBeInTheDocument();
+      // папки открываются в дереве — справа подсказка, а не плитки
+      expect(await folderView().findByText('Откройте папку слева')).toBeInTheDocument();
+      expect(tree().getByText('Лето')).toBeInTheDocument();
     });
 
     it('Должен раскрывать в дереве путь к папке, открытой по ссылке', async () => {
@@ -281,14 +290,14 @@ describe('Галерея', () => {
       vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(readOnly, [photo('1.jpg')]));
       const { user } = await renderGallery('/gallery?section=product');
 
-      await folderView().findByRole('link', { name: 'Джинсы' });
+      await tree().findByText('Джинсы');
       expect(folderView().queryByRole('button', { name: /подкатегория/ })).not.toBeInTheDocument();
 
-      await user.click(folderView().getByRole('link', { name: 'Джинсы' }));
+      await openFolder(user, 'Джинсы');
       expect(folderView().queryByRole('button', { name: /Загрузить/ })).not.toBeInTheDocument();
       expect(folderView().queryByRole('button', { name: 'Ещё' })).not.toBeInTheDocument();
 
-      await user.click(folderView().getByRole('link', { name: 'PK-010' }));
+      await openFolder(user, 'PK-010');
       await folderView().findByRole('img', { name: '1.jpg' });
       expect(folderView().queryByRole('button', { name: /Добавить фото/ })).not.toBeInTheDocument();
       expect(folderView().queryByRole('button', { name: 'Удалить' })).not.toBeInTheDocument();
@@ -306,7 +315,7 @@ describe('Галерея', () => {
       };
       vi.mocked(galleryApi.createCategory).mockResolvedValue(shorts);
       const { user } = await renderGallery('/gallery?section=product');
-      await folderView().findByRole('link', { name: 'Джинсы' });
+      await tree().findByText('Джинсы');
       vi.mocked(galleryApi.getPhotoSets).mockResolvedValue({
         ...listOf([article]),
         categories: [JEANS, POLO, shorts],
@@ -317,13 +326,13 @@ describe('Галерея', () => {
       await user.click(screen.getByRole('button', { name: 'Создать' }));
 
       expect(galleryApi.createCategory).toHaveBeenCalledWith({ name: 'Шорты' });
-      expect(await folderView().findByRole('link', { name: 'Шорты' })).toBeInTheDocument();
+      expect(await tree().findByText('Шорты')).toBeInTheDocument();
     });
 
     it('Должен переименовывать подкатегорию', async () => {
       vi.mocked(galleryApi.renameCategory).mockResolvedValue({ ...JEANS, name: 'Брюки' });
       const { user } = await renderGallery(PRODUCT_JEANS);
-      await folderView().findByRole('link', { name: 'PK-010' });
+      await tree().findByText('PK-010');
       vi.mocked(galleryApi.getPhotoSets).mockResolvedValue({
         ...listOf([article]),
         categories: [{ ...JEANS, name: 'Брюки' }, POLO],
@@ -356,7 +365,7 @@ describe('Галерея', () => {
 
       expect(galleryApi.deleteCategory).toHaveBeenCalledWith(POLO.id);
       await waitFor(() => expect(paramsOf(router)).toEqual({ section: 'product' }));
-      expect(folderView().queryByRole('link', { name: 'Поло' })).not.toBeInTheDocument();
+      expect(tree().queryByText('Поло')).not.toBeInTheDocument();
     });
   });
 
@@ -457,8 +466,8 @@ describe('Галерея', () => {
       expect(await screen.findByText('Ни одно фото не принято')).toBeInTheDocument();
       expect(galleryApi.deletePhotoSet).toHaveBeenCalledWith(created.id);
       // снова видна подкатегория — без удалённого артикула
-      expect(await folderView().findByRole('link', { name: 'PK-010' })).toBeInTheDocument();
-      expect(folderView().queryByRole('link', { name: 'PK-012' })).not.toBeInTheDocument();
+      expect(await tree().findByText('PK-010')).toBeInTheDocument();
+      expect(tree().queryByText('PK-012')).not.toBeInTheDocument();
       expect(paramsOf(router)).toMatchObject({ section: 'product', category: JEANS.id });
     });
 
@@ -669,7 +678,7 @@ describe('Галерея', () => {
       await waitFor(() =>
         expect(paramsOf(router)).toEqual({ section: 'product', category: JEANS.id }),
       );
-      expect(folderView().queryByRole('link', { name: 'PK-010' })).not.toBeInTheDocument();
+      await waitFor(() => expect(tree().queryByText('PK-010')).not.toBeInTheDocument());
     });
   });
 

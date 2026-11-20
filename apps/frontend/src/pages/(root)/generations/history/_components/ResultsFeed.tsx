@@ -27,9 +27,9 @@ interface ResultsFeedProps {
 
 // у генерации — до тысяч задач: строки дорисовываются по мере прокрутки
 const ROWS_PAGE_SIZE = 10;
-// пара «вход → результат» целиком помещается на экране
-const PHOTO_MAX_HEIGHT = '80vh';
-const COLUMN_MAX_WIDTH = 640;
+// пара «вход → результат» — небольшими фото: на экране сразу несколько задач
+const PHOTO_MAX_HEIGHT = '260px';
+const COLUMN_MAX_WIDTH = 200;
 
 const rowMaxWidth = (inputs: number) => `${(inputs + 1) * COLUMN_MAX_WIDTH}px`;
 
@@ -45,8 +45,8 @@ const PairRow = styled.div<{ $inputs: number }>`
 
 const SharedInputs = styled.div`
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 280px));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 160px));
+  gap: 12px;
 `;
 
 /** Что вместо результата: удалён, не получился, не запускался или ещё не готов. */

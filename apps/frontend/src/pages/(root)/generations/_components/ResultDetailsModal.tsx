@@ -5,14 +5,15 @@ import EyeOutlined from '@ant-design/icons/es/icons/EyeOutlined';
 import ExportOutlined from '@ant-design/icons/es/icons/ExportOutlined';
 import RedoOutlined from '@ant-design/icons/es/icons/RedoOutlined';
 import { useRequest } from 'ahooks';
-import { App, Button, Col, Flex, Input, Modal, Row, Spin, Tooltip, Typography } from 'antd';
+import { App, Button, Flex, Input, Modal, Spin, Tooltip, Typography } from 'antd';
 import {
   GENERATION_INPUT_TITLES,
   GENERATION_PROMPT_WORKFLOWS,
   GENERATION_WORKFLOW_TITLES,
   PROMPT_MAX_LENGTH,
 } from 'constants/generations';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
+import styled from 'styled-components';
 import { LazyPhoto } from '~/components/photos/LazyPhoto';
 import { saveBlob } from '~/helpers/saveBlob';
 import { Link } from '~/router/router';
@@ -29,7 +30,27 @@ interface ResultDetailsModalProps {
   onRerun: (tile: FeedTileType, prompt: string) => Promise<void>;
 }
 
-const RESULT_MAX_HEIGHT = '60vh';
+// вход и результат одной строкой — каждое фото целиком, вместе с промптом и кнопками окно влезает в экран
+const PHOTO_MAX_HEIGHT = '40vh';
+
+/** Входы и результат друг за другом в одну строку, все одного размера. */
+const PhotoRow = styled.div<{ $count: number }>`
+  display: grid;
+  grid-template-columns: repeat(${({ $count }) => $count}, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+`;
+
+const Caption = ({ children, strong }: { children: ReactNode; strong?: boolean }) => (
+  <Typography.Text
+    type={strong ? undefined : 'secondary'}
+    strong={strong}
+    ellipsis={{ tooltip: children }}
+    style={{ fontSize: 12 }}
+  >
+    {children}
+  </Typography.Text>
+);
 
 /** Почему результата нет: упала, ждёт, удалён. */
 const NoResult = ({ tile }: { tile: FeedTileType }) => {
@@ -99,41 +120,42 @@ const Details = ({
         {GENERATION_WORKFLOW_TITLES[job.workflow]} · задача {index + 1}: {item.label}
       </Typography.Text>
 
-      <Row gutter={[16, 16]}>
-        <Col xs={24} md={10}>
-          <Flex vertical gap="small" role="region" aria-label="Вход">
-            <Typography.Text strong>Вход</Typography.Text>
-            {item.sources.map((source) => (
-              <Flex key={source.kind === 'photo' ? source.photoId : source.field} vertical gap={4}>
-                <LazyPhoto
-                  path={toSourcePath(job.id, source)}
-                  alt={
-                    source.kind === 'photo' ? source.name : GENERATION_INPUT_TITLES[source.field]
-                  }
-                  loadFile={loadFileQuietly}
-                  maxHeight="28vh"
-                  failedText="Фото удалено"
-                />
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  {source.kind === 'photo' ? source.name : GENERATION_INPUT_TITLES[source.field]}
-                </Typography.Text>
-              </Flex>
-            ))}
-          </Flex>
-        </Col>
-        <Col xs={24} md={14}>
-          <Flex vertical gap="small" role="region" aria-label="Результат">
-            <Typography.Text strong>Результат</Typography.Text>
-            <LazyPhoto
-              path={fileId ? toResultPath(job, fileId) : null}
-              alt={`Результат: ${item.label}`}
-              loadFile={loadFileQuietly}
-              maxHeight={RESULT_MAX_HEIGHT}
-              placeholder={<NoResult tile={tile} />}
-            />
-          </Flex>
-        </Col>
-      </Row>
+      <PhotoRow $count={item.sources.length + 1}>
+        {item.sources.map((source) => {
+          const title =
+            source.kind === 'photo' ? source.name : GENERATION_INPUT_TITLES[source.field];
+
+          return (
+            <Flex
+              key={source.kind === 'photo' ? source.photoId : source.field}
+              vertical
+              gap={4}
+              role="region"
+              aria-label={`Вход: ${title}`}
+              style={{ minWidth: 0 }}
+            >
+              <LazyPhoto
+                path={toSourcePath(job.id, source)}
+                alt={title}
+                loadFile={loadFileQuietly}
+                maxHeight={PHOTO_MAX_HEIGHT}
+                failedText="Фото удалено"
+              />
+              <Caption>{title}</Caption>
+            </Flex>
+          );
+        })}
+        <Flex vertical gap={4} role="region" aria-label="Результат" style={{ minWidth: 0 }}>
+          <LazyPhoto
+            path={fileId ? toResultPath(job, fileId) : null}
+            alt={`Результат: ${item.label}`}
+            loadFile={loadFileQuietly}
+            maxHeight={PHOTO_MAX_HEIGHT}
+            placeholder={<NoResult tile={tile} />}
+          />
+          <Caption strong>Результат</Caption>
+        </Flex>
+      </PhotoRow>
 
       {hasPrompt ? (
         <Flex vertical gap="small">

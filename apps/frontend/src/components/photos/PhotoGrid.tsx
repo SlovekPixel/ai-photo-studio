@@ -16,10 +16,11 @@ interface PhotoGridProps<T extends SelectablePhotoType> {
   emptyText?: string;
 }
 
+// небольшие плитки, как в ленте генераций: на экране сразу много фото
 const Grid = styled.div`
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
 `;
 
 const Tile = styled.figure`
@@ -29,12 +30,13 @@ const Tile = styled.figure`
 
 const Caption = styled.figcaption`
   overflow: hidden;
-  margin-top: 4px;
+  margin-top: 2px;
+  font-size: 12px;
   white-space: nowrap;
   text-overflow: ellipsis;
 `;
 
-/** Все фото сразу — сеткой крупных плиток; длинная сетка дорисовывается по мере прокрутки. */
+/** Все фото сразу — сеткой небольших плиток; длинная сетка дорисовывается по мере прокрутки. */
 export const PhotoGrid = <T extends SelectablePhotoType>({
   photos,
   pathOf,
