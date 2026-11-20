@@ -831,11 +831,12 @@ describe('Генерация изображений', () => {
         { skipErrorToast: true },
       );
 
-      // промпт: копировать, скрыть, показать
-      const prompt = dialog.getByLabelText('Промпт');
-      expect(prompt).toHaveValue('Перекрась водолазку');
+      // промпт по умолчанию скрыт — окно про фото; скопировать можно и скрытый
+      expect(dialog.queryByLabelText('Промпт')).not.toBeInTheDocument();
       await user.click(dialog.getByRole('button', { name: /Копировать/ }));
       expect(await navigator.clipboard.readText()).toBe('Перекрась водолазку');
+      await user.click(dialog.getByRole('button', { name: /Показать/ }));
+      expect(dialog.getByLabelText('Промпт')).toHaveValue('Перекрась водолазку');
       await user.click(dialog.getByRole('button', { name: /Скрыть/ }));
       expect(dialog.queryByLabelText('Промпт')).not.toBeInTheDocument();
       await user.click(dialog.getByRole('button', { name: /Показать/ }));

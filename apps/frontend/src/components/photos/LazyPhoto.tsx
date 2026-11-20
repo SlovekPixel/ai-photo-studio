@@ -37,8 +37,10 @@ interface LazyPhotoProps {
   compact?: boolean;
 }
 
+// Фото растянуто ровно по рамке и вписано в неё целиком. Высота рамки вычисляется из пропорций и maxHeight,
+// а не задана явно — «height: 100%» от неё браузер не считает, и фото выше рамки обрезалось бы снизу
 const IMAGE_STYLES = {
-  root: { width: '100%', height: '100%' },
+  root: { position: 'absolute', inset: 0, width: '100%', height: '100%' },
   image: { width: '100%', height: '100%', objectFit: 'contain' },
 } satisfies Record<string, CSSProperties>;
 // при наведении — только значок, без подписи

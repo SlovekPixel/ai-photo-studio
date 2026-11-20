@@ -31,7 +31,7 @@ interface ResultDetailsModalProps {
 }
 
 // вход и результат одной строкой — каждое фото целиком, вместе с промптом и кнопками окно влезает в экран
-const PHOTO_MAX_HEIGHT = '40vh';
+const PHOTO_MAX_HEIGHT = '34vh';
 
 /** Входы и результат друг за другом в одну строку, все одного размера. */
 const PhotoRow = styled.div<{ $count: number }>`
@@ -93,7 +93,8 @@ const Details = ({
   const { job, item, index, fileId } = tile;
   const hasPrompt = GENERATION_PROMPT_WORKFLOWS.includes(job.workflow);
   const [prompt, setPrompt] = useState(promptOf(tile));
-  const [promptHidden, setPromptHidden] = useState(false);
+  // промпт длинный — по умолчанию скрыт, чтобы окно было про фото; скопировать можно и скрытый
+  const [promptHidden, setPromptHidden] = useState(true);
   const block = rerunBlockOf([tile]) ?? (prompt.trim() ? null : 'Введите промпт');
 
   const rerun = useRequest(() => onRerun(tile, prompt.trim()), {
