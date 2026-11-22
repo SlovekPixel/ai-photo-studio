@@ -4,11 +4,17 @@ import type {
   GenerationPlanType,
   IGenerationScenario,
 } from '~/modules/generations/application/scenarios/generation-scenario.type';
-import { GptCoversScenario } from '~/modules/generations/application/scenarios/gpt-covers.scenario';
-import { GptFunnelAdaptiveScenario } from '~/modules/generations/application/scenarios/gpt-funnel-adaptive.scenario';
 import { NbpCoversScenario } from '~/modules/generations/application/scenarios/nbp-covers.scenario';
 import { NbpFunnelAdaptiveScenario } from '~/modules/generations/application/scenarios/nbp-funnel-adaptive.scenario';
 import { NbpFunnelScenario } from '~/modules/generations/application/scenarios/nbp-funnel.scenario';
+import {
+  GptCoversScenario,
+  SeedreamCoversScenario,
+} from '~/modules/generations/application/scenarios/pair-covers.scenario';
+import {
+  GptFunnelAdaptiveScenario,
+  SeedreamFunnelAdaptiveScenario,
+} from '~/modules/generations/application/scenarios/pair-funnel-adaptive.scenario';
 import { TaskRerunScenario } from '~/modules/generations/application/scenarios/task-rerun.scenario';
 import { UpscaleScenario } from '~/modules/generations/application/scenarios/upscale.scenario';
 import { isRerunInput } from '~/modules/generations/domain/rules/stored-input.rule';
@@ -35,6 +41,8 @@ export class GenerationScenariosService {
     nbpFunnel: NbpFunnelScenario,
     gptCovers: GptCoversScenario,
     gptFunnelAdaptive: GptFunnelAdaptiveScenario,
+    seedreamCovers: SeedreamCoversScenario,
+    seedreamFunnelAdaptive: SeedreamFunnelAdaptiveScenario,
     upscale: UpscaleScenario,
     private readonly rerun: TaskRerunScenario,
   ) {
@@ -44,6 +52,8 @@ export class GenerationScenariosService {
       'nbp-funnel': nbpFunnel,
       'gpt-covers': gptCovers,
       'gpt-funnel-adaptive': gptFunnelAdaptive,
+      'seedream-covers': seedreamCovers,
+      'seedream-funnel-adaptive': seedreamFunnelAdaptive,
       'seedvr2-upscale': upscale,
     };
   }

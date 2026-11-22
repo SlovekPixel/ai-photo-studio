@@ -18,14 +18,16 @@ interface WorkflowFormProps {
   onStarted: (job: GenerationJobType) => void;
 }
 
-/** Настройки сценария: у обложек и адаптива воронки формы общие для NBP и GPT. */
+/** Настройки сценария: у обложек и адаптива воронки формы общие для NBP, GPT и Seedream. */
 export const WorkflowForm = ({ workflow, ...props }: WorkflowFormProps) => {
   switch (workflow) {
     case 'nbp-covers':
     case 'gpt-covers':
+    case 'seedream-covers':
       return <CoversForm workflow={workflow} {...props} />;
     case 'nbp-funnel-adaptive':
     case 'gpt-funnel-adaptive':
+    case 'seedream-funnel-adaptive':
       return <FunnelAdaptiveForm workflow={workflow} {...props} />;
     case 'nbp-funnel':
       return <FunnelForm {...props} />;

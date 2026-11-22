@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { FunnelAdaptiveWorkflowName } from 'constants/generations';
 import type {
   GenerationPlanType,
   IGenerationScenario,
@@ -15,23 +16,24 @@ import {
 import { toPhotoSource } from '~/modules/generations/domain/rules/item-sources.rule';
 import { toUniqueResultNames } from '~/modules/generations/domain/rules/result-names.rule';
 import type { StoredInputsType } from '~/modules/generations/domain/types/generation-input.type';
-import {
-  buildGptPairWorkflow,
-  GPT_SAVE_NODE,
-} from '~/modules/generations/domain/workflows/gpt-pair.workflow';
+import { GPT_PAIR_WORKFLOW } from '~/modules/generations/domain/workflows/gpt-pair.workflow';
+import type { PairWorkflowType } from '~/modules/generations/domain/workflows/pair-workflow.type';
+import { SEEDREAM_PAIR_WORKFLOW } from '~/modules/generations/domain/workflows/seedream-pair.workflow';
+
+type PairFunnelAdaptiveWorkflowName = Exclude<FunnelAdaptiveWorkflowName, 'nbp-funnel-adaptive'>;
 
 /**
- * «Генерация адаптива воронки (GPT) Cloud»: каждое фото набора 1 с каждым фото набора 2.
- * Результаты — в results/<папка генерации>/ набора 1, в подпапках по именам его фото —
+ * Адаптив воронки моделью «пара изображений → одно»: каждое фото набора 1 (image_1) с каждым фото
+ * набора 2 (image_2). Результаты — в results/<папка генерации>/ набора 1, в подпапках по именам его фото —
  * раскладка Python-версии.
  */
-@Injectable()
-export class GptFunnelAdaptiveScenario implements IGenerationScenario<
-  StoredInputsType['gpt-funnel-adaptive']
+abstract class PairFunnelAdaptiveScenario implements IGenerationScenario<
+  StoredInputsType[PairFunnelAdaptiveWorkflowName]
 > {
-  constructor(
+  protected constructor(
     private readonly inputs: GenerationInputsService,
     private readonly cloud: CloudTaskService,
+    private readonly pair: PairWorkflowType,
   ) {}
 
   async prepare({
@@ -40,7 +42,7 @@ export class GptFunnelAdaptiveScenario implements IGenerationScenario<
     secondSetId,
     secondPhotoIds,
     prompt,
-  }: StoredInputsType['gpt-funnel-adaptive']): Promise<GenerationPlanType> {
+  }: StoredInputsType[PairFunnelAdaptiveWorkflowName]): Promise<GenerationPlanType> {
     const first = await this.inputs.requirePhotoSet(firstSetId, FIRST_SET_MESSAGES, firstPhotoIds);
     const second = await this.inputs.requirePhotoSet(
       secondSetId,
@@ -59,12 +61,12 @@ export class GptFunnelAdaptiveScenario implements IGenerationScenario<
       index,
       images: [this.cloud.photo(firstPhoto), this.cloud.photo(secondPhoto)],
       build: ([firstImageName, secondImageName]) =>
-        buildGptPairWorkflow({
+        this.pair.build({
           firstImageName: firstImageName!,
           secondImageName: secondImageName!,
           prompt,
         }),
-      saveNodeId: GPT_SAVE_NODE,
+      saveNodeId: this.pair.saveNodeId,
       resultName: resultNames[index]!,
     }));
 
@@ -78,5 +80,21 @@ export class GptFunnelAdaptiveScenario implements IGenerationScenario<
       })),
       run: (context) => this.cloud.runAll(tasks, context),
     };
+  }
+}
+
+/** «Генерация адаптива воронки (GPT) Cloud» Python-версии. */
+@Injectable()
+export class GptFunnelAdaptiveScenario extends PairFunnelAdaptiveScenario {
+  constructor(inputs: GenerationInputsService, cloud: CloudTaskService) {
+    super(inputs, cloud, GPT_PAIR_WORKFLOW);
+  }
+}
+
+/** Адаптив воронки (Seedream): то же, что у GPT, — моделью Seedream 5.5. */
+@Injectable()
+export class SeedreamFunnelAdaptiveScenario extends PairFunnelAdaptiveScenario {
+  constructor(inputs: GenerationInputsService, cloud: CloudTaskService) {
+    super(inputs, cloud, SEEDREAM_PAIR_WORKFLOW);
   }
 }

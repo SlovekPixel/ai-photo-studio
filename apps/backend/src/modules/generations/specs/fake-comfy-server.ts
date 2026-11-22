@@ -8,7 +8,7 @@ export const RESULT_BYTES = Buffer.concat([
 ]);
 
 /** Узлы сохранения всех шаблонов: GPT, SeedVR2, ветки NBP. */
-const SAVE_NODES = ['11', '91', '24', '28', '31', '34', '790', '791', '793', '795'];
+const SAVE_NODES = ['11', '4', '91', '24', '28', '31', '34', '790', '791', '793', '795'];
 
 interface ReceivedRequestType {
   method: string;

@@ -218,7 +218,8 @@ export class StartGenerationUseCase {
 
     switch (workflow) {
       case 'nbp-covers':
-      case 'gpt-covers': {
+      case 'gpt-covers':
+      case 'seedream-covers': {
         const { baseImage, baseImagePhotoId, ...fields } =
           request as GenerationRequestsType['nbp-covers'];
         const base = (await toUpload(

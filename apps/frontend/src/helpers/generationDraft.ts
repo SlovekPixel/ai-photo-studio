@@ -20,11 +20,19 @@ export const GENERATION_SLOTS: Record<GenerationWorkflowName, GenerationSlotType
     { slot: 'set', label: 'Набор' },
     { slot: 'baseImage', label: 'Базовое изображение', maxPhotos: 1 },
   ],
+  'seedream-covers': [
+    { slot: 'set', label: 'Набор' },
+    { slot: 'baseImage', label: 'Базовое изображение', maxPhotos: 1 },
+  ],
   'nbp-funnel-adaptive': [
     { slot: 'firstSet', label: 'Набор 1' },
     { slot: 'secondSet', label: 'Набор 2' },
   ],
   'gpt-funnel-adaptive': [
+    { slot: 'firstSet', label: 'Набор 1' },
+    { slot: 'secondSet', label: 'Набор 2' },
+  ],
+  'seedream-funnel-adaptive': [
     { slot: 'firstSet', label: 'Набор 1' },
     { slot: 'secondSet', label: 'Набор 2' },
   ],

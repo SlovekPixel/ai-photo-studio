@@ -83,6 +83,8 @@ describe('Перезапуск задач с другим промптом', () 
     // m2 + r2: ветка — по номеру фото набора 2 (1), а не по номеру задачи (6)
     { workflow: 'nbp-funnel-adaptive', request: adaptive, itemIndex: 6 },
     { workflow: 'gpt-funnel-adaptive', request: adaptive, itemIndex: 3 },
+    { workflow: 'seedream-covers', request: covers, itemIndex: 1 },
+    { workflow: 'seedream-funnel-adaptive', request: adaptive, itemIndex: 4 },
     {
       workflow: 'nbp-funnel',
       request: {

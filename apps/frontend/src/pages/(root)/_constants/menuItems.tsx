@@ -28,6 +28,12 @@ export type MenuItemConfig = MenuLinkConfig | MenuGroupConfig;
 
 export const MENU_ITEMS: MenuItemConfig[] = [
   {
+    // наборы фото с компьютера пользователя, общие для всех
+    path: '/gallery',
+    label: 'Галерея',
+    icon: <CameraOutlined />,
+  },
+  {
     // у каждого сценария своя страница с его настройками
     key: 'generations',
     label: 'Генерация изображений',
@@ -42,12 +48,6 @@ export const MENU_ITEMS: MenuItemConfig[] = [
     path: '/generations/history',
     label: 'История генераций',
     icon: <HistoryOutlined />,
-  },
-  {
-    // наборы фото с компьютера пользователя, общие для всех
-    path: '/gallery',
-    label: 'Галерея',
-    icon: <CameraOutlined />,
   },
   {
     // фирменный логотип на все фото папки; результаты — «архивами», пока их не удалят

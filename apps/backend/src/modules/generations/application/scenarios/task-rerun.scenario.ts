@@ -16,10 +16,7 @@ import { nbpBranchOf } from '~/modules/generations/domain/rules/comfy-workflow.r
 import { toRerunResultName } from '~/modules/generations/domain/rules/result-names.rule';
 import type { ComfyWorkflowType } from '~/modules/generations/domain/types/comfy.type';
 import type { RerunInputType } from '~/modules/generations/domain/types/generation-input.type';
-import {
-  buildGptPairWorkflow,
-  GPT_SAVE_NODE,
-} from '~/modules/generations/domain/workflows/gpt-pair.workflow';
+import { GPT_PAIR_WORKFLOW } from '~/modules/generations/domain/workflows/gpt-pair.workflow';
 import {
   buildNbpCoversWorkflow,
   nbpCoversSaveNode,
@@ -32,6 +29,8 @@ import {
   buildNbpFunnelWorkflow,
   nbpFunnelSaveNode,
 } from '~/modules/generations/domain/workflows/nbp-funnel.workflow';
+import type { PairWorkflowType } from '~/modules/generations/domain/workflows/pair-workflow.type';
+import { SEEDREAM_PAIR_WORKFLOW } from '~/modules/generations/domain/workflows/seedream-pair.workflow';
 import { ErrorWithDetails } from '~/shared/errors/error-with-details';
 
 /** Как сценарий собирает задачу: изображения — в порядке её входа, ветка — по номеру задачи. */
@@ -40,14 +39,15 @@ interface TaskRecipeType {
   saveNodeId: string;
 }
 
-const gptPair = (): TaskRecipeType => ({
+/** GPT и Seedream: одна пара изображений на задачу, веток нет. */
+const pairRecipe = (pair: PairWorkflowType) => (): TaskRecipeType => ({
   build: ([firstImageName, secondImageName], prompt) =>
-    buildGptPairWorkflow({
+    pair.build({
       firstImageName: firstImageName!,
       secondImageName: secondImageName!,
       prompt,
     }),
-  saveNodeId: GPT_SAVE_NODE,
+  saveNodeId: pair.saveNodeId,
 });
 
 /**
@@ -99,8 +99,10 @@ const TASK_RECIPES: Partial<Record<GenerationWorkflowType, (taskIndex: number) =
         saveNodeId: nbpFunnelSaveNode(branch),
       };
     },
-    'gpt-covers': gptPair,
-    'gpt-funnel-adaptive': gptPair,
+    'gpt-covers': pairRecipe(GPT_PAIR_WORKFLOW),
+    'gpt-funnel-adaptive': pairRecipe(GPT_PAIR_WORKFLOW),
+    'seedream-covers': pairRecipe(SEEDREAM_PAIR_WORKFLOW),
+    'seedream-funnel-adaptive': pairRecipe(SEEDREAM_PAIR_WORKFLOW),
   };
 
 /**

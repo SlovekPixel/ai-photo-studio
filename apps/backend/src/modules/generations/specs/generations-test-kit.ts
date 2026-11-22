@@ -16,11 +16,17 @@ import type { GetResultRunFileNamesUseCase } from '~/modules/gallery/application
 import type { SaveResultFileUseCase } from '~/modules/gallery/application/use-cases/save-result-file.use-case';
 import type { PhotoSetSourcesType } from '~/modules/gallery/domain/types/result-run.type';
 import type { IComfyCloudPort } from '~/modules/generations/application/ports/comfy-cloud.port';
-import { GptCoversScenario } from '~/modules/generations/application/scenarios/gpt-covers.scenario';
-import { GptFunnelAdaptiveScenario } from '~/modules/generations/application/scenarios/gpt-funnel-adaptive.scenario';
 import { NbpCoversScenario } from '~/modules/generations/application/scenarios/nbp-covers.scenario';
 import { NbpFunnelAdaptiveScenario } from '~/modules/generations/application/scenarios/nbp-funnel-adaptive.scenario';
 import { NbpFunnelScenario } from '~/modules/generations/application/scenarios/nbp-funnel.scenario';
+import {
+  GptCoversScenario,
+  SeedreamCoversScenario,
+} from '~/modules/generations/application/scenarios/pair-covers.scenario';
+import {
+  GptFunnelAdaptiveScenario,
+  SeedreamFunnelAdaptiveScenario,
+} from '~/modules/generations/application/scenarios/pair-funnel-adaptive.scenario';
 import { TaskRerunScenario } from '~/modules/generations/application/scenarios/task-rerun.scenario';
 import { UpscaleScenario } from '~/modules/generations/application/scenarios/upscale.scenario';
 import { CloudTaskService } from '~/modules/generations/application/services/cloud-task.service';
@@ -67,8 +73,8 @@ export const cloudResult = (saveNodeId: string): ComfyPromptResultType => ({
   preview: null,
 });
 
-/** Узлы сохранения всех шаблонов: GPT, SeedVR2, ветки NBP. */
-const SAVE_NODES = ['11', '91', '24', '28', '31', '34', '790', '791', '793', '795'];
+/** Узлы сохранения всех шаблонов: GPT, Seedream, SeedVR2, ветки NBP. */
+const SAVE_NODES = ['11', '4', '91', '24', '28', '31', '34', '790', '791', '793', '795'];
 
 /** Выполненная Cloud-задача: у любого узла сохранения есть файл. */
 export const CLOUD_DONE = {
@@ -126,6 +132,8 @@ export const createGenerationsKit = async (overrides: Partial<ConfigSchemaType> 
     new NbpFunnelScenario(inputs, cloudTasks),
     new GptCoversScenario(inputs, cloudTasks),
     new GptFunnelAdaptiveScenario(inputs, cloudTasks),
+    new SeedreamCoversScenario(inputs, cloudTasks),
+    new SeedreamFunnelAdaptiveScenario(inputs, cloudTasks),
     new UpscaleScenario(inputs, cloudTasks),
     new TaskRerunScenario(store, inputs, cloudTasks, runFileNames),
   );

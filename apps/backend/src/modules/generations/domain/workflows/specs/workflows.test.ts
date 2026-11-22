@@ -19,11 +19,16 @@ import {
   buildNbpFunnelWorkflow,
   nbpFunnelSaveNode,
 } from '~/modules/generations/domain/workflows/nbp-funnel.workflow';
+import {
+  buildSeedreamPairWorkflow,
+  SEEDREAM_SAVE_NODE,
+} from '~/modules/generations/domain/workflows/seedream-pair.workflow';
 import { buildUpscaleWorkflow } from '~/modules/generations/domain/workflows/seedvr2-upscale.workflow';
 import gptTemplate from '~/modules/generations/domain/workflows/templates/gpt-2imgbatch2img-cloud.json';
 import nbpAdaptiveTemplate from '~/modules/generations/domain/workflows/templates/nbp-batchbatch2img-4x-cloud.json';
 import nbpCoversTemplate from '~/modules/generations/domain/workflows/templates/nbp-imgbatch2img-4x-cloud.json';
 import nbpFunnelTemplate from '~/modules/generations/domain/workflows/templates/nbp-imgprompts2img-4x-cloud.json';
+import seedreamTemplate from '~/modules/generations/domain/workflows/templates/seedream-2img2img-cloud.json';
 import upscaleTemplate from '~/modules/generations/domain/workflows/templates/seedvr2-upscaler-fast-cloud.json';
 
 const classTypes = (workflow: ComfyWorkflowType) =>
@@ -36,6 +41,8 @@ const MODEL_NODES: Record<GenerationWorkflowName, [ComfyWorkflowType, string]> =
   'nbp-funnel': [nbpFunnelTemplate, 'GeminiImage2Node'],
   'gpt-covers': [gptTemplate, 'OpenAIGPTImageNodeV2'],
   'gpt-funnel-adaptive': [gptTemplate, 'OpenAIGPTImageNodeV2'],
+  'seedream-covers': [seedreamTemplate, 'ByteDanceSeedreamNodeV3'],
+  'seedream-funnel-adaptive': [seedreamTemplate, 'ByteDanceSeedreamNodeV3'],
   'seedvr2-upscale': [upscaleTemplate, 'SeedVR2LoadDiTModel'],
 };
 
@@ -43,13 +50,15 @@ describe('Модель на странице сценария', () => {
   // сборщики модель и качество не трогают — что в шаблоне, то и уходит в Comfy Cloud
   it.each(GENERATION_WORKFLOWS)('Должна совпадать с шаблоном сценария %s', (workflow) => {
     const [template, classType] = MODEL_NODES[workflow];
-    const { nodeModel, resolution } = GENERATION_WORKFLOW_MODELS[workflow];
+    const { nodeModel, resolution, nodeSizePreset } = GENERATION_WORKFLOW_MODELS[workflow];
     const nodes = Object.values(template).filter(({ class_type }) => class_type === classType);
 
     expect(nodes.length).toBeGreaterThan(0);
     for (const { inputs } of nodes) {
       expect(inputs.model).toBe(nodeModel);
-      expect(inputs.resolution).toBe(resolution);
+      // у Seedream разрешение — пресетом размера, у остальных — полем resolution
+      if (nodeSizePreset) expect(inputs['model.size_preset']).toBe(nodeSizePreset);
+      else expect(inputs.resolution).toBe(resolution);
     }
   });
 });
@@ -176,6 +185,41 @@ describe('Сборка workflow из шаблонов', () => {
     expect(workflow['10']!.inputs.image).toBe('photo.png');
     expect(workflow['6']!.inputs.prompt).toBe('перекрась');
     expect(gptTemplate['9'].inputs.image).not.toBe('base.png');
+  });
+
+  describe('Seedream', () => {
+    const workflow = () =>
+      buildSeedreamPairWorkflow({
+        firstImageName: 'base.png',
+        secondImageName: 'photo.png',
+        prompt: 'сделай обложку',
+      });
+
+    it('Должен подставлять пару изображений и промпт', () => {
+      const built = workflow();
+
+      expect(built['5']!.inputs.image).toBe('base.png');
+      expect(built['6']!.inputs.image).toBe('photo.png');
+      expect(built['1']!.inputs).toMatchObject({
+        prompt: 'сделай обложку',
+        'model.images.image_1': ['5', 0],
+        'model.images.image_2': ['6', 0],
+      });
+      expect(built[SEEDREAM_SAVE_NODE]!.inputs.images).toEqual(['1', 0]);
+      expect(seedreamTemplate['5'].inputs.image).not.toBe('base.png');
+    });
+
+    it('Должен менять только промпт и изображения — остальное как в шаблоне', () => {
+      const settings = workflow()['1']!.inputs;
+
+      expect(settings).toEqual({ ...seedreamTemplate['1'].inputs, prompt: 'сделай обложку' });
+      expect(settings).toMatchObject({
+        'model.size_preset': '(2K) 1776x2368 (3:4)',
+        'model.seed': 42,
+        'model.watermark': false,
+      });
+      expect(workflow()['4']).toEqual(seedreamTemplate['4']);
+    });
   });
 
   it('SeedVR2: должен подставлять изображение и минимальную ширину', () => {

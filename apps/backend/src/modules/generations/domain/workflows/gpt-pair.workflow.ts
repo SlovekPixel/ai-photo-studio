@@ -3,6 +3,10 @@ import {
   setNodeInput,
 } from '~/modules/generations/domain/rules/comfy-workflow.rule';
 import type { ComfyWorkflowType } from '~/modules/generations/domain/types/comfy.type';
+import type {
+  ImagePairType,
+  PairWorkflowType,
+} from '~/modules/generations/domain/workflows/pair-workflow.type';
 import template from '~/modules/generations/domain/workflows/templates/gpt-2imgbatch2img-cloud.json';
 
 // Python-версия: workflows/gpt_2imgbatch2img_cloud.py, шаблон api_json/gpt_2imgbatch2img_api_cloud.json
@@ -15,15 +19,8 @@ const SECOND_IMAGE_NODE = '10';
 /** Узел, файл которого скачивается как результат. */
 export const GPT_SAVE_NODE = '11';
 
-interface GptPairType {
-  /** Имена загруженных в Comfy Cloud изображений. */
-  firstImageName: string;
-  secondImageName: string;
-  prompt: string;
-}
-
 /** Одна GPT-генерация по паре изображений. */
-export const buildGptPairWorkflow = (pair: GptPairType): ComfyWorkflowType => {
+export const buildGptPairWorkflow = (pair: ImagePairType): ComfyWorkflowType => {
   const workflow = cloneWorkflow(TEMPLATE);
 
   setNodeInput(workflow, FIRST_IMAGE_NODE, 'image', pair.firstImageName);
@@ -31,4 +28,9 @@ export const buildGptPairWorkflow = (pair: GptPairType): ComfyWorkflowType => {
   setNodeInput(workflow, GPT_NODE, 'prompt', pair.prompt);
 
   return workflow;
+};
+
+export const GPT_PAIR_WORKFLOW: PairWorkflowType = {
+  build: buildGptPairWorkflow,
+  saveNodeId: GPT_SAVE_NODE,
 };

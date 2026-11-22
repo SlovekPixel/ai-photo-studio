@@ -9,11 +9,17 @@ import { GalleryModule } from '~/modules/gallery/gallery.module';
 import { COMFY_CLOUD_PORT } from '~/modules/generations/application/ports/comfy-cloud.port';
 import { GENERATION_JOBS_STORE_PORT } from '~/modules/generations/application/ports/generation-jobs-store.port';
 import { GENERATION_QUEUE_PORT } from '~/modules/generations/application/ports/generation-queue.port';
-import { GptCoversScenario } from '~/modules/generations/application/scenarios/gpt-covers.scenario';
-import { GptFunnelAdaptiveScenario } from '~/modules/generations/application/scenarios/gpt-funnel-adaptive.scenario';
 import { NbpCoversScenario } from '~/modules/generations/application/scenarios/nbp-covers.scenario';
 import { NbpFunnelAdaptiveScenario } from '~/modules/generations/application/scenarios/nbp-funnel-adaptive.scenario';
 import { NbpFunnelScenario } from '~/modules/generations/application/scenarios/nbp-funnel.scenario';
+import {
+  GptCoversScenario,
+  SeedreamCoversScenario,
+} from '~/modules/generations/application/scenarios/pair-covers.scenario';
+import {
+  GptFunnelAdaptiveScenario,
+  SeedreamFunnelAdaptiveScenario,
+} from '~/modules/generations/application/scenarios/pair-funnel-adaptive.scenario';
 import { TaskRerunScenario } from '~/modules/generations/application/scenarios/task-rerun.scenario';
 import { UpscaleScenario } from '~/modules/generations/application/scenarios/upscale.scenario';
 import { CloudTaskService } from '~/modules/generations/application/services/cloud-task.service';
@@ -77,6 +83,8 @@ import { GenerationsController } from '~/modules/generations/presentation/http/g
     NbpFunnelScenario,
     GptCoversScenario,
     GptFunnelAdaptiveScenario,
+    SeedreamCoversScenario,
+    SeedreamFunnelAdaptiveScenario,
     UpscaleScenario,
     TaskRerunScenario,
     { provide: COMFY_CLOUD_PORT, useClass: HttpComfyCloudAdapter },

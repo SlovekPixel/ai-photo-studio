@@ -1,5 +1,6 @@
 import { useRequest } from 'ahooks';
 import { Form, Input, Typography } from 'antd';
+import type { FunnelAdaptiveWorkflowName } from 'constants/generations';
 import type { PhotoSetType } from 'types/gallery';
 import type { FunnelAdaptiveGenerationType, GenerationJobType } from 'types/generations';
 import type { GenerationDraftType } from '~/helpers/generationDraft';
@@ -11,7 +12,7 @@ import { PickedPhotosField } from '../PickedPhotosField';
 import { StartButton } from './StartButton';
 
 interface FunnelAdaptiveFormProps {
-  workflow: 'nbp-funnel-adaptive' | 'gpt-funnel-adaptive';
+  workflow: FunnelAdaptiveWorkflowName;
   photoSets: PhotoSetType[];
   photoSetsLoading: boolean;
   /** Фото, отправленные из галереи. */

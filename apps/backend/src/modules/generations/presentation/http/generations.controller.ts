@@ -160,6 +160,47 @@ export class GenerationsController implements IGenerationsControllerPort {
     );
   }
 
+  @Post('seedream-covers')
+  @ImagesUpload('baseImage')
+  @StartGenerationSwagger('seedream-covers', {
+    description:
+      'Базовое изображение с каждым фото набора — моделью Seedream 5.5, 2K 1776×2368 (3:4). ' +
+      'Результаты — под именами исходников.',
+    multipart: COVERS_FORM,
+  })
+  @ZodResponse({ status: HttpStatus.CREATED, type: GenerationJobDto })
+  async startSeedreamCovers(
+    @Body() body: CoversGenerationDto,
+    @UploadedFiles() files: UploadedFormFilesType,
+    @CurrentUser() user: AuthUserType,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<GenerationJobType> {
+    const job = await this.startGeneration.execute(user, 'seedream-covers', {
+      ...body,
+      baseImage: toUploadedImage(files?.baseImage),
+    });
+
+    return logStart(response, job);
+  }
+
+  @Post('seedream-funnel-adaptive')
+  @StartGenerationSwagger('seedream-funnel-adaptive', {
+    description:
+      'Каждое фото набора 1 с каждым фото набора 2 — моделью Seedream 5.5, 2K 1776×2368 (3:4). ' +
+      'Результаты — в results/ набора 1, в подпапках по именам его фото.',
+  })
+  @ZodResponse({ status: HttpStatus.CREATED, type: GenerationJobDto })
+  async startSeedreamFunnelAdaptive(
+    @Body() body: FunnelAdaptiveGenerationDto,
+    @CurrentUser() user: AuthUserType,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<GenerationJobType> {
+    return logStart(
+      response,
+      await this.startGeneration.execute(user, 'seedream-funnel-adaptive', body),
+    );
+  }
+
   @Post('seedvr2-upscale')
   @StartGenerationSwagger('seedvr2-upscale', {
     description:

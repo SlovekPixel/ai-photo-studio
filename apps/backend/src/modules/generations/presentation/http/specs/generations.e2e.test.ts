@@ -12,6 +12,7 @@ import type {
   GenerationJobType,
 } from 'types/generations';
 import type { CreatedInviteType, UsersListType } from 'types/users';
+import type { ComfyWorkflowType } from '~/modules/generations/domain/types/comfy.type';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type FakeS3Type, startFakeS3 } from '~/core/storage/specs/fake-s3-server';
 import { RESULT_BYTES, startFakeComfy } from '~/modules/generations/specs/fake-comfy-server';
@@ -630,6 +631,49 @@ describe('Generations API (e2e)', () => {
         ((await asAdmin().get(`/api/photo-sets/${photos.id}`)).body as PhotoSetDetailsType).photos,
       ).toHaveLength(2);
     });
+  });
+
+  it('Должен генерировать обложки и адаптив воронки моделью Seedream 5.5 — меняя только промпт', async () => {
+    const before = fake.received('POST', '/api/prompt').length;
+
+    const covers = await asAdmin()
+      .post('/api/generations/seedream-covers')
+      .field('setId', photos.id)
+      .field('prompt', 'Обложка Seedream')
+      .attach('baseImage', PNG_BYTES, 'base.png');
+    expect(covers.status).toBe(201);
+    expect(covers.body).toMatchObject({ workflow: 'seedream-covers', counts: { total: 2 } });
+    const coversDone = (await watch(adminToken, adminIp, covers.body.id)).events.at(-1)!;
+    expect(coversDone).toMatchObject({ job: { status: 'completed', counts: { done: 2 } } });
+    expect(coversDone.job.results.folder).toMatch(/^seedream-covers_/);
+    expect(
+      s3.objects.get(`${SET_FOLDER}/results/${coversDone.job.results.folder}/a.png`)?.body,
+    ).toEqual(RESULT_BYTES);
+
+    const adaptive = await asAdmin()
+      .post('/api/generations/seedream-funnel-adaptive')
+      .send({ firstSetId: photos.id, secondSetId: photos.id, prompt: 'Адаптив Seedream' });
+    expect(adaptive.status).toBe(201);
+    const adaptiveDone = (await watch(adminToken, adminIp, adaptive.body.id)).events.at(-1)!;
+    expect(adaptiveDone).toMatchObject({ job: { status: 'completed', counts: { done: 4 } } });
+
+    const submitted = fake
+      .received('POST', '/api/prompt')
+      .slice(before)
+      .map(({ body }) => (JSON.parse(body.toString()) as { prompt: ComfyWorkflowType }).prompt);
+    expect(submitted).toHaveLength(6);
+    for (const prompt of submitted)
+      expect(prompt['1']).toMatchObject({
+        class_type: 'ByteDanceSeedreamNodeV3',
+        inputs: {
+          model: 'seedream 5.5',
+          'model.size_preset': '(2K) 1776x2368 (3:4)',
+          'model.seed': 42,
+          'model.watermark': false,
+        },
+      });
+    expect(submitted[0]!['1']!.inputs.prompt).toBe('Обложка Seedream');
+    expect(submitted.at(-1)!['1']!.inputs.prompt).toBe('Адаптив Seedream');
   });
 
   it('Должен ставить генерации в очередь друг за другом, снимать с неё и мягко останавливать идущую', async () => {

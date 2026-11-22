@@ -231,6 +231,44 @@ describe('Сценарии генерации', () => {
       expect(job.resultsSet).toEqual({ id: SET_IDS.models, name: 'Модели' });
     });
 
+    it('Обложки Seedream: база — image_1, фото — image_2, промпт — в узле Seedream', async () => {
+      const kit = await createGenerationsKit();
+      kit.addSet(SET_IDS.photos, 'Осень', 'a.png', 'b.jpg');
+      kit.cloud.getState.mockResolvedValue({ phase: 'done', result: cloudResult('4') });
+
+      const job = await kit.run(MARIA, 'seedream-covers', { ...covers, prompt: 'Обложка' });
+
+      expect(job.status).toBe('completed');
+      expect(itemStatuses(job)).toEqual(['done', 'done']);
+      const workflow = submittedWorkflows(kit.cloud.submit)[0]!;
+      expect(workflow['1']!.class_type).toBe('ByteDanceSeedreamNodeV3');
+      expect(workflow['1']!.inputs).toMatchObject({ prompt: 'Обложка', 'model.seed': 42 });
+      expect(workflow['5']!.inputs.image).toMatch(/^cloud-/);
+      expect(workflow['6']!.inputs.image).toMatch(/^cloud-[ab]\.(png|jpg)$/);
+      expect(savedNames(kit)).toEqual(['a.png', 'b.jpg']);
+      expect(job.items[0]!.sources[0]).toMatchObject({ kind: 'input', field: 'baseImage' });
+    });
+
+    it('Адаптив воронки Seedream: каждое фото набора 1 с каждым фото набора 2', async () => {
+      const kit = await createGenerationsKit();
+      kit.addSet(SET_IDS.models, 'Модели', 'm1.png', 'm2.png');
+      kit.addSet(SET_IDS.refs, 'Референсы', 'r1.png');
+      kit.cloud.getState.mockResolvedValue({ phase: 'done', result: cloudResult('4') });
+
+      const job = await kit.run(MARIA, 'seedream-funnel-adaptive', {
+        firstSetId: SET_IDS.models,
+        secondSetId: SET_IDS.refs,
+        prompt: 'Адаптив',
+      });
+
+      expect(job.items.map(({ label }) => label)).toEqual(['m1.png + r1.png', 'm2.png + r1.png']);
+      expect(savedNames(kit)).toEqual(['m1/r1.png', 'm2/r1.png']);
+      expect(job.resultsSet).toEqual({ id: SET_IDS.models, name: 'Модели' });
+      const [workflow] = submittedWorkflows(kit.cloud.submit);
+      expect(workflow!['5']!.inputs.image).toBe('cloud-m1.png');
+      expect(workflow!['6']!.inputs.image).toBe('cloud-r1.png');
+    });
+
     it('Ошибка одной задачи не мешает остальным', async () => {
       const kit = await createGenerationsKit();
       kit.addSet(SET_IDS.photos, 'Осень', 'a.png', 'b.png', 'c.png');

@@ -185,6 +185,7 @@ describe('Генерация изображений', () => {
       .mockImplementation(async (id) => job({ id }));
     vi.mocked(generationsApi.stopGenerationJob).mockReset();
     vi.mocked(generationsApi.startCovers).mockReset();
+    vi.mocked(generationsApi.startFunnelAdaptive).mockReset();
     vi.mocked(generationsApi.startFunnel).mockReset();
     vi.mocked(generationsApi.startUpscale).mockReset();
     vi.mocked(generationsApi.watchGenerationJob).mockReset().mockImplementation(streamOf());
@@ -202,12 +203,12 @@ describe('Генерация изображений', () => {
 
       await user.click(await screen.findByRole('button', { name: 'Открыть меню' }));
       const menu = within(screen.getByRole('complementary'));
-      // группа — первый пункт меню, сценарии в ней — вкладки Python-версии по порядку
-      expect(menu.getAllByRole('menuitem')[0]).toHaveTextContent('Генерация изображений');
+      // группа — сразу за галереей, сценарии в ней — по моделям, апскейл — последним
+      expect(menu.getAllByRole('menuitem')[1]).toHaveTextContent('Генерация изображений');
       expect(
         menu
           .getAllByRole('menuitem')
-          .slice(1, 7)
+          .slice(2, 10)
           .map((item) => item.textContent),
       ).toEqual([
         'Обложки (Nano Banana 2)',
@@ -215,10 +216,12 @@ describe('Генерация изображений', () => {
         'Воронка (Nano Banana 2)',
         'Обложки (GPT)',
         'Адаптив воронки (GPT)',
+        'Обложки (Seedream)',
+        'Адаптив воронки (Seedream)',
         'Апскейл (SeedVR2)',
       ]);
       // за группой — история генераций всех пользователей, отдельным пунктом
-      const history = menu.getAllByRole('menuitem')[7]!;
+      const history = menu.getAllByRole('menuitem')[10]!;
       expect(history).toHaveTextContent('История генераций');
       expect(history.closest('.ant-menu-sub')).toBeNull();
 
@@ -244,6 +247,10 @@ describe('Генерация изображений', () => {
     it.each([
       ['nbp-funnel', ['Модель: Nano Banana 2 (Gemini 3.1 Flash Image)', 'Разрешение: 2K']],
       ['gpt-covers', ['Модель: GPT Image 2']],
+      [
+        'seedream-funnel-adaptive',
+        ['Модель: Seedream 5.5 (ByteDance)', 'Разрешение: 2K, 1776×2368 (3:4)'],
+      ],
       ['seedvr2-upscale', ['Модель: SeedVR2 7B (fp8)']],
     ] as const)('Должен показывать в шапке %s модель и разрешение', async (workflow, tags) => {
       await renderPage(workflow);
@@ -415,6 +422,49 @@ describe('Генерация изображений', () => {
       expect(progress().getByRole('link', { name: 'Вход и результаты' })).toHaveAttribute(
         'href',
         '/generations/history/job-1',
+      );
+    });
+
+    it('Должен запускать обложки Seedream той же формой, что у GPT', async () => {
+      vi.mocked(generationsApi.startCovers).mockResolvedValue(job({ workflow: 'seedream-covers' }));
+      const user = await renderPage('seedream-covers');
+      const image = new File(['png'], 'base.png', { type: 'image/png' });
+
+      await user.upload(screen.getByLabelText('Базовое изображение'), image);
+      await chooseSet(user, 'Набор с фотографиями', 'Джинсы / Осень');
+      await user.type(screen.getByLabelText('Промпт'), 'Обложка');
+      await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
+
+      await waitFor(() =>
+        expect(generationsApi.startCovers).toHaveBeenCalledWith('seedream-covers', {
+          baseImage: image,
+          setId: AUTUMN.id,
+          prompt: 'Обложка',
+        }),
+      );
+    });
+
+    it('Должен запускать адаптив воронки Seedream той же формой, что у GPT', async () => {
+      vi.mocked(generationsApi.startFunnelAdaptive).mockResolvedValue(
+        job({ workflow: 'seedream-funnel-adaptive' }),
+      );
+      const user = await renderPage('seedream-funnel-adaptive');
+      await chooseSet(user, 'Набор 1', 'Джинсы / Осень');
+      // тот же набор — и вторым: его название уже стоит в поле 1, вариант списка — последний на странице
+      await user.click(screen.getByLabelText('Набор 2'));
+      await user.click((await screen.findAllByTitle('Джинсы / Осень')).at(-1)!);
+      await user.type(screen.getByLabelText('Промпт'), 'Адаптив');
+      await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
+
+      await waitFor(() =>
+        expect(generationsApi.startFunnelAdaptive).toHaveBeenCalledWith(
+          'seedream-funnel-adaptive',
+          expect.objectContaining({
+            firstSetId: AUTUMN.id,
+            secondSetId: AUTUMN.id,
+            prompt: 'Адаптив',
+          }),
+        ),
       );
     });
 

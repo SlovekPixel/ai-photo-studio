@@ -1,5 +1,6 @@
 import { useRequest } from 'ahooks';
 import { Form, Input } from 'antd';
+import type { CoversWorkflowName } from 'constants/generations';
 import type { PhotoSetType } from 'types/gallery';
 import type { GenerationJobType } from 'types/generations';
 import type { GenerationDraftType } from '~/helpers/generationDraft';
@@ -12,7 +13,7 @@ import { PickedPhotosField } from '../PickedPhotosField';
 import { StartButton } from './StartButton';
 
 interface CoversFormProps {
-  workflow: 'nbp-covers' | 'gpt-covers';
+  workflow: CoversWorkflowName;
   photoSets: PhotoSetType[];
   photoSetsLoading: boolean;
   /** Фото, отправленные из галереи. */

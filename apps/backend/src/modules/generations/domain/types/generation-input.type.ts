@@ -32,8 +32,10 @@ export interface StoredImageType {
 export interface GenerationRequestsType {
   'nbp-covers': CoversGenerationType & { baseImage?: UploadedImageType };
   'gpt-covers': CoversGenerationType & { baseImage?: UploadedImageType };
+  'seedream-covers': CoversGenerationType & { baseImage?: UploadedImageType };
   'nbp-funnel-adaptive': FunnelAdaptiveGenerationType;
   'gpt-funnel-adaptive': FunnelAdaptiveGenerationType;
+  'seedream-funnel-adaptive': FunnelAdaptiveGenerationType;
   'nbp-funnel': FunnelGenerationType & {
     firstImage?: UploadedImageType;
     secondImage?: UploadedImageType;
@@ -52,8 +54,10 @@ type StoredCoversType = Omit<CoversGenerationType, 'baseImagePhotoId'> & {
 export interface StoredInputsType {
   'nbp-covers': StoredCoversType;
   'gpt-covers': StoredCoversType;
+  'seedream-covers': StoredCoversType;
   'nbp-funnel-adaptive': FunnelAdaptiveGenerationType;
   'gpt-funnel-adaptive': FunnelAdaptiveGenerationType;
+  'seedream-funnel-adaptive': FunnelAdaptiveGenerationType;
   'nbp-funnel': Omit<FunnelGenerationType, 'image1PhotoId' | 'image2PhotoId'> & {
     firstImage: StoredImageType;
     secondImage: StoredImageType | null;

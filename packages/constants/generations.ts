@@ -5,10 +5,26 @@ export const GENERATION_WORKFLOWS = [
   'nbp-funnel',
   'gpt-covers',
   'gpt-funnel-adaptive',
+  'seedream-covers',
+  'seedream-funnel-adaptive',
   'seedvr2-upscale',
 ] as const;
 
 export type GenerationWorkflowName = (typeof GENERATION_WORKFLOWS)[number];
+
+/** Обложки — базовое изображение с каждым фото набора; у моделей форма одна. */
+export const COVERS_WORKFLOWS = ['nbp-covers', 'gpt-covers', 'seedream-covers'] as const;
+
+export type CoversWorkflowName = (typeof COVERS_WORKFLOWS)[number];
+
+/** Адаптив воронки — каждое фото набора 1 с каждым фото набора 2; у моделей форма одна. */
+export const FUNNEL_ADAPTIVE_WORKFLOWS = [
+  'nbp-funnel-adaptive',
+  'gpt-funnel-adaptive',
+  'seedream-funnel-adaptive',
+] as const;
+
+export type FunnelAdaptiveWorkflowName = (typeof FUNNEL_ADAPTIVE_WORKFLOWS)[number];
 
 /**
  * Сценарии с промптом: задачу их генерации можно перезапустить с другим промптом —
@@ -20,6 +36,8 @@ export const GENERATION_PROMPT_WORKFLOWS: readonly GenerationWorkflowName[] = [
   'nbp-funnel',
   'gpt-covers',
   'gpt-funnel-adaptive',
+  'seedream-covers',
+  'seedream-funnel-adaptive',
 ];
 
 export const GENERATION_WORKFLOW_TITLES: Record<GenerationWorkflowName, string> = {
@@ -28,6 +46,8 @@ export const GENERATION_WORKFLOW_TITLES: Record<GenerationWorkflowName, string> 
   'nbp-funnel': 'Воронка (Nano Banana 2)',
   'gpt-covers': 'Обложки (GPT)',
   'gpt-funnel-adaptive': 'Адаптив воронки (GPT)',
+  'seedream-covers': 'Обложки (Seedream)',
+  'seedream-funnel-adaptive': 'Адаптив воронки (Seedream)',
   'seedvr2-upscale': 'Апскейл (SeedVR2)',
 };
 
@@ -37,8 +57,10 @@ export interface GenerationModelType {
   title: string;
   /** Значение model в узле шаблона ComfyUI — по нему тест сверяет, что на странице правда. */
   nodeModel: string;
-  /** Разрешение результата — у Nano Banana. */
+  /** Разрешение результата — у Nano Banana и Seedream. */
   resolution?: string;
+  /** Пресет размера в узле шаблона — у Seedream разрешение задано им, а не полем resolution. */
+  nodeSizePreset?: string;
 }
 
 const NANO_BANANA_2: GenerationModelType = {
@@ -52,6 +74,13 @@ const GPT_IMAGE_2: GenerationModelType = {
   nodeModel: 'gpt-image-2',
 };
 
+const SEEDREAM_5_5: GenerationModelType = {
+  title: 'Seedream 5.5 (ByteDance)',
+  nodeModel: 'seedream 5.5',
+  resolution: '2K, 1776×2368 (3:4)',
+  nodeSizePreset: '(2K) 1776x2368 (3:4)',
+};
+
 /**
  * Модели сценариев — как в их шаблонах (modules/generations/domain/workflows/templates).
  * Тест workflows.test.ts сверяет их с шаблонами: поменяли шаблон — поменяйте и здесь.
@@ -62,6 +91,8 @@ export const GENERATION_WORKFLOW_MODELS: Record<GenerationWorkflowName, Generati
   'nbp-funnel': NANO_BANANA_2,
   'gpt-covers': GPT_IMAGE_2,
   'gpt-funnel-adaptive': GPT_IMAGE_2,
+  'seedream-covers': SEEDREAM_5_5,
+  'seedream-funnel-adaptive': SEEDREAM_5_5,
   'seedvr2-upscale': {
     title: 'SeedVR2 7B (fp8)',
     nodeModel: 'seedvr2_ema_7b_fp8_e4m3fn_mixed_block35_fp16.safetensors',

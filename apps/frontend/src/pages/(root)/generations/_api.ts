@@ -1,3 +1,4 @@
+import type { CoversWorkflowName, FunnelAdaptiveWorkflowName } from 'constants/generations';
 import type {
   PhotoSetsListType,
   ResultFileDeletionResultType,
@@ -102,7 +103,7 @@ export type CoversFormValuesType = Omit<CoversGenerationType, 'baseImagePhotoId'
 };
 
 export const startCovers = async (
-  workflow: 'nbp-covers' | 'gpt-covers',
+  workflow: CoversWorkflowName,
   { baseImage, ...fields }: CoversFormValuesType,
 ) =>
   api
@@ -114,7 +115,7 @@ export const startCovers = async (
     .json<GenerationJobType>();
 
 export const startFunnelAdaptive = async (
-  workflow: 'nbp-funnel-adaptive' | 'gpt-funnel-adaptive',
+  workflow: FunnelAdaptiveWorkflowName,
   values: FunnelAdaptiveGenerationType,
 ) => api.post(`generations/${workflow}`, { json: values }).json<GenerationJobType>();
 

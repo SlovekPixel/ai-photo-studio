@@ -49,6 +49,17 @@ export interface IGenerationsControllerPort {
     user: AuthUserType,
     response: Response,
   ): Promise<GenerationJobType>;
+  startSeedreamCovers(
+    body: CoversGenerationType,
+    files: UploadedFormFilesType,
+    user: AuthUserType,
+    response: Response,
+  ): Promise<GenerationJobType>;
+  startSeedreamFunnelAdaptive(
+    body: FunnelAdaptiveGenerationType,
+    user: AuthUserType,
+    response: Response,
+  ): Promise<GenerationJobType>;
   startUpscale(
     body: UpscaleGenerationType,
     user: AuthUserType,

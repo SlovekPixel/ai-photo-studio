@@ -59,15 +59,17 @@ describe('Журналирование', () => {
       const sideMenu = within(sider);
       expect(sider).toHaveClass('ant-layout-sider-light');
       expect(sideMenu.getAllByRole('menuitem').map((item) => item.textContent?.trim())).toEqual([
+        'Галерея',
         'Генерация изображений',
         'Обложки (Nano Banana 2)',
         'Адаптив воронки (Nano Banana 2)',
         'Воронка (Nano Banana 2)',
         'Обложки (GPT)',
         'Адаптив воронки (GPT)',
+        'Обложки (Seedream)',
+        'Адаптив воронки (Seedream)',
         'Апскейл (SeedVR2)',
         'История генераций',
-        'Галерея',
         'Добавление логотипа',
         'Пользователи',
         'Настройки',
@@ -93,15 +95,17 @@ describe('Журналирование', () => {
       const sideMenu = within(screen.getByRole('complementary'));
 
       expect(sideMenu.getAllByRole('menuitem').map((item) => item.textContent?.trim())).toEqual([
+        'Галерея',
         'Генерация изображений',
         'Обложки (Nano Banana 2)',
         'Адаптив воронки (Nano Banana 2)',
         'Воронка (Nano Banana 2)',
         'Обложки (GPT)',
         'Адаптив воронки (GPT)',
+        'Обложки (Seedream)',
+        'Адаптив воронки (Seedream)',
         'Апскейл (SeedVR2)',
         'История генераций',
-        'Галерея',
         'Добавление логотипа',
       ]);
       expect(screen.queryByText('Журналирование')).not.toBeInTheDocument();

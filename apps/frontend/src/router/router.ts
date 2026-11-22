@@ -14,6 +14,8 @@ export type Path =
   | `/generations/nbp-covers`
   | `/generations/nbp-funnel`
   | `/generations/nbp-funnel-adaptive`
+  | `/generations/seedream-covers`
+  | `/generations/seedream-funnel-adaptive`
   | `/generations/seedvr2-upscale`
   | `/invite/:token`
   | `/login`
