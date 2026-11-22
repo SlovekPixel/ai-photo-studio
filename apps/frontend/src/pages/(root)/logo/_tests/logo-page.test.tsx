@@ -20,6 +20,7 @@ vi.mock('../_api', async (importOriginal) => ({
   deleteLogoRun: vi.fn(),
   createLogoArchiveTicket: vi.fn(),
   getLogoFileBlob: vi.fn(),
+  finishLogoRun: vi.fn(),
 }));
 
 vi.mock('~/helpers/startDownload', () => ({ startDownload: vi.fn() }));
@@ -70,8 +71,8 @@ const renderLogo = async () => {
   return { router, user: userEvent.setup() };
 };
 
-/** Строка архива в таблице. */
-const archiveRow = (name: string) => within(screen.getByRole('row', { name: new RegExp(name) }));
+/** Строка запуска в «Результатах». */
+const runItem = (name: string) => within(screen.getByRole('article', { name }));
 
 /** Последняя кнопка «Удалить» — во всплывающем подтверждении, оно рисуется в конце страницы. */
 const confirmDelete = async (user: ReturnType<typeof userEvent.setup>) =>
@@ -118,6 +119,7 @@ describe('Добавление логотипа', () => {
       .mockReset()
       .mockImplementation(async (path) => new File(['x'], path.split('/').at(-1)!));
     vi.mocked(startDownload).mockReset();
+    vi.mocked(logoApi.finishLogoRun).mockReset().mockResolvedValue(undefined);
   });
 
   it('Должен быть пунктом бургер-меню для всех вошедших', async () => {
@@ -134,22 +136,27 @@ describe('Добавление логотипа', () => {
     expect(await screen.findByRole('heading', { name: 'Добавление логотипа' })).toBeInTheDocument();
   });
 
-  it('Должен показывать логотип на примере фото 1:1 — там, где его положит бэкенд', async () => {
+  it('Должен показывать фото целиком в небольшом превью, а логотип — там, где его положит бэкенд', async () => {
     const { user } = await renderLogo();
     expect(screen.getByText('Пример не загружен')).toBeInTheDocument();
 
     await user.click(screen.getByRole('checkbox', { name: 'Использовать дефолтное пример-фото' }));
     loadImage(screen.getByRole('img', { name: 'Пример фото' }), 900, 1200);
 
-    expect(await screen.findByText('Пример: 900×1200 px (превью 1:1)')).toBeInTheDocument();
+    expect(await screen.findByText('Пример: 900×1200 px')).toBeInTheDocument();
     expect(
       screen.getByText('Авто: 484×415px, сверху 24px, лого слева 650px (от высоты 1200px)'),
     ).toBeInTheDocument();
+    // фото вписано в небольшую рамку без прокрутки, логотип — в тех же долях: 563 из 900, 24 из 1200…
+    expect(screen.getByRole('img', { name: 'Пример фото' })).toHaveStyle({
+      maxWidth: '100%',
+      maxHeight: '360px',
+    });
     expect(screen.getByRole('img', { name: 'Логотип' })).toHaveStyle({
-      top: '24px',
-      left: '563px',
-      width: '484px',
-      height: '415px',
+      top: '2%',
+      left: '62.5556%',
+      width: '53.7778%',
+      height: '34.5833%',
     });
 
     // своё фото — вместо дефолтного, логотип — от его высоты
@@ -165,7 +172,7 @@ describe('Добавление логотипа', () => {
     ).toBeInTheDocument();
   });
 
-  it('Должен обрабатывать папку частями, с ходом, и сразу открывать новый архив', async () => {
+  it('Должен обрабатывать папку частями, с ходом, и сразу раскрывать новый запуск', async () => {
     const run = logoRun();
     const files = Array.from({ length: 6 }, (_, index) => fileAt(`Осень/Вложенная/${index}.jpg`));
     vi.mocked(logoApi.addLogoPhotos)
@@ -203,14 +210,16 @@ describe('Добавление логотипа', () => {
       ['run-id', 5],
       ['run-id', 1],
     ]);
-    expect(archiveRow(run.name).getByText('5')).toBeInTheDocument();
+    expect(runItem(run.name).getByText(/5 фото/)).toBeInTheDocument();
     expect(await screen.findByRole('img', { name: '0.jpg' })).toBeInTheDocument();
+    // запуск закончен — можно начинать следующий
+    expect(logoApi.finishLogoRun).toHaveBeenCalledWith('run-id');
     expect(useStorageUsageStore.getState().usage).toEqual(USAGE);
     // папку для нового запуска выбирают заново
     expect(screen.getByText('Папка не выбрана')).toBeInTheDocument();
   });
 
-  it('Должен удалять пустой архив, если ни одно фото не обработано', async () => {
+  it('Должен удалять пустой запуск, если ни одно фото не обработано', async () => {
     vi.mocked(logoApi.addLogoPhotos).mockResolvedValue({
       run: logoRun(),
       processed: [],
@@ -225,7 +234,23 @@ describe('Добавление логотипа', () => {
     expect(await screen.findByText('Ни одно фото не обработано')).toBeInTheDocument();
     expect(logoApi.deleteLogoRun).toHaveBeenCalledWith('run-id');
     await waitFor(() =>
-      expect(screen.queryByRole('row', { name: /maria_/ })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('article', { name: /maria_/ })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText('Результатов пока нет')).toBeInTheDocument();
+  });
+
+  it('Должен оставлять папку выбранной, если запуск не начался — например, уже идёт другой', async () => {
+    vi.mocked(logoApi.createLogoRun).mockRejectedValue(new Error('409'));
+    const { user } = await renderLogo();
+
+    await user.upload(screen.getByLabelText('Папка с фото'), [fileAt('Осень/a.jpg')]);
+    await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
+
+    await waitFor(() => expect(logoApi.createLogoRun).toHaveBeenCalled());
+    expect(logoApi.addLogoPhotos).not.toHaveBeenCalled();
+    expect(screen.getByText('Выбрано фото: 1')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /Сгенерировать/ })).toBeEnabled(),
     );
   });
 
@@ -255,9 +280,11 @@ describe('Добавление логотипа', () => {
 
     expect(await screen.findByText('Отменено: 5 из 7 фото')).toBeInTheDocument();
     expect(
-      screen.getByText('Обработанные фото — в архиве «maria_22.11.2026_1795000000»'),
+      screen.getByText('Обработанные фото — в «maria_22.11.2026_1795000000»'),
     ).toBeInTheDocument();
     expect(logoApi.deleteLogoRun).not.toHaveBeenCalled();
+    // отменённый запуск освобождается сразу — следующий можно начать без ожидания
+    expect(logoApi.finishLogoRun).toHaveBeenCalledWith('run-id');
   });
 
   it('Должен не пускать больше 200 фото за раз', async () => {
@@ -272,30 +299,30 @@ describe('Добавление логотипа', () => {
     expect(screen.getByRole('button', { name: /Сгенерировать/ })).toBeDisabled();
   });
 
-  it('Должен скачивать архив целиком и удалять его по кнопке', async () => {
+  it('Должен скачивать запуск архивом и удалять его по кнопке', async () => {
     const run = logoRun({ filesCount: 2, totalBytes: 2048 });
     vi.mocked(logoApi.getLogoRuns).mockResolvedValue({ items: [run] });
     const { user } = await renderLogo();
 
-    await user.click(await archiveRow(run.name).findByRole('button', { name: /Скачать архив/ }));
+    // строка-заголовок — тоже кнопка (раскрывает запуск) и содержит эту кнопку: нужна последняя, внутренняя
+    const item = within(await screen.findByRole('article', { name: run.name }));
+    await user.click((await item.findAllByRole('button', { name: /Скачать архив/ })).at(-1)!);
     expect(logoApi.createLogoArchiveTicket).toHaveBeenCalledWith(run.id, undefined);
     await waitFor(() =>
       expect(startDownload).toHaveBeenCalledWith('/api/logo-runs/run-id/archive?ticket=ticket'),
     );
 
-    await user.click(
-      archiveRow(run.name).getByRole('button', { name: `Удалить архив «${run.name}»` }),
-    );
+    await user.click(runItem(run.name).getByRole('button', { name: `Удалить «${run.name}»` }));
     await confirmDelete(user);
 
     expect(logoApi.deleteLogoRun).toHaveBeenCalledWith(run.id);
     await waitFor(() =>
-      expect(screen.queryByRole('row', { name: /maria_/ })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('article', { name: /maria_/ })).not.toBeInTheDocument(),
     );
     expect(useStorageUsageStore.getState().usage).toEqual(USAGE);
   });
 
-  it('Должен показывать фото архива плитками — выбрать, скачать и удалить выбранные', async () => {
+  it('Должен сразу раскрывать последний запуск плитками — выбрать, скачать и удалить выбранные', async () => {
     const run = logoRun({ filesCount: 2, totalBytes: 2048 });
     vi.mocked(logoApi.getLogoRuns).mockResolvedValue({ items: [run] });
     vi.mocked(logoApi.getLogoRun)
@@ -303,7 +330,7 @@ describe('Добавление логотипа', () => {
       .mockResolvedValue(details(run, [photo('b.jpg')]));
     const { user } = await renderLogo();
 
-    await user.click(await screen.findByRole('cell', { name: run.name }));
+    // раскрывать не нужно — последний запуск открыт сам
     expect(await screen.findByRole('img', { name: 'a.jpg' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('checkbox', { name: 'Выбрать «a.jpg»' }));
@@ -318,15 +345,40 @@ describe('Добавление логотипа', () => {
     await waitFor(() =>
       expect(screen.queryByRole('img', { name: 'a.jpg' })).not.toBeInTheDocument(),
     );
-    expect(archiveRow(run.name).getByText('1')).toBeInTheDocument();
+    expect(runItem(run.name).getByText(/1 фото/)).toBeInTheDocument();
   });
 
-  it('Должен показывать администратору, чей архив', async () => {
+  it('Должен раскрывать по клику другой запуск, сворачивая прежний', async () => {
+    const newest = logoRun({ id: 'new-id', name: 'maria_22.11.2026_2', filesCount: 1 });
+    const older = logoRun({ id: 'old-id', name: 'maria_21.11.2026_1', filesCount: 1 });
+    vi.mocked(logoApi.getLogoRuns).mockResolvedValue({ items: [newest, older] });
+    vi.mocked(logoApi.getLogoRun).mockImplementation(async (id) =>
+      id === newest.id ? details(newest, [photo('new.jpg')]) : details(older, [photo('old.jpg')]),
+    );
+    const { user } = await renderLogo();
+
+    expect(await screen.findByRole('img', { name: 'new.jpg' })).toBeInTheDocument();
+
+    await user.click(runItem(older.name).getByText(older.name));
+
+    expect(await screen.findByRole('img', { name: 'old.jpg' })).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'new.jpg' })).not.toBeInTheDocument();
+
+    // повторный клик сворачивает
+    await user.click(runItem(older.name).getByText(older.name));
+    await waitFor(() =>
+      expect(screen.queryByRole('img', { name: 'old.jpg' })).not.toBeInTheDocument(),
+    );
+  });
+
+  it('Должен показывать администратору, чей запуск', async () => {
     useAuthStore.getState().setSession(createSession());
     vi.mocked(logoApi.getLogoRuns).mockResolvedValue({ items: [logoRun()] });
     await renderLogo();
 
-    expect(await screen.findByRole('columnheader', { name: 'Кто запустил' })).toBeInTheDocument();
-    expect(archiveRow('maria_').getByText('maria')).toBeInTheDocument();
+    const item = within(
+      await screen.findByRole('article', { name: 'maria_22.11.2026_1795000000' }),
+    );
+    expect(item.getByText(/^maria · /)).toBeInTheDocument();
   });
 });

@@ -15,7 +15,7 @@ const describe = ({
   rejected,
 }: LogoReportType): { type: AlertProps['type']; title: string; hint?: string } => {
   const counted = `${processed} из ${total} фото`;
-  const leftover = runId ? `Обработанные фото — в архиве «${runName}»` : 'Ничего не сохранено';
+  const leftover = runId ? `Обработанные фото — в «${runName}»` : 'Ничего не сохранено';
 
   if (outcome === 'cancelled')
     return { type: 'info', title: `Отменено: ${counted}`, hint: leftover };

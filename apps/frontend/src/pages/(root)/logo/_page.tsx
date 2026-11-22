@@ -11,7 +11,7 @@ import { FolderPicker } from './_components/FolderPicker';
 import { LogoProgress } from './_components/LogoProgress';
 import { LogoReport } from './_components/LogoReport';
 import { LogoRunPhotos } from './_components/LogoRunPhotos';
-import { LogoRunsTable } from './_components/LogoRunsTable';
+import { LogoRunsList } from './_components/LogoRunsList';
 import { SamplePreview } from './_components/SamplePreview';
 import { describeLogoFolder, type LogoFolderType, logoFolderError } from './_helpers/logoFolder';
 import { useLogoGeneration } from './_hooks/useLogoGeneration';
@@ -20,17 +20,19 @@ import { useLogoRuns } from './_hooks/useLogoRuns';
 
 /**
  * «Добавление логотипа» — как в приложении ai-logo-added: пример фото с превью, папка, «Сгенерировать».
- * Фото уходят частями и сразу получают логотип; на сервере остаются только результаты — «архивы».
- * Архив хранится, пока его не удалят; пользователь видит свои, администратор — все.
+ * Фото уходят частями и сразу получают логотип; на сервере остаются только «Результаты» — запуски с фото.
+ * Запуск хранится, пока его не удалят; пользователь видит свои, администратор — все.
  */
 export const LogoPage = () => {
   const { message } = App.useApp();
   const isAdmin = useIsAdmin();
   const setUsage = useStorageUsageStore((state) => state.setUsage);
   const runs = useLogoRuns();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selected = useLogoRun(selectedId);
-  const selectedIdRef = useLatest(selectedId);
+  // undefined — пользователь ничего не раскрывал и не сворачивал: раскрыт последний запуск
+  const [openState, setOpenState] = useState<string | null | undefined>(undefined);
+  const openId = openState === undefined ? (runs.runs?.[0]?.id ?? null) : openState;
+  const opened = useLogoRun(openId);
+  const openIdRef = useLatest(openId);
   const [folder, setFolder] = useState<LogoFolderType | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -38,16 +40,16 @@ export const LogoPage = () => {
     onRunCreated: (run) => {
       runs.upsert(run);
       setBusyId(run.id);
-      // новый архив сразу открыт: фото появляются по мере обработки
-      setSelectedId(run.id);
+      // новый запуск сразу раскрыт: фото появляются по мере обработки
+      setOpenState(run.id);
     },
     onRunChanged: (run) => {
       runs.upsert(run);
-      if (selectedIdRef.current === run.id) selected.refresh();
+      if (openIdRef.current === run.id) opened.refresh();
     },
     onRunDeleted: (id) => {
       runs.forget(id);
-      setSelectedId((current) => (current === id ? null : current));
+      setOpenState((current) => (current === id ? undefined : current));
     },
   });
 
@@ -67,29 +69,30 @@ export const LogoPage = () => {
   const handleGenerate = async () => {
     if (!folder) return;
 
-    await generation.start(folder.files, folder.skipped);
+    const report = await generation.start(folder.files, folder.skipped);
     setBusyId(null);
-    // та же папка ещё раз — новым архивом, но выбрать её нужно заново
-    setFolder(null);
+    // та же папка ещё раз — новым запуском, но выбрать её нужно заново; не начался — папка остаётся
+    if (report) setFolder(null);
   };
 
   const handleDeleteRun = async (run: LogoRunType) => {
     const { usage } = await deleteLogoRun(run.id);
     setUsage(usage);
     runs.forget(run.id);
-    if (selectedId === run.id) setSelectedId(null);
-    void message.success(`Архив «${run.name}» удалён`);
+    // удалили раскрытый — раскрывается последний из оставшихся
+    if (openId === run.id) setOpenState(undefined);
+    void message.success(`Удалено: «${run.name}»`);
   };
 
   const handleDeleteFiles = async (fileIds: string[]) => {
-    if (!selectedId) return;
+    if (!openId) return;
 
-    const { usage } = await deleteLogoFiles(selectedId, fileIds);
+    const { usage } = await deleteLogoFiles(openId, fileIds);
     setUsage(usage);
-    selected.refresh();
-    const run = runs.runs?.find(({ id }) => id === selectedId);
+    opened.refresh();
+    const run = runs.runs?.find(({ id }) => id === openId);
     if (run) {
-      const removed = selected.run?.files.filter(({ id }) => fileIds.includes(id)) ?? [];
+      const removed = opened.run?.files.filter(({ id }) => fileIds.includes(id)) ?? [];
       runs.upsert({
         ...run,
         filesCount: run.filesCount - removed.length,
@@ -136,29 +139,26 @@ export const LogoPage = () => {
           </Card>
         </Col>
         <Col span={24}>
-          <Card title="Архивы">
-            <Flex vertical gap="large">
-              <LogoRunsTable
-                runs={runs.runs ?? []}
-                loading={runs.loading}
-                selectedId={selectedId}
-                showOwner={isAdmin}
-                busyId={generating ? busyId : null}
-                downloadingId={archive.loading ? (archive.params[0] ?? null) : null}
-                onSelect={(run) => setSelectedId(run.id)}
-                onDownload={(run) => archive.run(run.id)}
-                onDelete={handleDeleteRun}
-              />
-              {selectedId ? (
+          <Card title="Результаты">
+            <LogoRunsList
+              runs={runs.runs ?? (runs.loading ? undefined : [])}
+              openId={openId}
+              showOwner={isAdmin}
+              busyId={generating ? busyId : null}
+              downloadingId={archive.loading ? (archive.params[0] ?? null) : null}
+              onToggle={(run) => setOpenState(run.id === openId ? null : run.id)}
+              onDownload={(run) => archive.run(run.id)}
+              onDelete={handleDeleteRun}
+              renderPhotos={(run) => (
                 <LogoRunPhotos
-                  run={selected.run}
-                  loading={selected.loading}
+                  run={opened.run}
+                  loading={opened.loading}
                   downloading={archive.loading}
-                  onDownload={(fileIds) => archive.run(selectedId, fileIds)}
+                  onDownload={(fileIds) => archive.run(run.id, fileIds)}
                   onDelete={handleDeleteFiles}
                 />
-              ) : null}
-            </Flex>
+              )}
+            />
           </Card>
         </Col>
       </Row>

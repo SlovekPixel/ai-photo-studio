@@ -44,6 +44,7 @@ export interface ILogoRunsControllerPort {
     user: AuthUserType,
     response: Response,
   ): Promise<LogoStorageResultType>;
+  finishRun(param: LogoRunParamType, user: AuthUserType): Promise<void>;
   deleteRun(
     param: LogoRunParamType,
     user: AuthUserType,

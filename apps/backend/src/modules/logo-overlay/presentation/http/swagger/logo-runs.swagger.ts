@@ -3,6 +3,7 @@ import {
   ApiBearerAuth,
   ApiBody,
   ApiConsumes,
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
   ApiProduces,
@@ -40,6 +41,7 @@ export const CreateLogoRunSwagger = () =>
     ApiBearerAuth(),
     ...ApiDefaultErrorsResponse({
       ...AUTH,
+      [HttpStatus.CONFLICT]: 'У пользователя уже идёт добавление логотипа',
       [HttpStatus.SERVICE_UNAVAILABLE]: 'Хранилище S3 не настроено',
     }),
   );
@@ -73,10 +75,24 @@ export const AddLogoPhotosSwagger = () =>
     ApiBearerAuth(),
     ...ApiDefaultErrorsResponse({
       ...RUN,
-      [HttpStatus.CONFLICT]: 'В запуске больше 200 фото или не хватает места в хранилище',
+      [HttpStatus.CONFLICT]:
+        'В запуске больше 200 фото, не хватает места или у пользователя идёт другой запуск',
       [HttpStatus.PAYLOAD_TOO_LARGE]: 'Фото или часть слишком большие',
       [HttpStatus.SERVICE_UNAVAILABLE]: 'Хранилище S3 не настроено',
     }),
+  );
+
+export const FinishLogoRunSwagger = () =>
+  applyDecorators(
+    ApiOperation({
+      summary: 'Запуск закончился или отменён',
+      description:
+        'У пользователя идёт один запуск за раз: после этого можно начать следующий. Фото остаются. ' +
+        'Без вызова запуск освободится сам через 2 минуты без новых фото.',
+    }),
+    ApiNoContentResponse({ description: 'Запуск освобождён' }),
+    ApiBearerAuth(),
+    ...ApiDefaultErrorsResponse(RUN),
   );
 
 export const GetLogoFileSwagger = () =>

@@ -1,9 +1,17 @@
-import { LOGO_PHOTO_MAX_SIZE_MB, LOGO_RUN_MAX_PHOTOS } from 'constants/logo-overlay';
+import {
+  LOGO_PHOTO_MAX_SIZE_MB,
+  LOGO_RUN_IDLE_MINUTES,
+  LOGO_RUN_MAX_PHOTOS,
+} from 'constants/logo-overlay';
 
 const MB = 1024 * 1024;
 
 export const LOGO_MESSAGES = {
   runNotFound: 'Запуск не найден',
+  ownerBusy: 'У вас уже идёт добавление логотипа',
+  ownerBusyDetails:
+    'Дождитесь конца или отмените его. Если вкладку закрыли посреди обработки, ' +
+    `запуск освободится сам через ${LOGO_RUN_IDLE_MINUTES} минуты`,
   fileNotFound: 'Фото не найдено',
   fileMissing: 'Файл пропал из хранилища',
   runEmpty: 'В запуске нет фото',

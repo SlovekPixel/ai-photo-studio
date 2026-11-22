@@ -10,7 +10,7 @@ import type {
   LogoStorageResultType,
 } from 'types/logo-overlay';
 import type { CreatedInviteType } from 'types/users';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { type FakeS3Type, startFakeS3 } from '~/core/storage/specs/fake-s3-server';
 import { createClient, createTestAppWithEnv } from '~/shared/test-utils/create-test-app';
 import { readZip } from '~/shared/test-utils/read-zip';
@@ -69,8 +69,17 @@ describe('Logo overlay (e2e)', () => {
     ).body.accessToken as string;
   };
 
-  const createRun = async (user: UserType) =>
-    (await as(user).post('/api/logo-runs').expect(201)).body as LogoRunType;
+  /** Запуски теста: после него они заканчиваются — у пользователя один идущий запуск за раз. */
+  const created: [UserType, string][] = [];
+
+  const createRun = async (user: UserType) => {
+    const run = (await as(user).post('/api/logo-runs').expect(201)).body as LogoRunType;
+    created.push([user, run.id]);
+
+    return run;
+  };
+
+  const finish = (user: UserType, runId: string) => as(user).post(`/api/logo-runs/${runId}/finish`);
 
   const upload = (user: UserType, runId: string, files: [Buffer, string][]) => {
     let request = as(user).post(`/api/logo-runs/${runId}/photos`);
@@ -93,9 +102,35 @@ describe('Logo overlay (e2e)', () => {
     jpeg = await sharp({ create: white }).jpeg().toBuffer();
   });
 
+  afterEach(async () => {
+    // удалённый запуск — 404, он и так освобождён
+    for (const [user, runId] of created.splice(0)) await finish(user, runId);
+  });
+
   afterAll(async () => {
     await app.close();
     await s3.close();
+  });
+
+  it('Должен давать пользователю один запуск за раз — следующий после «готово»', async () => {
+    const first = await createRun('maria');
+
+    const second = await as('maria').post('/api/logo-runs');
+    expect(second.status).toBe(409);
+    expect(second.body).toMatchObject({
+      message: 'У вас уже идёт добавление логотипа',
+      details: expect.stringContaining('освободится сам через 2 минуты'),
+    });
+    // у других пользователей — свои запуски
+    await createRun('ivan');
+
+    await finish('maria', first.id).expect(204);
+    const next = await createRun('maria');
+    // в законченный запуск фото не примутся, пока идёт другой
+    await upload('maria', first.id, [[png, 'late.png']]).expect(409);
+    await upload('maria', next.id, [[png, 'a.png']]).expect(201);
+    // чужой запуск не закончить
+    await finish('ivan', next.id).expect(404);
   });
 
   it('Должен накладывать логотип на часть фото и хранить в бакете только результаты', async () => {
@@ -148,7 +183,8 @@ describe('Logo overlay (e2e)', () => {
       expect.arrayContaining([mine.id, adminRun.id]),
     );
 
-    expect((await as('ivan').get('/api/logo-runs').expect(200)).body).toEqual({ items: [] });
+    const forIvan = (await as('ivan').get('/api/logo-runs').expect(200)).body as LogoRunsListType;
+    expect(forIvan.items.every(({ ownerLogin }) => ownerLogin === 'ivan')).toBe(true);
     await as('ivan').get(`/api/logo-runs/${mine.id}`).expect(404);
     await upload('ivan', mine.id, [[png, 'y.png']]).expect(404);
     await as('ivan').delete(`/api/logo-runs/${mine.id}`).expect(404);

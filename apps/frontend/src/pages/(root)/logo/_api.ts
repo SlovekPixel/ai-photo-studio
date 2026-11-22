@@ -32,6 +32,14 @@ export const addLogoPhotos = async (id: string, files: File[], signal: AbortSign
     .json<LogoPhotosResultType>();
 };
 
+/**
+ * Запуск закончился или отменён: у пользователя один запуск за раз — после этого можно начать следующий.
+ * Не дошло — запуск освободится сам через 2 минуты, поэтому ошибку не показываем.
+ */
+export const finishLogoRun = async (id: string) => {
+  await api.post(`logo-runs/${id}/finish`, { context: { skipErrorToast: true } });
+};
+
 export const deleteLogoFiles = async (id: string, fileIds: string[]) =>
   api.post(`logo-runs/${id}/files/delete`, { json: { fileIds } }).json<LogoStorageResultType>();
 

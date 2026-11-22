@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { RejectedPhotoType } from 'types/gallery';
 import type { LogoRunType } from 'types/logo-overlay';
 import { useStorageUsageStore } from '~/stores/storageUsageStore';
-import { addLogoPhotos, createLogoRun, deleteLogoRun } from '../_api';
+import { addLogoPhotos, createLogoRun, deleteLogoRun, finishLogoRun } from '../_api';
 import { toLogoBatches } from '../_helpers/logoFolder';
 
 export interface LogoProgressType {
@@ -88,7 +88,10 @@ export const useLogoGeneration = ({
       setProgress(null);
     }
 
-    // пустой архив никому не нужен
+    // запуск закончен — можно начинать следующий
+    await finishLogoRun(run.id).catch(() => undefined);
+
+    // пустой запуск никому не нужен
     const removed =
       processed === 0 &&
       (await deleteLogoRun(run.id).then(

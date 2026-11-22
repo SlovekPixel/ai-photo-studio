@@ -10,6 +10,7 @@ import {
   type ILogoRunsRepositoryPort,
   LOGO_RUNS_REPOSITORY_PORT,
 } from '~/modules/logo-overlay/application/ports/logo-runs-repository.port';
+import { LogoRunLocksService } from '~/modules/logo-overlay/application/services/logo-run-locks.service';
 import { VisibleLogoRunService } from '~/modules/logo-overlay/application/services/visible-logo-run.service';
 import type { LogoRunRecordType } from '~/modules/logo-overlay/domain/types/logo-run.type';
 
@@ -23,6 +24,7 @@ export class DeleteLogoRunUseCase {
     private readonly storage: IFileStoragePort,
     private readonly visibleRun: VisibleLogoRunService,
     private readonly getStorageUsage: GetStorageUsageUseCase,
+    private readonly locks: LogoRunLocksService,
   ) {}
 
   async execute(
@@ -34,6 +36,8 @@ export class DeleteLogoRunUseCase {
     // сначала файлы: сбой хранилища оставит запись — и удаление можно повторить
     await this.storage.deleteByPrefix(run.storagePrefix);
     await this.runs.delete(run.id);
+    // удалили идущий запуск — его автор может начать новый
+    this.locks.release(run.id);
 
     return { run, result: { usage: await this.getStorageUsage.execute() } };
   }

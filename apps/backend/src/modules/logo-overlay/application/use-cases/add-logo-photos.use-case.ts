@@ -16,6 +16,7 @@ import { GetStorageUsageUseCase } from '~/modules/gallery/application/use-cases/
 import { checkPhotoFile } from '~/modules/gallery/domain/rules/photo-file.rule';
 import type { IncomingPhotoType } from '~/modules/gallery/domain/types/photo-set.type';
 import { LOGO_MESSAGES } from '~/modules/logo-overlay/application/constants/logo-overlay-messages';
+import { createOwnerBusyError } from '~/modules/logo-overlay/application/errors/logo-overlay-errors';
 import { toLogoPhoto, toLogoRun } from '~/modules/logo-overlay/application/mappers/logo-run.mapper';
 import {
   type ILogoOverlayPort,
@@ -25,6 +26,7 @@ import {
   type ILogoRunsRepositoryPort,
   LOGO_RUNS_REPOSITORY_PORT,
 } from '~/modules/logo-overlay/application/ports/logo-runs-repository.port';
+import { LogoRunLocksService } from '~/modules/logo-overlay/application/services/logo-run-locks.service';
 import { VisibleLogoRunService } from '~/modules/logo-overlay/application/services/visible-logo-run.service';
 import {
   toLogoFileKey,
@@ -59,6 +61,7 @@ export class AddLogoPhotosUseCase {
     private readonly storage: IFileStoragePort,
     private readonly visibleRun: VisibleLogoRunService,
     private readonly getStorageUsage: GetStorageUsageUseCase,
+    private readonly locks: LogoRunLocksService,
   ) {}
 
   async execute(
@@ -67,6 +70,8 @@ export class AddLogoPhotosUseCase {
     user: AuthUserType,
   ): Promise<LogoPhotosResultType> {
     const run = await this.visibleRun.find(runId, user);
+    // у пользователя один идущий запуск: в другой, пока идёт этот, фото не примутся
+    if (!this.locks.acquire(user.id, run.id)) throw createOwnerBusyError();
     if (files.length === 0) throw new BadRequestException(LOGO_MESSAGES.noFiles);
     if (run.filesCount + files.length > LOGO_RUN_MAX_PHOTOS) throw this.runFull(run, files.length);
     if (!(await this.storage.isConfigured())) throw createStorageNotConfiguredError();
@@ -92,6 +97,7 @@ export class AddLogoPhotosUseCase {
       }
 
       const saved = await this.save(run, check.name, mimeType, output);
+      this.locks.touch(user.id, run.id);
       if (saved) processed.push(toLogoPhoto(saved));
       else rejected.push({ name: originalName, reason: LOGO_MESSAGES.saveFailed });
     }

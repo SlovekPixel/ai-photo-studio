@@ -20,6 +20,12 @@ export const LOGO_RUN_MAX_PHOTOS = 200;
 export const LOGO_PHOTO_MAX_SIZE_MB = 10;
 export const LOGO_PHOTO_MAX_SIZE_BYTES = LOGO_PHOTO_MAX_SIZE_MB * 1024 * 1024;
 
+/**
+ * У пользователя идёт один запуск за раз. Запуск, в который столько минут не приходят фото (вкладку закрыли
+ * посреди обработки), освобождается сам.
+ */
+export const LOGO_RUN_IDLE_MINUTES = 2;
+
 /** Папка бакета S3 для фото с логотипом: logo-overlays/<ID запуска>/<имя фото>. */
 export const LOGO_STORAGE_FOLDER = 'logo-overlays';
 

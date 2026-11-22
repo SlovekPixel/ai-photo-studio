@@ -8,6 +8,7 @@ import type { IFileStoragePort } from '~/core/storage/application/ports/file-sto
 import type { GetStorageUsageUseCase } from '~/modules/gallery/application/use-cases/get-storage-usage.use-case';
 import type { ILogoOverlayPort } from '~/modules/logo-overlay/application/ports/logo-overlay.port';
 import type { ILogoRunsRepositoryPort } from '~/modules/logo-overlay/application/ports/logo-runs-repository.port';
+import { LogoRunLocksService } from '~/modules/logo-overlay/application/services/logo-run-locks.service';
 import { VisibleLogoRunService } from '~/modules/logo-overlay/application/services/visible-logo-run.service';
 import { AddLogoPhotosUseCase } from '~/modules/logo-overlay/application/use-cases/add-logo-photos.use-case';
 import type {
@@ -48,15 +49,19 @@ describe('AddLogoPhotosUseCase', () => {
   const overlay = mock<ILogoOverlayPort>();
   const storage = mock<IFileStoragePort>();
   const usage = mock<GetStorageUsageUseCase>();
-  const useCase = new AddLogoPhotosUseCase(
-    runs,
-    overlay,
-    storage,
-    new VisibleLogoRunService(runs),
-    usage,
-  );
+  let locks: LogoRunLocksService;
+  let useCase: AddLogoPhotosUseCase;
 
   beforeEach(() => {
+    locks = new LogoRunLocksService();
+    useCase = new AddLogoPhotosUseCase(
+      runs,
+      overlay,
+      storage,
+      new VisibleLogoRunService(runs),
+      usage,
+      locks,
+    );
     runs.findById.mockReset().mockResolvedValue(RUN);
     runs.addFile.mockReset().mockImplementation(async (_, file) => toRecord(file));
     runs.deleteFiles.mockReset();
@@ -98,6 +103,18 @@ describe('AddLogoPhotosUseCase', () => {
       { name: 'fake.jpg', reason: 'Файл не похож на изображение PNG, JPEG или WebP' },
     ]);
     expect(result.usage).toEqual(USAGE);
+  });
+
+  it('Должен не принимать фото, пока у пользователя идёт другой запуск', async () => {
+    locks.acquire(MARIA.id, 'other-run');
+
+    const error = await useCase
+      .execute(RUN.id, [{ originalName: 'a.png', data: PNG }], MARIA)
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ErrorWithDetails);
+    expect(error).toMatchObject({ message: 'У вас уже идёт добавление логотипа' });
+    expect(overlay.apply).not.toHaveBeenCalled();
   });
 
   it('Должен выбирать формат результата по расширению файла', async () => {

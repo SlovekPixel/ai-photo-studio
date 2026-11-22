@@ -21,32 +21,37 @@ interface SizeType {
 
 const ACCEPT = IMAGE_EXTENSIONS.join(',');
 const LOGO_URL = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(LOGO_OVERLAY_SVG)}`;
+/** Превью — небольшое: фото целиком, без прокрутки. */
+const PREVIEW_MAX_HEIGHT = 360;
 
-// превью 1:1: фото в натуральную величину, крупное — прокручивается
-const StageWrap = styled.div`
-  max-height: min(70vh, 900px);
-  overflow: auto;
-  border-radius: 8px;
-`;
-
+// рамка — ровно по уменьшенному фото: логотип ставится в долях от неё, а что за краем — обрезается
 const Stage = styled.div`
   position: relative;
-  width: max-content;
+  display: inline-block;
+  max-width: 100%;
   overflow: hidden;
+  border-radius: 8px;
+  line-height: 0;
   user-select: none;
 `;
 
 const EmptyStage = styled.div`
   display: grid;
   place-items: center;
-  width: 320px;
+  width: 270px;
   max-width: 100%;
-  height: 426px;
+  height: ${PREVIEW_MAX_HEIGHT}px;
+  border-radius: 8px;
 `;
 
+/** Доля от размера фото — с точностью, которой хватает и крупному фото. */
+const percent = (value: number, total: number) =>
+  `${Math.round((value / total) * 1_000_000) / 10_000}%`;
+
 /**
- * Превью на примере фото — как в приложении: фото 1:1 и логотип там, где его положит бэкенд
- * (та же раскладка toLogoPlacement). Пример только для превью — никуда не отправляется.
+ * Превью на примере фото: фото уменьшено и видно целиком, логотип — там же, где его положит бэкенд
+ * (та же раскладка toLogoPlacement, в тех же долях). Под ним — настоящие размеры в пикселях.
+ * Пример только для превью — никуда не отправляется.
  */
 export const SamplePreview = () => {
   const { token } = theme.useToken();
@@ -104,48 +109,52 @@ export const SamplePreview = () => {
         {failed
           ? 'Не удалось загрузить пример фото'
           : size
-            ? `Пример: ${size.width}×${size.height} px (превью 1:1)`
+            ? `Пример: ${size.width}×${size.height} px`
             : 'Пример не загружен'}
       </Typography.Text>
 
-      <StageWrap style={{ background: token.colorFillTertiary, maxWidth: '100%' }}>
-        {sample && !failed ? (
-          <Stage aria-label="Превью на примере фото">
+      {sample && !failed ? (
+        <Stage aria-label="Превью на примере фото" style={{ background: token.colorFillTertiary }}>
+          <img
+            src={sample.url}
+            alt="Пример фото"
+            draggable={false}
+            style={{
+              display: 'block',
+              width: 'auto',
+              height: 'auto',
+              maxWidth: '100%',
+              maxHeight: PREVIEW_MAX_HEIGHT,
+            }}
+            onLoad={(event) =>
+              setSize({
+                width: event.currentTarget.naturalWidth,
+                height: event.currentTarget.naturalHeight,
+              })
+            }
+            onError={() => setFailed(true)}
+          />
+          {placement && size ? (
             <img
-              src={sample.url}
-              alt="Пример фото"
+              src={LOGO_URL}
+              alt="Логотип"
               draggable={false}
-              style={{ display: 'block', maxWidth: 'none' }}
-              onLoad={(event) =>
-                setSize({
-                  width: event.currentTarget.naturalWidth,
-                  height: event.currentTarget.naturalHeight,
-                })
-              }
-              onError={() => setFailed(true)}
+              style={{
+                position: 'absolute',
+                top: percent(placement.top, size.height),
+                left: percent(placement.left, size.width),
+                width: percent(placement.width, size.width),
+                height: percent(placement.height, size.height),
+                maxWidth: 'none',
+              }}
             />
-            {placement ? (
-              <img
-                src={LOGO_URL}
-                alt="Логотип"
-                draggable={false}
-                style={{
-                  position: 'absolute',
-                  top: placement.top,
-                  left: placement.left,
-                  width: placement.width,
-                  height: placement.height,
-                  maxWidth: 'none',
-                }}
-              />
-            ) : null}
-          </Stage>
-        ) : (
-          <EmptyStage>
-            <Typography.Text type="secondary">Загрузите пример фото</Typography.Text>
-          </EmptyStage>
-        )}
-      </StageWrap>
+          ) : null}
+        </Stage>
+      ) : (
+        <EmptyStage style={{ background: token.colorFillTertiary }}>
+          <Typography.Text type="secondary">Загрузите пример фото</Typography.Text>
+        </EmptyStage>
+      )}
       <Typography.Text type="secondary">
         {placement && size
           ? `Авто: ${placement.width}×${placement.height}px, сверху ${placement.top}px, ` +

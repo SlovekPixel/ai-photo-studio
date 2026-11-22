@@ -36,6 +36,7 @@ import { CreateLogoArchiveTicketUseCase } from '~/modules/logo-overlay/applicati
 import { CreateLogoRunUseCase } from '~/modules/logo-overlay/application/use-cases/create-logo-run.use-case';
 import { DeleteLogoFilesUseCase } from '~/modules/logo-overlay/application/use-cases/delete-logo-files.use-case';
 import { DeleteLogoRunUseCase } from '~/modules/logo-overlay/application/use-cases/delete-logo-run.use-case';
+import { FinishLogoRunUseCase } from '~/modules/logo-overlay/application/use-cases/finish-logo-run.use-case';
 import { GetLogoArchiveUseCase } from '~/modules/logo-overlay/application/use-cases/get-logo-archive.use-case';
 import { GetLogoFileUseCase } from '~/modules/logo-overlay/application/use-cases/get-logo-file.use-case';
 import { GetLogoRunUseCase } from '~/modules/logo-overlay/application/use-cases/get-logo-run.use-case';
@@ -60,6 +61,7 @@ import {
   CreateLogoRunSwagger,
   DeleteLogoFilesSwagger,
   DeleteLogoRunSwagger,
+  FinishLogoRunSwagger,
   GetLogoArchiveSwagger,
   GetLogoFileSwagger,
   GetLogoRunSwagger,
@@ -84,6 +86,7 @@ export class LogoRunsController implements ILogoRunsControllerPort {
     private readonly deleteRunUseCase: DeleteLogoRunUseCase,
     private readonly createArchiveTicketUseCase: CreateLogoArchiveTicketUseCase,
     private readonly getArchiveUseCase: GetLogoArchiveUseCase,
+    private readonly finishRunUseCase: FinishLogoRunUseCase,
   ) {}
 
   @Get()
@@ -140,6 +143,16 @@ export class LogoRunsController implements ILogoRunsControllerPort {
     );
 
     return result;
+  }
+
+  @Post(':id/finish')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @FinishLogoRunSwagger()
+  async finishRun(
+    @Param() { id }: LogoRunParamDto,
+    @CurrentUser() user: AuthUserType,
+  ): Promise<void> {
+    await this.finishRunUseCase.execute(id, user);
   }
 
   @Get(':id/files/:fileId')

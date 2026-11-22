@@ -1,4 +1,4 @@
-import { Flex, Spin, Typography } from 'antd';
+import { Flex, Spin } from 'antd';
 import type { LogoRunDetailsType } from 'types/logo-overlay';
 import { PhotoGrid } from '~/components/photos/PhotoGrid';
 import { SelectionBar } from '~/components/photos/SelectionBar';
@@ -16,7 +16,7 @@ interface LogoRunPhotosProps {
 
 const NOTHING: LogoRunDetailsType['files'] = [];
 
-/** Фото выбранного архива — небольшими плитками: выбрать, скачать или удалить. */
+/** Фото раскрытого запуска — небольшими плитками: выбрать, скачать или удалить. */
 export const LogoRunPhotos = ({
   run,
   loading,
@@ -38,9 +38,6 @@ export const LogoRunPhotos = ({
 
   return (
     <Flex vertical gap="small">
-      <Typography.Title level={5} style={{ margin: 0 }}>
-        {run.name}
-      </Typography.Title>
       <SelectionBar
         total={photos.length}
         selectedCount={selection.selected.length}
@@ -58,7 +55,7 @@ export const LogoRunPhotos = ({
         pathOf={(photo) => toLogoFilePath(run.id, photo.id)}
         loadFile={getLogoFileBlob}
         selection={selection}
-        emptyText="В архиве нет фото"
+        emptyText="В запуске нет фото"
       />
     </Flex>
   );
