@@ -633,7 +633,7 @@ describe('Generations API (e2e)', () => {
     });
   });
 
-  it('Должен генерировать обложки и адаптив воронки моделью Seedream 5.5 — меняя только промпт', async () => {
+  it('Должен генерировать обложки и адаптив воронки моделью Seedream 5.5 — меняя промпт и seed', async () => {
     const before = fake.received('POST', '/api/prompt').length;
 
     const covers = await asAdmin()
@@ -668,10 +668,12 @@ describe('Generations API (e2e)', () => {
         inputs: {
           model: 'seedream 5.5',
           'model.size_preset': '(2K) 1776x2368 (3:4)',
-          'model.seed': 42,
           'model.watermark': false,
         },
       });
+    const seeds = submitted.map((prompt) => Number(prompt['1']!.inputs['model.seed']));
+    for (const seed of seeds) expect(seed >= 1 && seed <= 10_000).toBe(true);
+    expect(new Set(seeds).size).toBeGreaterThan(1);
     expect(submitted[0]!['1']!.inputs.prompt).toBe('Обложка Seedream');
     expect(submitted.at(-1)!['1']!.inputs.prompt).toBe('Адаптив Seedream');
   });

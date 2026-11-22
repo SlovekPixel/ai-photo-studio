@@ -35,6 +35,8 @@ interface NbpFunnelTaskType {
   prompt: string;
   /** Ветка — по номеру промпта, как позиция в пакете Python-версии. */
   branch: number;
+  /** Seed узла Gemini. */
+  seed: number;
 }
 
 /** Воронка: одно-два изображения и один промпт. */
@@ -53,6 +55,7 @@ export const buildNbpFunnelWorkflow = (task: NbpFunnelTaskType): ComfyWorkflowTy
   }
 
   setNodeInput(workflow, gemini, 'prompt', task.prompt);
+  setNodeInput(workflow, gemini, 'seed', task.seed);
 
   return workflow;
 };

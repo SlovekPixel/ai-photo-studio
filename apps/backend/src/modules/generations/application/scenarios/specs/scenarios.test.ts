@@ -191,6 +191,11 @@ describe('Сценарии генерации', () => {
       expect(kit.cloud.uploadImage).toHaveBeenCalledTimes(8);
       const workflow = submittedWorkflows(kit.cloud.submit)[0]!;
       expect(workflow['6']!.inputs.prompt).toBe('Перекрась');
+      // seed — свой у каждой задачи, от 1 до 10000
+      const seeds = submittedWorkflows(kit.cloud.submit).map(({ 6: gpt }) => gpt!.inputs.seed);
+      for (const seed of seeds)
+        expect(seed).toSatisfy((value) => Number(value) >= 1 && Number(value) <= 10_000);
+      expect(new Set(seeds).size).toBeGreaterThan(1);
       expect(workflow['10']!.inputs.image).toMatch(/^cloud-[a-g]\.(png|jpg)$/);
       expect(kit.cloud.download).toHaveBeenCalledWith(
         { filename: 'out.png', subfolder: '', type: 'output' },
@@ -242,7 +247,8 @@ describe('Сценарии генерации', () => {
       expect(itemStatuses(job)).toEqual(['done', 'done']);
       const workflow = submittedWorkflows(kit.cloud.submit)[0]!;
       expect(workflow['1']!.class_type).toBe('ByteDanceSeedreamNodeV3');
-      expect(workflow['1']!.inputs).toMatchObject({ prompt: 'Обложка', 'model.seed': 42 });
+      expect(workflow['1']!.inputs).toMatchObject({ prompt: 'Обложка' });
+      expect(workflow['1']!.inputs['model.seed']).toEqual(expect.any(Number));
       expect(workflow['5']!.inputs.image).toMatch(/^cloud-/);
       expect(workflow['6']!.inputs.image).toMatch(/^cloud-[ab]\.(png|jpg)$/);
       expect(savedNames(kit)).toEqual(['a.png', 'b.jpg']);

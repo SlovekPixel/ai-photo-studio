@@ -26,6 +26,7 @@ export const buildGptPairWorkflow = (pair: ImagePairType): ComfyWorkflowType => 
   setNodeInput(workflow, FIRST_IMAGE_NODE, 'image', pair.firstImageName);
   setNodeInput(workflow, SECOND_IMAGE_NODE, 'image', pair.secondImageName);
   setNodeInput(workflow, GPT_NODE, 'prompt', pair.prompt);
+  setNodeInput(workflow, GPT_NODE, 'seed', pair.seed);
 
   return workflow;
 };

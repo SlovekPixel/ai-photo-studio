@@ -30,6 +30,8 @@ interface NbpFunnelAdaptiveTaskType {
   prompt: string;
   /** Ветка — по номеру изображения во второй папке, как позиция в пакете Python-версии. */
   branch: number;
+  /** Seed узла Gemini. */
+  seed: number;
 }
 
 /** Адаптив воронки: изображение папки 1 + изображение папки 2. */
@@ -37,11 +39,12 @@ export const buildNbpFunnelAdaptiveWorkflow = (
   task: NbpFunnelAdaptiveTaskType,
 ): ComfyWorkflowType => {
   const workflow = cloneWorkflow(TEMPLATE);
-  const { loader } = keepOnlyBranch(workflow, BRANCHES, task.branch);
+  const { loader, gemini } = keepOnlyBranch(workflow, BRANCHES, task.branch);
 
   setNodeInput(workflow, FIRST_IMAGE_NODE, 'image', task.firstImageName);
   setNodeInput(workflow, loader, 'image', task.secondImageName);
   setNodeInput(workflow, PROMPT_NODE, 'value', task.prompt);
+  setNodeInput(workflow, gemini, 'seed', task.seed);
 
   return workflow;
 };

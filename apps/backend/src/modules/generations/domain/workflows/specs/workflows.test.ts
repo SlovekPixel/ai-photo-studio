@@ -88,6 +88,7 @@ describe('Сборка workflow из шаблонов', () => {
         photoImageName: 'photo.png',
         prompt: 'Сделай обложку',
         branch,
+        seed: 1234,
       });
 
     it('Должен оставлять одну ветку с загруженными изображениями и промптом', () => {
@@ -111,9 +112,13 @@ describe('Сборка workflow из шаблонов', () => {
       expect(covers(2)['83']!.inputs.aspect_ratio).toBe('3:4');
       expect(covers(2)['83']!.inputs).toMatchObject({
         model: 'Nano Banana 2 (Gemini 3.1 Flash Image)',
-        seed: 42,
         resolution: '2K',
       });
+    });
+
+    it('Должен ставить seed задачи в узел Gemini её ветки', () => {
+      expect(covers(2)['83']!.inputs.seed).toBe(1234);
+      expect(covers(0)['87']!.inputs.seed).toBe(1234);
     });
 
     it('Должен не трогать сам шаблон', () => {
@@ -130,6 +135,7 @@ describe('Сборка workflow из шаблонов', () => {
       secondImageName: 'ref.png',
       prompt: 'Адаптив',
       branch: 3,
+      seed: 77,
     });
 
     expect(workflow['80']!.inputs.image).toBe('model.png');
@@ -139,6 +145,7 @@ describe('Сборка workflow из шаблонов', () => {
       'images.image0': ['80', 0],
       'images.image1': ['33', 0],
     });
+    expect(workflow['89']!.inputs.seed).toBe(77);
     expect(nbpFunnelAdaptiveSaveNode(3)).toBe('34');
     for (const node of ['22', '27', '30', '24', '83']) expect(workflow).not.toHaveProperty(node);
   });
@@ -150,11 +157,16 @@ describe('Сборка workflow из шаблонов', () => {
         secondImageName: 'two.png',
         prompt: 'второй',
         branch: 1,
+        seed: 5000,
       });
 
       expect(workflow['766']!.inputs.image).toBe('one.png');
       expect(workflow['768']!.inputs.image).toBe('two.png');
-      expect(workflow['792']!.inputs).toMatchObject({ prompt: 'второй', images: ['782', 0] });
+      expect(workflow['792']!.inputs).toMatchObject({
+        prompt: 'второй',
+        images: ['782', 0],
+        seed: 5000,
+      });
       expect(nbpFunnelSaveNode(1)).toBe('791');
       for (const node of ['787', '790', '796', '795', '794', '793'])
         expect(workflow).not.toHaveProperty(node);
@@ -166,6 +178,7 @@ describe('Сборка workflow из шаблонов', () => {
         secondImageName: null,
         prompt: 'первый',
         branch: 0,
+        seed: 1,
       });
 
       expect(workflow).not.toHaveProperty('768');
@@ -174,16 +187,17 @@ describe('Сборка workflow из шаблонов', () => {
     });
   });
 
-  it('GPT: должен подставлять пару изображений и промпт', () => {
+  it('GPT: должен подставлять пару изображений, промпт и seed', () => {
     const workflow = buildGptPairWorkflow({
       firstImageName: 'base.png',
       secondImageName: 'photo.png',
       prompt: 'перекрась',
+      seed: 9999,
     });
 
     expect(workflow['9']!.inputs.image).toBe('base.png');
     expect(workflow['10']!.inputs.image).toBe('photo.png');
-    expect(workflow['6']!.inputs.prompt).toBe('перекрась');
+    expect(workflow['6']!.inputs).toMatchObject({ prompt: 'перекрась', seed: 9999 });
     expect(gptTemplate['9'].inputs.image).not.toBe('base.png');
   });
 
@@ -193,6 +207,7 @@ describe('Сборка workflow из шаблонов', () => {
         firstImageName: 'base.png',
         secondImageName: 'photo.png',
         prompt: 'сделай обложку',
+        seed: 321,
       });
 
     it('Должен подставлять пару изображений и промпт', () => {
@@ -209,13 +224,16 @@ describe('Сборка workflow из шаблонов', () => {
       expect(seedreamTemplate['5'].inputs.image).not.toBe('base.png');
     });
 
-    it('Должен менять только промпт и изображения — остальное как в шаблоне', () => {
+    it('Должен менять только промпт, изображения и seed — остальное как в шаблоне', () => {
       const settings = workflow()['1']!.inputs;
 
-      expect(settings).toEqual({ ...seedreamTemplate['1'].inputs, prompt: 'сделай обложку' });
+      expect(settings).toEqual({
+        ...seedreamTemplate['1'].inputs,
+        prompt: 'сделай обложку',
+        'model.seed': 321,
+      });
       expect(settings).toMatchObject({
         'model.size_preset': '(2K) 1776x2368 (3:4)',
-        'model.seed': 42,
         'model.watermark': false,
       });
       expect(workflow()['4']).toEqual(seedreamTemplate['4']);

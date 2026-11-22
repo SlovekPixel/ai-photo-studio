@@ -14,6 +14,7 @@ import {
 } from '~/modules/generations/application/services/generation-inputs.service';
 import { toInputSource, toPhotoSource } from '~/modules/generations/domain/rules/item-sources.rule';
 import { toUniqueResultNames } from '~/modules/generations/domain/rules/result-names.rule';
+import { randomGenerationSeed } from '~/modules/generations/domain/rules/seed.rule';
 import type { StoredInputsType } from '~/modules/generations/domain/types/generation-input.type';
 import { GPT_PAIR_WORKFLOW } from '~/modules/generations/domain/workflows/gpt-pair.workflow';
 import type { PairWorkflowType } from '~/modules/generations/domain/workflows/pair-workflow.type';
@@ -52,6 +53,7 @@ abstract class PairCoversScenario implements IGenerationScenario<
           firstImageName: firstImageName!,
           secondImageName: secondImageName!,
           prompt,
+          seed: randomGenerationSeed(),
         }),
       saveNodeId: this.pair.saveNodeId,
       resultName: resultNames[index]!,

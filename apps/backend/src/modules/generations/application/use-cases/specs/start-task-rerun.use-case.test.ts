@@ -37,6 +37,28 @@ const submitted = (kit: GenerationsKitType) =>
 const withPrompt = (workflow: ComfyWorkflowType, from: string, to: string): ComfyWorkflowType =>
   JSON.parse(JSON.stringify(workflow).replaceAll(from, to)) as ComfyWorkflowType;
 
+/** Поля seed во всех узлах: у Nano Banana и GPT — seed, у Seedream — model.seed. */
+const SEED_INPUTS = ['seed', 'model.seed'];
+
+const seedsOf = (workflow: ComfyWorkflowType) =>
+  Object.values(workflow).flatMap(({ inputs }) =>
+    SEED_INPUTS.filter((name) => name in inputs).map((name) => inputs[name]),
+  );
+
+/** Workflow без seed: он случайный у каждой задачи и каждого перезапуска. */
+const withoutSeeds = (workflow: ComfyWorkflowType): ComfyWorkflowType =>
+  Object.fromEntries(
+    Object.entries(workflow).map(([id, node]) => [
+      id,
+      {
+        ...node,
+        inputs: Object.fromEntries(
+          Object.entries(node.inputs).filter(([name]) => !SEED_INPUTS.includes(name)),
+        ),
+      },
+    ]),
+  );
+
 const caught = async (promise: Promise<unknown>) =>
   promise.then(
     () => {
@@ -96,7 +118,7 @@ describe('Перезапуск задач с другим промптом', () 
       itemIndex: 2,
     },
   ] as const)(
-    '$workflow: та же задача тем же workflow — меняется только промпт',
+    '$workflow: та же задача тем же workflow — меняются только промпт и seed',
     async ({ workflow, request, itemIndex }) => {
       const { kit, source, rerun } = await setup(workflow, request);
       const sourceWorkflows = submitted(kit);
@@ -106,7 +128,14 @@ describe('Перезапуск задач с другим промптом', () 
 
       const rerunWorkflow = submitted(kit).at(-1)!;
       expect(JSON.stringify(rerunWorkflow)).toContain(NEW_PROMPT);
-      expect(sourceWorkflows).toContainEqual(withPrompt(rerunWorkflow, NEW_PROMPT, oldPrompt));
+      expect(sourceWorkflows.map(withoutSeeds)).toContainEqual(
+        withoutSeeds(withPrompt(rerunWorkflow, NEW_PROMPT, oldPrompt)),
+      );
+      // seed — новый случайный, от 1 до 10000
+      const [seed] = seedsOf(rerunWorkflow);
+      expect(seedsOf(rerunWorkflow)).toHaveLength(1);
+      expect(seed).toBeGreaterThanOrEqual(1);
+      expect(seed).toBeLessThanOrEqual(10_000);
       expect(job).toMatchObject({ workflow, status: 'completed', counts: { total: 1, done: 1 } });
       // вход — тот же, что у исходной задачи
       expect(job.items[0]).toMatchObject({

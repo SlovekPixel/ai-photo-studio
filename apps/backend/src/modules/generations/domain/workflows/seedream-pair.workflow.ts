@@ -9,8 +9,8 @@ import type {
 } from '~/modules/generations/domain/workflows/pair-workflow.type';
 import template from '~/modules/generations/domain/workflows/templates/seedream-2img2img-cloud.json';
 
-// Шаблон — seedream5.5.json из Comfy Cloud: Seedream 5.5, пресет 2K 1776×2368 (3:4), seed 42, без водяного
-// знака, результат — PNG. Меняется только промпт и изображения
+// Шаблон — seedream5.5.json из Comfy Cloud: Seedream 5.5, пресет 2K 1776×2368 (3:4), без водяного знака,
+// результат — PNG. Меняются только промпт, изображения и seed
 const TEMPLATE: ComfyWorkflowType = template;
 
 const SEEDREAM_NODE = '1';
@@ -27,6 +27,7 @@ export const buildSeedreamPairWorkflow = (pair: ImagePairType): ComfyWorkflowTyp
   setNodeInput(workflow, FIRST_IMAGE_NODE, 'image', pair.firstImageName);
   setNodeInput(workflow, SECOND_IMAGE_NODE, 'image', pair.secondImageName);
   setNodeInput(workflow, SEEDREAM_NODE, 'prompt', pair.prompt);
+  setNodeInput(workflow, SEEDREAM_NODE, 'model.seed', pair.seed);
 
   return workflow;
 };

@@ -15,6 +15,7 @@ import {
 import { nbpBranchOf } from '~/modules/generations/domain/rules/comfy-workflow.rule';
 import { toPhotoSource } from '~/modules/generations/domain/rules/item-sources.rule';
 import { toNumberedResultNames } from '~/modules/generations/domain/rules/result-names.rule';
+import { randomGenerationSeed } from '~/modules/generations/domain/rules/seed.rule';
 import type { StoredInputsType } from '~/modules/generations/domain/types/generation-input.type';
 import {
   buildNbpFunnelAdaptiveWorkflow,
@@ -69,6 +70,7 @@ export class NbpFunnelAdaptiveScenario implements IGenerationScenario<
             secondImageName: secondImageName!,
             prompt,
             branch,
+            seed: randomGenerationSeed(),
           }),
         saveNodeId: nbpFunnelAdaptiveSaveNode(branch),
         resultName: resultNames[index]!,

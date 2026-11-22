@@ -14,6 +14,7 @@ import {
 import { GenerationInputsService } from '~/modules/generations/application/services/generation-inputs.service';
 import { nbpBranchOf } from '~/modules/generations/domain/rules/comfy-workflow.rule';
 import { toRerunResultName } from '~/modules/generations/domain/rules/result-names.rule';
+import { randomGenerationSeed } from '~/modules/generations/domain/rules/seed.rule';
 import type { ComfyWorkflowType } from '~/modules/generations/domain/types/comfy.type';
 import type { RerunInputType } from '~/modules/generations/domain/types/generation-input.type';
 import { GPT_PAIR_WORKFLOW } from '~/modules/generations/domain/workflows/gpt-pair.workflow';
@@ -46,14 +47,15 @@ const pairRecipe = (pair: PairWorkflowType) => (): TaskRecipeType => ({
       firstImageName: firstImageName!,
       secondImageName: secondImageName!,
       prompt,
+      seed: randomGenerationSeed(),
     }),
   saveNodeId: pair.saveNodeId,
 });
 
 /**
  * Сборка одной задачи каждого сценария с промптом — теми же сборщиками и по той же ветке шаблона,
- * что и в его сценарии (nbp-covers.scenario.ts и др.). Тест сверяет: с прежним промптом перезапуск
- * отправляет в Cloud ровно тот же workflow, что и исходная задача.
+ * что и в его сценарии (nbp-covers.scenario.ts и др.); seed — новый, чтобы вышел новый вариант. Тест сверяет:
+ * с прежним промптом перезапуск отправляет в Cloud тот же workflow, что и исходная задача, кроме seed.
  */
 const TASK_RECIPES: Partial<Record<GenerationWorkflowType, (taskIndex: number) => TaskRecipeType>> =
   {
@@ -67,6 +69,7 @@ const TASK_RECIPES: Partial<Record<GenerationWorkflowType, (taskIndex: number) =
             photoImageName: photoImageName!,
             prompt,
             branch,
+            seed: randomGenerationSeed(),
           }),
         saveNodeId: nbpCoversSaveNode(branch),
       };
@@ -81,6 +84,7 @@ const TASK_RECIPES: Partial<Record<GenerationWorkflowType, (taskIndex: number) =
             secondImageName: secondImageName!,
             prompt,
             branch,
+            seed: randomGenerationSeed(),
           }),
         saveNodeId: nbpFunnelAdaptiveSaveNode(branch),
       };
@@ -95,6 +99,7 @@ const TASK_RECIPES: Partial<Record<GenerationWorkflowType, (taskIndex: number) =
             secondImageName: secondImageName ?? null,
             prompt,
             branch,
+            seed: randomGenerationSeed(),
           }),
         saveNodeId: nbpFunnelSaveNode(branch),
       };

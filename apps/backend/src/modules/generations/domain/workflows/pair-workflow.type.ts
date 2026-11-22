@@ -6,6 +6,8 @@ export interface ImagePairType {
   firstImageName: string;
   secondImageName: string;
   prompt: string;
+  /** Seed узла модели. */
+  seed: number;
 }
 
 /**

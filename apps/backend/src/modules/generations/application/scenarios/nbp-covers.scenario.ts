@@ -14,6 +14,7 @@ import {
 import { nbpBranchOf } from '~/modules/generations/domain/rules/comfy-workflow.rule';
 import { toInputSource, toPhotoSource } from '~/modules/generations/domain/rules/item-sources.rule';
 import { toNumberedResultNames } from '~/modules/generations/domain/rules/result-names.rule';
+import { randomGenerationSeed } from '~/modules/generations/domain/rules/seed.rule';
 import type { StoredInputsType } from '~/modules/generations/domain/types/generation-input.type';
 import {
   buildNbpCoversWorkflow,
@@ -53,6 +54,7 @@ export class NbpCoversScenario implements IGenerationScenario<StoredInputsType['
             photoImageName: photoImageName!,
             prompt,
             branch,
+            seed: randomGenerationSeed(),
           }),
         saveNodeId: nbpCoversSaveNode(branch),
         resultName: resultNames[index]!,

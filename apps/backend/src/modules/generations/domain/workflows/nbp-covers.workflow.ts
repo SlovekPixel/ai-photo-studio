@@ -29,16 +29,19 @@ interface NbpCoversTaskType {
   photoImageName: string;
   prompt: string;
   branch: number;
+  /** Seed узла Gemini. */
+  seed: number;
 }
 
 /** Обложка: базовое изображение + одна фотография папки. */
 export const buildNbpCoversWorkflow = (task: NbpCoversTaskType): ComfyWorkflowType => {
   const workflow = cloneWorkflow(TEMPLATE);
-  const { loader } = keepOnlyBranch(workflow, BRANCHES, task.branch);
+  const { loader, gemini } = keepOnlyBranch(workflow, BRANCHES, task.branch);
 
   setNodeInput(workflow, BASE_IMAGE_NODE, 'image', task.baseImageName);
   setNodeInput(workflow, loader, 'image', task.photoImageName);
   setNodeInput(workflow, PROMPT_NODE, 'value', task.prompt);
+  setNodeInput(workflow, gemini, 'seed', task.seed);
 
   return workflow;
 };

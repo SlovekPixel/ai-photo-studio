@@ -14,6 +14,7 @@ import { splitPrompts, toPromptLabel } from '~/modules/generations/domain/rules/
 import { nbpBranchOf } from '~/modules/generations/domain/rules/comfy-workflow.rule';
 import { toInputSource } from '~/modules/generations/domain/rules/item-sources.rule';
 import { toNumberedResultNames } from '~/modules/generations/domain/rules/result-names.rule';
+import { randomGenerationSeed } from '~/modules/generations/domain/rules/seed.rule';
 import type { StoredInputsType } from '~/modules/generations/domain/types/generation-input.type';
 import {
   buildNbpFunnelWorkflow,
@@ -64,6 +65,7 @@ export class NbpFunnelScenario implements IGenerationScenario<StoredInputsType['
             secondImageName: secondImageName ?? null,
             prompt,
             branch,
+            seed: randomGenerationSeed(),
           }),
         saveNodeId: nbpFunnelSaveNode(branch),
         resultName: resultNames[index]!,
