@@ -157,8 +157,7 @@ export const SamplePreview = () => {
       )}
       <Typography.Text type="secondary">
         {placement && size
-          ? `Авто: ${placement.width}×${placement.height}px, сверху ${placement.top}px, ` +
-            `лого слева ${placement.pillLeft}px (от высоты ${size.height}px)`
+          ? `Пример фото установлен.`
           : 'Загрузите пример фото.'}
       </Typography.Text>
     </Flex>

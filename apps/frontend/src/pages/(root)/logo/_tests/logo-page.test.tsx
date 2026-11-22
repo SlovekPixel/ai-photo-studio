@@ -145,7 +145,7 @@ describe('Добавление логотипа', () => {
 
     expect(await screen.findByText('Пример: 900×1200 px')).toBeInTheDocument();
     expect(
-      screen.getByText('Авто: 484×415px, сверху 24px, лого слева 650px (от высоты 1200px)'),
+      screen.getByText('Пример фото установлен.'),
     ).toBeInTheDocument();
     // фото вписано в небольшую рамку без прокрутки, логотип — в тех же долях: 563 из 900, 24 из 1200…
     expect(screen.getByRole('img', { name: 'Пример фото' })).toHaveStyle({
@@ -168,7 +168,7 @@ describe('Добавление логотипа', () => {
     ).not.toBeChecked();
     loadImage(screen.getByRole('img', { name: 'Пример фото' }), 1500, 2400);
     expect(
-      await screen.findByText('Авто: 968×831px, сверху 48px, лого слева 1300px (от высоты 2400px)'),
+      await screen.findByText('Пример фото установлен.'),
     ).toBeInTheDocument();
   });
 
