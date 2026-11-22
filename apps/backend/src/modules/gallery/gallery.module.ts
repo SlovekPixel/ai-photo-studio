@@ -110,6 +110,10 @@ import { ResultsArchiveController } from '~/modules/gallery/presentation/http/re
     // modules/yandex-disk выгружает результаты — те же, что ушли бы в архив: одной генерации или разных
     PickResultRunFilesUseCase,
     PickResultFilesUseCase,
+    // modules/logo-overlay: архив фото с логотипом — тем же ZIP и пропусками, место — тем же числом
+    ARCHIVE_TICKETS_STORE_PORT,
+    ZIP_ARCHIVE_PORT,
+    GetStorageUsageUseCase,
   ],
 })
 export class GalleryModule {}

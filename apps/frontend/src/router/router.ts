@@ -17,6 +17,7 @@ export type Path =
   | `/generations/seedvr2-upscale`
   | `/invite/:token`
   | `/login`
+  | `/logo`
   | `/logs`
   | `/settings`
   | `/users`

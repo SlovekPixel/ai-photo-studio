@@ -5,6 +5,7 @@ import { GALLERY_SECTIONS, WB_FOLDERS } from 'constants/gallery';
 import { IMAGE_MIME_TYPES } from 'constants/images';
 import { z } from 'zod';
 import { SqliteDatabase } from '~/core/database/infrastructure/sqlite-database';
+import { SELECT_USED_BYTES } from '~/core/database/infrastructure/used-bytes.query';
 import type {
   AddPhotosResultType,
   CreatePhotoSetResultType,
@@ -95,12 +96,6 @@ const SELECT_SETS_WITH_TOTALS = `
   FROM photo_sets s
   JOIN gallery_categories c ON c.id = s.category_id
   LEFT JOIN photos p ON p.set_id = s.id
-`;
-
-// место занимают и фото наборов, и результаты генераций в них
-export const SELECT_USED_BYTES = `
-  SELECT (SELECT coalesce(sum(size), 0) FROM photos)
-    + (SELECT coalesce(sum(size), 0) FROM result_files) AS total
 `;
 
 /**

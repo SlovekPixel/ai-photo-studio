@@ -36,6 +36,8 @@ describe('SqliteDatabase', () => {
       { name: 'generation_job_items' },
       { name: 'generation_jobs' },
       { name: 'integration_secrets' },
+      { name: 'logo_files' },
+      { name: 'logo_runs' },
       { name: 'logs' },
       { name: 'photo_sets' },
       { name: 'photos' },

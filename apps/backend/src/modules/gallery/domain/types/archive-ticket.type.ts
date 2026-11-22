@@ -22,4 +22,13 @@ export interface FilesArchiveTicketType extends ArchiveTicketBaseType {
   fileIds: string[];
 }
 
-export type ArchiveTicketType = RunArchiveTicketType | FilesArchiveTicketType;
+/** Фото запуска «Добавления логотипа» — все или выбранные (modules/logo-overlay). */
+export interface LogoRunArchiveTicketType extends ArchiveTicketBaseType {
+  scope: 'logo-run';
+  runId: string;
+  /** Только эти фото; null — все. */
+  fileIds: string[] | null;
+}
+
+export type ArchiveTicketType =
+  RunArchiveTicketType | FilesArchiveTicketType | LogoRunArchiveTicketType;

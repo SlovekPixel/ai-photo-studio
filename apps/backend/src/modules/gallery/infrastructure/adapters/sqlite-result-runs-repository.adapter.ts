@@ -5,6 +5,7 @@ import { GENERATION_WORKFLOWS } from 'constants/generations';
 import { IMAGE_MIME_TYPES } from 'constants/images';
 import { z } from 'zod';
 import { SqliteDatabase } from '~/core/database/infrastructure/sqlite-database';
+import { SELECT_USED_BYTES } from '~/core/database/infrastructure/used-bytes.query';
 import type {
   AddResultFileResultType,
   AddRunInputsResultType,
@@ -19,7 +20,6 @@ import type {
   ResultFileRecordType,
   ResultRunRecordType,
 } from '~/modules/gallery/domain/types/result-run.type';
-import { SELECT_USED_BYTES } from '~/modules/gallery/infrastructure/adapters/sqlite-photo-sets-repository.adapter';
 
 const runRowSchema = z.object({
   id: z.string(),

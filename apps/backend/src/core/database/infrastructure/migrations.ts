@@ -249,6 +249,30 @@ const MIGRATIONS: readonly string[] = [
   CREATE INDEX idx_disk_uploads_owner ON disk_uploads (owner_id, created_at);
   CREATE INDEX idx_disk_uploads_status ON disk_uploads (status);
   `,
+  // «Добавление логотипа»: запуски («архивы») и фото с логотипом в бакете под logo-overlays/<запуск>/.
+  // Исходники не хранятся вовсе; фото удаляются вместе с запуском. Место — в общем лимите (used-bytes.query)
+  `
+  CREATE TABLE logo_runs (
+    id             TEXT    PRIMARY KEY,
+    name           TEXT    NOT NULL,
+    owner_id       TEXT    NOT NULL,
+    owner_login    TEXT    NOT NULL,
+    storage_prefix TEXT    NOT NULL,
+    created_at     INTEGER NOT NULL
+  );
+  CREATE INDEX idx_logo_runs_owner ON logo_runs (owner_id, created_at);
+  CREATE TABLE logo_files (
+    id          TEXT    PRIMARY KEY,
+    run_id      TEXT    NOT NULL REFERENCES logo_runs (id) ON DELETE CASCADE,
+    name        TEXT    NOT NULL,
+    name_key    TEXT    NOT NULL,
+    storage_key TEXT    NOT NULL,
+    mime_type   TEXT    NOT NULL,
+    size        INTEGER NOT NULL,
+    created_at  INTEGER NOT NULL,
+    UNIQUE (run_id, name_key)
+  );
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

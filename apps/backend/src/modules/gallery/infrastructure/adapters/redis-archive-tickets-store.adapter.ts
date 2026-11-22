@@ -24,10 +24,18 @@ const filesTicketSchema = z.object({
   fileIds: z.array(z.string()),
 });
 
-const storedTicketSchema = z.union([filesTicketSchema, runTicketSchema]) satisfies z.ZodType<
-  ArchiveTicketType,
-  unknown
->;
+const logoRunTicketSchema = z.object({
+  scope: z.literal('logo-run'),
+  runId: z.string(),
+  login: z.string(),
+  fileIds: z.array(z.string()).nullable(),
+});
+
+const storedTicketSchema = z.union([
+  filesTicketSchema,
+  logoRunTicketSchema,
+  runTicketSchema,
+]) satisfies z.ZodType<ArchiveTicketType, unknown>;
 
 const parseTicket = (raw: string | null): ArchiveTicketType | null => {
   if (raw === null) return null;

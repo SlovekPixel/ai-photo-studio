@@ -1,4 +1,5 @@
 import CameraOutlined from '@ant-design/icons/es/icons/CameraOutlined';
+import FileImageOutlined from '@ant-design/icons/es/icons/FileImageOutlined';
 import HistoryOutlined from '@ant-design/icons/es/icons/HistoryOutlined';
 import PictureOutlined from '@ant-design/icons/es/icons/PictureOutlined';
 import SettingOutlined from '@ant-design/icons/es/icons/SettingOutlined';
@@ -47,6 +48,12 @@ export const MENU_ITEMS: MenuItemConfig[] = [
     path: '/gallery',
     label: 'Галерея',
     icon: <CameraOutlined />,
+  },
+  {
+    // фирменный логотип на все фото папки; результаты — «архивами», пока их не удалят
+    path: '/logo',
+    label: 'Добавление логотипа',
+    icon: <FileImageOutlined />,
   },
   {
     path: '/users',

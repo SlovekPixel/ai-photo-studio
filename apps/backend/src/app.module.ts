@@ -11,6 +11,7 @@ import { RateLimitModule } from '~/core/rate-limit/rate-limit.module';
 import { ExceptionsModule } from '~/filters/exceptions/exceptions.module';
 import { GalleryModule } from '~/modules/gallery/gallery.module';
 import { GenerationsModule } from '~/modules/generations/generations.module';
+import { LogoOverlayModule } from '~/modules/logo-overlay/logo-overlay.module';
 import { SettingsModule } from '~/modules/settings/settings.module';
 import { UsersModule } from '~/modules/users/users.module';
 import { YandexDiskModule } from '~/modules/yandex-disk/yandex-disk.module';
@@ -29,6 +30,7 @@ import { YandexDiskModule } from '~/modules/yandex-disk/yandex-disk.module';
     UsersModule,
     YandexDiskModule,
     SettingsModule,
+    LogoOverlayModule,
   ],
   providers: [
     // guards выполняются в порядке регистрации: блокировка IP → лимит запросов → токен
