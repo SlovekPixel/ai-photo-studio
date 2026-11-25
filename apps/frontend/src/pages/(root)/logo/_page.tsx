@@ -7,19 +7,24 @@ import { startDownload } from '~/helpers/startDownload';
 import { useIsAdmin } from '~/hooks/useIsAdmin';
 import { useStorageUsageStore } from '~/stores/storageUsageStore';
 import { createLogoArchiveTicket, deleteLogoFiles, deleteLogoRun, toLogoArchiveUrl } from './_api';
-import { FolderPicker } from './_components/FolderPicker';
 import { LogoProgress } from './_components/LogoProgress';
 import { LogoReport } from './_components/LogoReport';
 import { LogoRunPhotos } from './_components/LogoRunPhotos';
 import { LogoRunsList } from './_components/LogoRunsList';
+import { PhotoPicker } from './_components/PhotoPicker';
 import { SamplePreview } from './_components/SamplePreview';
-import { describeLogoFolder, type LogoFolderType, logoFolderError } from './_helpers/logoFolder';
+import {
+  describeLogoSelection,
+  type LogoSelectionType,
+  logoSelectionError,
+  toLogoSelection,
+} from './_helpers/logoSelection';
 import { useLogoGeneration } from './_hooks/useLogoGeneration';
 import { useLogoRun } from './_hooks/useLogoRun';
 import { useLogoRuns } from './_hooks/useLogoRuns';
 
 /**
- * «Добавление логотипа» — как в приложении ai-logo-added: пример фото с превью, папка, «Сгенерировать».
+ * «Добавление логотипа»: пример фото с превью, выбор фото или папки, «Сгенерировать».
  * Фото уходят частями и сразу получают логотип; на сервере остаются только «Результаты» — запуски с фото.
  * Запуск хранится, пока его не удалят; пользователь видит свои, администратор — все.
  */
@@ -33,7 +38,7 @@ export const LogoPage = () => {
   const openId = openState === undefined ? (runs.runs?.[0]?.id ?? null) : openState;
   const opened = useLogoRun(openId);
   const openIdRef = useLatest(openId);
-  const [folder, setFolder] = useState<LogoFolderType | null>(null);
+  const [selection, setSelection] = useState<LogoSelectionType | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const generation = useLogoGeneration({
@@ -62,17 +67,18 @@ export const LogoPage = () => {
     { manual: true, onError: () => undefined },
   );
 
-  const folderError = folder ? logoFolderError(folder) : null;
-  const generating = generation.progress !== null;
-  const canGenerate = !generating && folder !== null && folder.files.length > 0 && !folderError;
+  const selectionError = selection ? logoSelectionError(selection) : null;
+  const generating = generation.progress !== null || busyId !== null;
+  const canGenerate =
+    !generating && selection !== null && selection.files.length > 0 && !selectionError;
 
   const handleGenerate = async () => {
-    if (!folder) return;
+    if (!canGenerate) return;
 
-    const report = await generation.start(folder.files, folder.skipped);
+    const report = await generation.start(selection.files, selection.skipped);
     setBusyId(null);
-    // та же папка ещё раз — новым запуском, но выбрать её нужно заново; не начался — папка остаётся
-    if (report) setFolder(null);
+    // выбор сохраняется, если запуск не начался
+    if (report) setSelection(null);
   };
 
   const handleDeleteRun = async (run: LogoRunType) => {
@@ -112,12 +118,17 @@ export const LogoPage = () => {
           </Card>
         </Col>
         <Col xs={24} xl={12}>
-          <Card title="2. Папка с фото">
+          <Card title="2. Фото для обработки">
             <Flex vertical gap="middle" align="stretch">
               <Flex vertical gap="small" align="start">
-                <FolderPicker disabled={generating} onChange={setFolder} />
-                <Typography.Text type={folderError ? 'danger' : 'secondary'}>
-                  {folder ? (folderError ?? describeLogoFolder(folder)) : 'Папка не выбрана'}
+                <PhotoPicker
+                  disabled={generating}
+                  onChange={(files) => setSelection(toLogoSelection(files))}
+                />
+                <Typography.Text type={selectionError ? 'danger' : 'secondary'}>
+                  {selection
+                    ? (selectionError ?? describeLogoSelection(selection))
+                    : 'Фото не выбраны'}
                 </Typography.Text>
               </Flex>
               <Button
@@ -144,7 +155,7 @@ export const LogoPage = () => {
               runs={runs.runs ?? (runs.loading ? undefined : [])}
               openId={openId}
               showOwner={isAdmin}
-              busyId={generating ? busyId : null}
+              busyId={busyId}
               downloadingId={archive.loading ? (archive.params[0] ?? null) : null}
               onToggle={(run) => setOpenState(run.id === openId ? null : run.id)}
               onDownload={(run) => archive.run(run.id)}

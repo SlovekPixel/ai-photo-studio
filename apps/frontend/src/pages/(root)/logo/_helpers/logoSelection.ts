@@ -6,8 +6,8 @@ import {
 } from 'constants/logo-overlay';
 import type { RejectedPhotoType } from 'types/gallery';
 
-export interface LogoFolderType {
-  /** Фото к обработке — из самой папки и всех вложенных, по пути. */
+export interface LogoSelectionType {
+  /** Выбранные фото к обработке, включая вложенные при выборе папки. */
   files: File[];
   /** Фото, которые не уйдут: пустые и больше 10 МБ, — с причиной. */
   skipped: RejectedPhotoType[];
@@ -31,10 +31,10 @@ const extensionOf = (name: string) => {
 const pathOf = (file: File) => file.webkitRelativePath || file.name;
 
 /**
- * Файлы из <input webkitdirectory> — как в приложении: все картинки JPG, PNG и WebP папки, вместе
- * с вложенными. Бэкенд проверяет каждый файл ещё раз и по содержимому.
+ * Выбранные файлы или содержимое папки вместе с вложенными. Бэкенд проверяет
+ * каждый файл ещё раз и по содержимому.
  */
-export const toLogoFolder = (selected: File[]): LogoFolderType => {
+export const toLogoSelection = (selected: File[]): LogoSelectionType => {
   const files: File[] = [];
   const skipped: RejectedPhotoType[] = [];
   let nonImages = 0;
@@ -56,10 +56,9 @@ export const toLogoFolder = (selected: File[]): LogoFolderType => {
   return { files, skipped, nonImages };
 };
 
-/** Строка под кнопкой выбора папки — как в приложении. */
-export const describeLogoFolder = ({ files, skipped, nonImages }: LogoFolderType): string => {
+export const describeLogoSelection = ({ files, skipped, nonImages }: LogoSelectionType): string => {
   if (files.length === 0 && skipped.length === 0)
-    return 'В папке нет подходящих изображений (JPG/PNG/WEBP)';
+    return 'Среди выбранных файлов нет подходящих изображений (JPG/PNG/WEBP)';
 
   const notes = [
     nonImages > 0 ? `пропущено не-картинок: ${nonImages}` : null,
@@ -69,10 +68,9 @@ export const describeLogoFolder = ({ files, skipped, nonImages }: LogoFolderType
   return `Выбрано фото: ${files.length}${notes.length > 0 ? ` (${notes.join(', ')})` : ''}`;
 };
 
-/** Почему папку не обработать целиком; null — можно. */
-export const logoFolderError = ({ files }: LogoFolderType): string | null =>
+export const logoSelectionError = ({ files }: LogoSelectionType): string | null =>
   files.length > LOGO_RUN_MAX_PHOTOS
-    ? `За раз — не больше ${LOGO_RUN_MAX_PHOTOS} фото, а в папке ${files.length}`
+    ? `За раз — не больше ${LOGO_RUN_MAX_PHOTOS} фото. Выбрано: ${files.length}`
     : null;
 
 export const toLogoBatches = (files: File[]): File[][] => {

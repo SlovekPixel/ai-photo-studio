@@ -92,7 +92,7 @@ export const SamplePreview = () => {
           show(event.target.checked ? { url: defaultSampleUrl, own: false } : null)
         }
       >
-        Использовать дефолтное пример-фото
+        Стандартный логотип
       </Checkbox>
       <input
         ref={inputRef}
@@ -156,9 +156,7 @@ export const SamplePreview = () => {
         </EmptyStage>
       )}
       <Typography.Text type="secondary">
-        {placement && size
-          ? `Пример фото установлен.`
-          : 'Загрузите пример фото.'}
+        {placement && size ? `Пример фото установлен.` : 'Загрузите пример фото.'}
       </Typography.Text>
     </Flex>
   );

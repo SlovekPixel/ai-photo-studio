@@ -1,11 +1,11 @@
 import { LOGO_PHOTO_MAX_SIZE_BYTES } from 'constants/logo-overlay';
 import { describe, expect, it } from 'vitest';
 import {
-  describeLogoFolder,
-  logoFolderError,
+  describeLogoSelection,
+  logoSelectionError,
   toLogoBatches,
-  toLogoFolder,
-} from '../_helpers/logoFolder';
+  toLogoSelection,
+} from '../_helpers/logoSelection';
 
 const fileAt = (path: string, size = 10) => {
   const file = new File([new Uint8Array(size)], path.split('/').at(-1)!);
@@ -14,9 +14,9 @@ const fileAt = (path: string, size = 10) => {
   return file;
 };
 
-describe('Папка для добавления логотипа', () => {
+describe('Выбор фото для добавления логотипа', () => {
   it('Должна брать картинки и из вложенных папок, по пути', () => {
-    const folder = toLogoFolder([
+    const folder = toLogoSelection([
       fileAt('Осень/b.jpg'),
       fileAt('Осень/Подпапка/a.png'),
       fileAt('Осень/a.webp'),
@@ -32,11 +32,11 @@ describe('Папка для добавления логотипа', () => {
     ]);
     // служебные файлы не считаются
     expect(folder.nonImages).toBe(1);
-    expect(describeLogoFolder(folder)).toBe('Выбрано фото: 3 (пропущено не-картинок: 1)');
+    expect(describeLogoSelection(folder)).toBe('Выбрано фото: 3 (пропущено не-картинок: 1)');
   });
 
   it('Должна отсеивать пустые и больше 10 МБ — с причиной', () => {
-    const folder = toLogoFolder([
+    const folder = toLogoSelection([
       fileAt('Осень/a.jpg'),
       fileAt('Осень/empty.jpg', 0),
       fileAt('Осень/big.jpg', LOGO_PHOTO_MAX_SIZE_BYTES + 1),
@@ -47,20 +47,22 @@ describe('Папка для добавления логотипа', () => {
       { name: 'empty.jpg', reason: 'Пустой файл' },
       { name: 'big.jpg', reason: 'Больше 10 МБ' },
     ]);
-    expect(describeLogoFolder(folder)).toBe('Выбрано фото: 1 (больше 10 МБ или пустых: 2)');
+    expect(describeLogoSelection(folder)).toBe('Выбрано фото: 1 (больше 10 МБ или пустых: 2)');
   });
 
   it('Должна говорить, что подходящих картинок нет, как приложение', () => {
-    expect(describeLogoFolder(toLogoFolder([fileAt('Осень/notes.txt')]))).toBe(
-      'В папке нет подходящих изображений (JPG/PNG/WEBP)',
+    expect(describeLogoSelection(toLogoSelection([fileAt('Осень/notes.txt')]))).toBe(
+      'Среди выбранных файлов нет подходящих изображений (JPG/PNG/WEBP)',
     );
   });
 
   it('Должна не пускать больше 200 фото за раз', () => {
     const files = Array.from({ length: 201 }, (_, index) => fileAt(`Осень/${index}.jpg`));
 
-    expect(logoFolderError(toLogoFolder(files))).toBe('За раз — не больше 200 фото, а в папке 201');
-    expect(logoFolderError(toLogoFolder(files.slice(1)))).toBeNull();
+    expect(logoSelectionError(toLogoSelection(files))).toBe(
+      'За раз — не больше 200 фото. Выбрано: 201',
+    );
+    expect(logoSelectionError(toLogoSelection(files.slice(1)))).toBeNull();
   });
 
   it('Должна отправлять фото частями по 5', () => {

@@ -4,7 +4,7 @@ import type { RejectedPhotoType } from 'types/gallery';
 import type { LogoRunType } from 'types/logo-overlay';
 import { useStorageUsageStore } from '~/stores/storageUsageStore';
 import { addLogoPhotos, createLogoRun, deleteLogoRun, finishLogoRun } from '../_api';
-import { toLogoBatches } from '../_helpers/logoFolder';
+import { toLogoBatches } from '../_helpers/logoSelection';
 
 export interface LogoProgressType {
   total: number;
@@ -48,7 +48,7 @@ export const useLogoGeneration = ({
   // ушли со страницы — ход некому показывать, прерываем
   useEffect(() => () => controllerRef.current?.abort(), []);
 
-  /** skipped — что отсеяно ещё при выборе папки: попадёт в итог. */
+  /** skipped — файлы, отсеянные при выборе и включённые в отчёт. */
   const start = useMemoizedFn(async (files: File[], skipped: RejectedPhotoType[] = []) => {
     setReport(null);
     const controller = new AbortController();

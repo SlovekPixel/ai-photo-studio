@@ -140,13 +140,11 @@ describe('Добавление логотипа', () => {
     const { user } = await renderLogo();
     expect(screen.getByText('Пример не загружен')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('checkbox', { name: 'Использовать дефолтное пример-фото' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Стандартный логотип' }));
     loadImage(screen.getByRole('img', { name: 'Пример фото' }), 900, 1200);
 
     expect(await screen.findByText('Пример: 900×1200 px')).toBeInTheDocument();
-    expect(
-      screen.getByText('Пример фото установлен.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Пример фото установлен.')).toBeInTheDocument();
     // фото вписано в небольшую рамку без прокрутки, логотип — в тех же долях: 563 из 900, 24 из 1200…
     expect(screen.getByRole('img', { name: 'Пример фото' })).toHaveStyle({
       maxWidth: '100%',
@@ -163,13 +161,9 @@ describe('Добавление логотипа', () => {
     await user.upload(screen.getByLabelText('Пример фото для превью'), [
       new File(['x'], 'my.jpg', { type: 'image/jpeg' }),
     ]);
-    expect(
-      screen.getByRole('checkbox', { name: 'Использовать дефолтное пример-фото' }),
-    ).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Стандартный логотип' })).not.toBeChecked();
     loadImage(screen.getByRole('img', { name: 'Пример фото' }), 1500, 2400);
-    expect(
-      await screen.findByText('Пример фото установлен.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Пример фото установлен.')).toBeInTheDocument();
   });
 
   it('Должен обрабатывать папку частями, с ходом, и сразу раскрывать новый запуск', async () => {
@@ -216,7 +210,42 @@ describe('Добавление логотипа', () => {
     expect(logoApi.finishLogoRun).toHaveBeenCalledWith('run-id');
     expect(useStorageUsageStore.getState().usage).toEqual(USAGE);
     // папку для нового запуска выбирают заново
-    expect(screen.getByText('Папка не выбрана')).toBeInTheDocument();
+    expect(screen.getByText('Фото не выбраны')).toBeInTheDocument();
+  });
+
+  it.each([1, 3])('Должен отправлять только выбранные фото (%i шт.)', async (count) => {
+    const files = Array.from(
+      { length: count },
+      (_, index) => new File(['photo'], `selected-${index}.jpg`, { type: 'image/jpeg' }),
+    );
+    vi.mocked(logoApi.addLogoPhotos).mockResolvedValue({
+      run: logoRun({ filesCount: count }),
+      processed: files.map(({ name }) => photo(name)),
+      rejected: [],
+      usage: USAGE,
+    });
+    const { user } = await renderLogo();
+
+    await user.upload(screen.getByLabelText('Папка с фото'), [fileAt('Осень/all.jpg')]);
+    const input = screen.getByLabelText('Фото для обработки');
+    const openPicker = vi.fn();
+    input.addEventListener('click', openPicker);
+    await user.click(screen.getByRole('button', { name: 'Выбрать фото' }));
+    expect(openPicker).toHaveBeenCalledOnce();
+    expect(input).not.toHaveAttribute('webkitdirectory');
+
+    await user.upload(input, files);
+    expect(screen.getByText(`Выбрано фото: ${count}`)).toBeInTheDocument();
+    expect(logoApi.addLogoPhotos).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
+
+    expect(await screen.findByText(`Готово: обработано ${count} фото`)).toBeInTheDocument();
+    expect(logoApi.addLogoPhotos).toHaveBeenCalledExactlyOnceWith(
+      'run-id',
+      files,
+      expect.any(AbortSignal),
+    );
   });
 
   it('Должен удалять пустой запуск, если ни одно фото не обработано', async () => {
@@ -295,7 +324,7 @@ describe('Добавление логотипа', () => {
       Array.from({ length: 201 }, (_, index) => fileAt(`Осень/${index}.jpg`)),
     );
 
-    expect(screen.getByText('За раз — не больше 200 фото, а в папке 201')).toBeInTheDocument();
+    expect(screen.getByText('За раз — не больше 200 фото. Выбрано: 201')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Сгенерировать/ })).toBeDisabled();
   });
 

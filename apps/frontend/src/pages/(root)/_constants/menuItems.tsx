@@ -50,7 +50,6 @@ export const MENU_ITEMS: MenuItemConfig[] = [
     icon: <HistoryOutlined />,
   },
   {
-    // фирменный логотип на все фото папки; результаты — «архивами», пока их не удалят
     path: '/logo',
     label: 'Добавление логотипа',
     icon: <FileImageOutlined />,
