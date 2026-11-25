@@ -4,12 +4,14 @@ import type {
   logoArchiveTicketRequestSchema,
   logoPhotosResultSchema,
   logoRunDetailsSchema,
+  logoRunKindSchema,
   logoRunSchema,
   logoRunsListSchema,
   logoStorageResultSchema,
 } from './schemas';
 
 export type LogoRunType = z.infer<typeof logoRunSchema>;
+export type LogoRunKindType = z.infer<typeof logoRunKindSchema>;
 export type LogoRunsListType = z.infer<typeof logoRunsListSchema>;
 export type LogoRunDetailsType = z.infer<typeof logoRunDetailsSchema>;
 export type LogoPhotosResultType = z.infer<typeof logoPhotosResultSchema>;

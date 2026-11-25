@@ -50,9 +50,13 @@ export const MENU_ITEMS: MenuItemConfig[] = [
     icon: <HistoryOutlined />,
   },
   {
-    path: '/logo',
-    label: 'Добавление логотипа',
+    key: 'logos',
+    label: 'Оформление изображений',
     icon: <FileImageOutlined />,
+    children: [
+      { path: '/logo', label: 'Добавление логотипа' },
+      { path: '/logo/svg', label: 'Добавление SVG' },
+    ],
   },
   {
     path: '/users',

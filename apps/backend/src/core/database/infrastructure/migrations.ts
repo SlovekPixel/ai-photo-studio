@@ -273,6 +273,9 @@ const MIGRATIONS: readonly string[] = [
     UNIQUE (run_id, name_key)
   );
   `,
+  `
+  ALTER TABLE logo_runs ADD COLUMN kind TEXT NOT NULL DEFAULT 'logo' CHECK (kind IN ('logo', 'svg'));
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

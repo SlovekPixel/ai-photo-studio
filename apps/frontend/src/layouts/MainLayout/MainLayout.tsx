@@ -71,7 +71,7 @@ export const MainLayout = () => {
             trigger={null}
             style={SIDER_STYLE}
           >
-            <SideMenu items={menuItems} />
+            {isMenuOpen ? <SideMenu items={menuItems} /> : null}
           </Layout.Sider>
         ) : null}
         <Content>

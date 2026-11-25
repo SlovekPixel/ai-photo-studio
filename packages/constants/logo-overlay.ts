@@ -19,6 +19,10 @@ export const LOGO_REF = {
 export const LOGO_RUN_MAX_PHOTOS = 200;
 export const LOGO_PHOTO_MAX_SIZE_MB = 10;
 export const LOGO_PHOTO_MAX_SIZE_BYTES = LOGO_PHOTO_MAX_SIZE_MB * 1024 * 1024;
+export const SVG_LOGO_MAX_FILE_BYTES = 2 * 1024 * 1024;
+export const SVG_LOGO_RASTER_MAX_BYTES = 8 * 1024 * 1024;
+export const SVG_LOGO_RASTER_MAX_EDGE = 3072;
+export const SVG_LOGO_MIN_HEIGHT = 0.01;
 
 /**
  * У пользователя идёт один запуск за раз. Запуск, в который столько минут не приходят фото (вкладку закрыли
@@ -37,6 +41,13 @@ export interface LogoPlacementType {
   left: number;
   /** Левый край видимой плашки — для подписи на сайте. */
   pillLeft: number;
+}
+
+/** Доля высоты фото и доли свободного пространства от его левого и верхнего края. */
+export interface SvgPlacementType {
+  height: number;
+  x: number;
+  y: number;
 }
 
 /** Округление как у Python round(): ровно .5 — к чётному. Иначе размеры на границе разошлись бы на пиксель. */
@@ -58,5 +69,23 @@ export const toLogoPlacement = (photoHeight: number): LogoPlacementType => {
     top: Math.max(0, roundLikePython(LOGO_REF.top * scale)),
     left: Math.max(0, roundLikePython((LOGO_REF.left - LOGO_REF.svgPillX) * scale)),
     pillLeft: roundLikePython(LOGO_REF.left * scale),
+  };
+};
+
+export const toSvgPlacement = (
+  photoWidth: number,
+  photoHeight: number,
+  aspectRatio: number,
+  placement: SvgPlacementType,
+) => {
+  const fittedHeight = Math.min(photoHeight * placement.height, photoWidth / aspectRatio);
+  const width = Math.max(1, roundLikePython(fittedHeight * aspectRatio));
+  const height = Math.max(1, roundLikePython(fittedHeight));
+
+  return {
+    width,
+    height,
+    left: roundLikePython((photoWidth - width) * placement.x),
+    top: roundLikePython((photoHeight - height) * placement.y),
   };
 };

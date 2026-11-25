@@ -1,9 +1,20 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import type { ImageMimeType } from 'constants/images';
-import { LOGO_REF, roundLikePython, toLogoPlacement } from 'constants/logo-overlay';
+import {
+  LOGO_REF,
+  roundLikePython,
+  SVG_LOGO_RASTER_MAX_EDGE,
+  type SvgPlacementType,
+  toLogoPlacement,
+  toSvgPlacement,
+} from 'constants/logo-overlay';
 import { LOGO_OVERLAY_SVG } from 'constants/logo-overlay-svg';
 import sharp, { type OverlayOptions, type Sharp } from 'sharp';
-import type { ILogoOverlayPort } from '~/modules/logo-overlay/application/ports/logo-overlay.port';
+import type {
+  ILogoOverlayPort,
+  SvgOverlayType,
+} from '~/modules/logo-overlay/application/ports/logo-overlay.port';
+import { detectImageMimeType } from '~/shared/utils/detect-image-mime-type';
 import { createLimiter } from '~/shared/utils/limiter';
 
 /** Растр логотипа — в 3 раза крупнее эталона: на фото он только уменьшается, как в app/images.py. */
@@ -97,18 +108,48 @@ export class SharpLogoOverlayAdapter implements ILogoOverlayPort {
   private logo: Promise<Buffer> | null = null;
   private readonly limit = createLimiter(MAX_PARALLEL);
 
-  apply(photo: Buffer, mimeType: ImageMimeType): Promise<Buffer> {
+  prepareSvg(raster: Buffer, placement: SvgPlacementType): Promise<SvgOverlayType> {
     return this.limit(async () => {
-      const { width, height } = await sharp(photo).metadata();
+      try {
+        if (detectImageMimeType(raster) === 'image/png') {
+          const image = sharp(raster, { limitInputPixels: SVG_LOGO_RASTER_MAX_EDGE ** 2 });
+          const { format, width, height, pages } = await image.metadata();
+          if (
+            format === 'png' &&
+            width &&
+            height &&
+            width <= SVG_LOGO_RASTER_MAX_EDGE &&
+            height <= SVG_LOGO_RASTER_MAX_EDGE &&
+            (pages ?? 1) === 1
+          ) {
+            await image.ensureAlpha().raw().toBuffer();
+            return { raster, aspectRatio: width / height, placement };
+          }
+        }
+      } catch {
+        // Повреждённое изображение и превышение лимитов имеют один ответ API.
+      }
+      throw new BadRequestException('Не удалось прочитать изображение логотипа из SVG');
+    });
+  }
+
+  apply(photo: Buffer, mimeType: ImageMimeType, svg?: SvgOverlayType): Promise<Buffer> {
+    return this.limit(async () => {
+      let image = sharp(photo);
+      const metadata = await image.metadata();
+      // В браузере превью SVG видит фото с учётом его ориентации EXIF.
+      const { width, height } = svg ? metadata.autoOrient : metadata;
       if (!width || !height) throw new Error('Не удалось прочитать размеры фото');
 
-      const placement = toLogoPlacement(height);
+      if (svg) image = image.autoOrient();
+      const placement = svg
+        ? toSvgPlacement(width, height, svg.aspectRatio, svg.placement)
+        : toLogoPlacement(height);
       const visibleWidth = Math.min(placement.width, width - placement.left);
       const visibleHeight = Math.min(placement.height, height - placement.top);
-      let image = sharp(photo);
 
       if (visibleWidth > 0 && visibleHeight > 0) {
-        const logo = await sharp(await this.rasterLogo())
+        const logo = await sharp(svg?.raster ?? (await this.rasterLogo()))
           .resize(placement.width, placement.height, { fit: 'fill', kernel: 'lanczos3' })
           // за край фото логотип выходит — видимая часть
           .extract({ left: 0, top: 0, width: visibleWidth, height: visibleHeight })

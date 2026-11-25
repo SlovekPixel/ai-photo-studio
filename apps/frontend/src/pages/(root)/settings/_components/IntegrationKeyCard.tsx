@@ -1,7 +1,9 @@
+import EditOutlined from '@ant-design/icons/es/icons/EditOutlined';
 import { useRequest } from 'ahooks';
-import { Button, Card, Flex, Form, Input, Popconfirm, Tag } from 'antd';
+import { Alert, Button, Card, Flex, Form, Input, Popconfirm } from 'antd';
 import { INTEGRATION_TITLES } from 'constants/settings';
 import dayjs from 'dayjs';
+import { useState } from 'react';
 import type { IntegrationType } from 'types/settings';
 import {
   DATE_TIME_FORMAT,
@@ -23,81 +25,101 @@ interface FormValuesType {
 }
 
 /**
- * Ключ одного сервиса: задан ли, когда и кем изменён; задать, заменить или удалить. Сам ключ на сайт
- * не приходит — поле всегда пустое, сохранённое не показывается даже звёздочками.
+ * Показывает состояние интеграции и открывает форму для ввода нового ключа.
  */
 export const IntegrationKeyCard = ({ integration, onSave, onDelete }: IntegrationKeyCardProps) => {
   const [form] = Form.useForm<FormValuesType>();
+  const [editing, setEditing] = useState(false);
   const { name, configured, updatedAt, updatedBy } = integration;
   const title = INTEGRATION_TITLES[name];
   const formId = `integration-${name}`;
 
-  const save = useRequest(async ({ value }: FormValuesType) => onSave(value.trim()), {
+  const save = useRequest(({ value }: FormValuesType) => onSave(value.trim()), {
     manual: true,
     // сохранённый ключ в поле не остаётся: на сайте его видно только при вводе
-    onSuccess: () => form.resetFields(),
+    onSuccess: () => {
+      form.resetFields();
+      setEditing(false);
+    },
     // текст ошибки (ключ не принят, сервис не ответил) уже показан глобальным toast из apiInstance
     onError: () => undefined,
   });
   const remove = useRequest(onDelete, { manual: true, onError: () => undefined });
+  const showForm = !configured || editing;
+  const busy = save.loading || remove.loading;
+
+  const stopEditing = () => {
+    form.resetFields();
+    setEditing(false);
+  };
 
   return (
-    <Card
-      title={INTEGRATION_SERVICES[name]}
-      extra={
-        <Tag color={configured ? 'success' : 'default'}>{configured ? 'Задан' : 'Не задан'}</Tag>
-      }
-      role="region"
-      aria-label={INTEGRATION_SERVICES[name]}
-    >
-      <Form<FormValuesType>
-        form={form}
-        id={formId}
-        name={formId}
-        layout="vertical"
-        requiredMark={false}
-        disabled={save.loading || remove.loading}
-        onFinish={save.run}
-      >
-        <Form.Item
-          name="value"
-          label={title}
-          rules={KEY_RULES}
-          tooltip={{
-            title: <IntegrationHelp name={name} />,
-            styles: { root: { maxWidth: 420 } },
-          }}
-          extra={
+    <Card title={INTEGRATION_SERVICES[name]} role="region" aria-label={INTEGRATION_SERVICES[name]}>
+      <Flex vertical gap="middle" align="stretch">
+        <Alert
+          showIcon
+          type={configured ? 'success' : 'warning'}
+          title={`${title} ${configured ? 'задан' : 'не задан'}`}
+          description={
             updatedAt
               ? `${configured ? 'Задан' : 'Удалён'} ${dayjs(updatedAt).format(DATE_TIME_FORMAT)}, ${updatedBy}`
-              : null
+              : undefined
           }
+        />
+        <Form<FormValuesType>
+          form={form}
+          id={formId}
+          name={formId}
+          layout="vertical"
+          requiredMark={false}
+          disabled={busy}
+          onFinish={save.run}
         >
-          <Input.Password
-            autoComplete="off"
-            placeholder={configured ? 'Новый — заменит текущий' : undefined}
-          />
-        </Form.Item>
-        <Flex gap="small">
-          <Button type="primary" htmlType="submit" loading={save.loading}>
-            {configured ? 'Заменить' : 'Сохранить'}
-          </Button>
-          {configured ? (
-            <Popconfirm
-              title={`Удалить: ${title.toLowerCase()}?`}
-              description={INTEGRATION_DELETE_WARNINGS[name]}
-              okText="Удалить"
-              cancelText="Отмена"
-              okButtonProps={{ danger: true }}
-              onConfirm={() => remove.runAsync().catch(() => undefined)}
+          {showForm ? (
+            <Form.Item
+              name="value"
+              label={title}
+              rules={KEY_RULES}
+              preserve={false}
+              tooltip={{
+                title: <IntegrationHelp name={name} />,
+                styles: { root: { maxWidth: 420 } },
+              }}
             >
-              <Button danger loading={remove.loading}>
-                Удалить
-              </Button>
-            </Popconfirm>
+              <Input.Password
+                autoComplete="off"
+                placeholder={configured ? 'Введите новый ключ или токен' : undefined}
+              />
+            </Form.Item>
           ) : null}
-        </Flex>
-      </Form>
+          <Flex gap="small" wrap>
+            {showForm ? (
+              <Button type="primary" htmlType="submit" loading={save.loading}>
+                Сохранить
+              </Button>
+            ) : (
+              <Button icon={<EditOutlined aria-hidden />} onClick={() => setEditing(true)}>
+                Отредактировать
+              </Button>
+            )}
+            {configured && editing ? <Button onClick={stopEditing}>Отмена</Button> : null}
+            {configured && !editing ? (
+              <Popconfirm
+                title={`Удалить ${title.toLowerCase()}?`}
+                description={INTEGRATION_DELETE_WARNINGS[name]}
+                okText="Удалить"
+                cancelText="Отмена"
+                okButtonProps={{ danger: true }}
+                onConfirm={() => remove.runAsync().catch(() => undefined)}
+              >
+                <Button danger loading={remove.loading}>
+                  Удалить
+                </Button>
+              </Popconfirm>
+            ) : null}
+          </Flex>
+        </Form>
+      </Flex>
     </Card>
   );
 };

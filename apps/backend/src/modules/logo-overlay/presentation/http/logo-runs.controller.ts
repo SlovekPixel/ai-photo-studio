@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -41,7 +42,10 @@ import { GetLogoArchiveUseCase } from '~/modules/logo-overlay/application/use-ca
 import { GetLogoFileUseCase } from '~/modules/logo-overlay/application/use-cases/get-logo-file.use-case';
 import { GetLogoRunUseCase } from '~/modules/logo-overlay/application/use-cases/get-logo-run.use-case';
 import { GetLogoRunsUseCase } from '~/modules/logo-overlay/application/use-cases/get-logo-runs.use-case';
-import { LogoPhotosUpload } from '~/modules/logo-overlay/presentation/http/decorators/logo-photos-upload.decorator';
+import {
+  LogoPhotosUpload,
+  SvgRasterUpload,
+} from '~/modules/logo-overlay/presentation/http/decorators/logo-photos-upload.decorator';
 import {
   DeleteLogoFilesDto,
   LogoArchiveQueryDto,
@@ -54,11 +58,13 @@ import {
   LogoRunParamDto,
   LogoRunsListDto,
   LogoStorageResultDto,
+  SvgPlacementQueryDto,
 } from '~/modules/logo-overlay/presentation/http/dto/logo-dtos';
 import {
   AddLogoPhotosSwagger,
   CreateLogoArchiveTicketSwagger,
   CreateLogoRunSwagger,
+  CreateSvgRunSwagger,
   DeleteLogoFilesSwagger,
   DeleteLogoRunSwagger,
   FinishLogoRunSwagger,
@@ -105,6 +111,25 @@ export class LogoRunsController implements ILogoRunsControllerPort {
   ): Promise<LogoRunType> {
     const run = await this.createRunUseCase.execute(user);
     setLogComment(response, `Добавление логотипа: запуск «${run.name}»`);
+
+    return run;
+  }
+
+  @Post('svg')
+  @SvgRasterUpload()
+  @CreateSvgRunSwagger()
+  @ZodResponse({ status: HttpStatus.CREATED, type: LogoRunDto })
+  async createSvgRun(
+    @Query() placement: SvgPlacementQueryDto,
+    @UploadedFiles() files: UploadedLogoPhotoType[] | undefined,
+    @CurrentUser() user: AuthUserType,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<LogoRunType> {
+    const raster = files?.[0]?.buffer;
+    if (!raster) throw new BadRequestException('Добавьте изображение логотипа из SVG');
+
+    const run = await this.createRunUseCase.execute(user, { raster, placement });
+    setLogComment(response, `Добавление SVG: запуск «${run.name}»`);
 
     return run;
   }

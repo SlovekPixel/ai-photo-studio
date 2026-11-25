@@ -86,20 +86,29 @@ describe('Настройки', () => {
     });
     const { user } = await renderSettings();
 
-    expect(card('ComfyUI').getByText('Задан')).toBeInTheDocument();
+    expect(card('ComfyUI').getByText('Ключ ComfyUI задан')).toBeInTheDocument();
     expect(
       card('ComfyUI').getByText(/^Задан \d{2}\.11\.2026 \d{2}:\d{2}, admin$/),
     ).toBeInTheDocument();
-    expect(card('Яндекс Диск').getByText('Не задан')).toBeInTheDocument();
-    // сам ключ на сайт не приходит — поле пустое
-    expect(card('ComfyUI').getByLabelText('Ключ ComfyUI')).toHaveValue('');
+    expect(card('Яндекс Диск').getByText('Токен Яндекс Диска не задан')).toBeInTheDocument();
+    expect(card('Яндекс Диск').getByLabelText('Токен Яндекс Диска')).toHaveValue('');
+    expect(card('ComfyUI').queryByLabelText('Ключ ComfyUI')).not.toBeInTheDocument();
 
     await user.hover(card('Яндекс Диск').getByRole('img', { name: 'question-circle' }));
     expect(await screen.findByText(/oauth\.yandex\.ru\/client\/new/)).toBeInTheDocument();
     expect(screen.getByText(/«Запись в любом месте на Диске»/)).toBeInTheDocument();
 
+    await user.click(card('ComfyUI').getByRole('button', { name: 'Отредактировать' }));
+    expect(card('ComfyUI').getByLabelText('Ключ ComfyUI')).toHaveValue('');
     await user.hover(card('ComfyUI').getByRole('img', { name: 'question-circle' }));
     expect(await screen.findByText(/platform\.comfy\.org\/profile\/api-keys/)).toBeInTheDocument();
+
+    await user.type(card('ComfyUI').getByLabelText('Ключ ComfyUI'), 'draft-key');
+    await user.click(card('ComfyUI').getByRole('button', { name: 'Отмена' }));
+    expect(card('ComfyUI').queryByLabelText('Ключ ComfyUI')).not.toBeInTheDocument();
+    await user.click(card('ComfyUI').getByRole('button', { name: 'Отредактировать' }));
+    expect(card('ComfyUI').getByLabelText('Ключ ComfyUI')).toHaveValue('');
+    expect(settingsApi.saveIntegrationKey).not.toHaveBeenCalled();
   });
 
   it('Должен сохранять ключ и сразу показывать, что он задан, не показывая сам ключ', async () => {
@@ -113,10 +122,9 @@ describe('Настройки', () => {
     await user.click(card('ComfyUI').getByRole('button', { name: 'Сохранить' }));
 
     expect(settingsApi.saveIntegrationKey).toHaveBeenCalledWith('comfyui', COMFY_KEY);
-    expect(await card('ComfyUI').findByText('Задан')).toBeInTheDocument();
-    // поле пустое: сохранённый ключ на сайт не возвращается
-    await waitFor(() => expect(card('ComfyUI').getByLabelText('Ключ ComfyUI')).toHaveValue(''));
-    expect(card('ComfyUI').getByRole('button', { name: 'Заменить' })).toBeInTheDocument();
+    expect(await card('ComfyUI').findByText('Ключ ComfyUI задан')).toBeInTheDocument();
+    expect(card('ComfyUI').queryByLabelText('Ключ ComfyUI')).not.toBeInTheDocument();
+    expect(card('ComfyUI').getByRole('button', { name: 'Отредактировать' })).toBeInTheDocument();
     expect(screen.getByText('Ключ ComfyUI: сохранён')).toBeInTheDocument();
   });
 
@@ -130,7 +138,7 @@ describe('Настройки', () => {
 
     await waitFor(() => expect(settingsApi.saveIntegrationKey).toHaveBeenCalled());
     expect(field).toHaveValue('wrong-token');
-    expect(card('Яндекс Диск').getByText('Не задан')).toBeInTheDocument();
+    expect(card('Яндекс Диск').getByText('Токен Яндекс Диска не задан')).toBeInTheDocument();
   });
 
   it('Должен проверять ключ до отправки теми же текстами, что бэкенд', async () => {
@@ -177,7 +185,8 @@ describe('Настройки', () => {
     await user.click(screen.getAllByRole('button', { name: 'Удалить' }).at(-1)!);
 
     expect(settingsApi.deleteIntegrationKey).toHaveBeenCalledWith('yandex-disk');
-    expect(await card('Яндекс Диск').findByText('Не задан')).toBeInTheDocument();
+    expect(await card('Яндекс Диск').findByText('Токен Яндекс Диска не задан')).toBeInTheDocument();
+    expect(card('Яндекс Диск').getByLabelText('Токен Яндекс Диска')).toHaveValue('');
     expect(card('Яндекс Диск').getByText(/^Удалён /)).toBeInTheDocument();
   });
 });

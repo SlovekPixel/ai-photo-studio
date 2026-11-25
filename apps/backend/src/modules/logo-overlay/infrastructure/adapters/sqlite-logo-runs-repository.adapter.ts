@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { StatementSync } from 'node:sqlite';
 import { Injectable } from '@nestjs/common';
 import { IMAGE_MIME_TYPES } from 'constants/images';
+import { logoRunKindSchema } from 'types/logo-overlay/schemas';
 import { z } from 'zod';
 import { SqliteDatabase } from '~/core/database/infrastructure/sqlite-database';
 import { SELECT_USED_BYTES } from '~/core/database/infrastructure/used-bytes.query';
@@ -22,6 +23,7 @@ const runRowSchema = z.object({
   name: z.string(),
   owner_id: z.string(),
   owner_login: z.string(),
+  kind: logoRunKindSchema,
   storage_prefix: z.string(),
   created_at: z.number(),
   files_count: z.number(),
@@ -48,6 +50,7 @@ const toRun = (row: unknown): LogoRunRecordType => {
     name: run.name,
     ownerId: run.owner_id,
     ownerLogin: run.owner_login,
+    kind: run.kind,
     storagePrefix: run.storage_prefix,
     createdAt: new Date(run.created_at),
     filesCount: run.files_count,
@@ -93,8 +96,8 @@ export class SqliteLogoRunsRepositoryAdapter implements ILogoRunsRepositoryPort 
 
   constructor(private readonly database: SqliteDatabase) {
     this.insertRunStatement = database.prepare(`
-      INSERT INTO logo_runs (id, name, owner_id, owner_login, storage_prefix, created_at)
-      VALUES (:id, :name, :ownerId, :ownerLogin, :storagePrefix, :createdAt)
+      INSERT INTO logo_runs (id, name, owner_id, owner_login, kind, storage_prefix, created_at)
+      VALUES (:id, :name, :ownerId, :ownerLogin, :kind, :storagePrefix, :createdAt)
     `);
     this.selectRunStatement = database.prepare(`${SELECT_RUNS} WHERE r.id = :id`);
     this.selectAllStatement = database.prepare(
@@ -131,6 +134,7 @@ export class SqliteLogoRunsRepositoryAdapter implements ILogoRunsRepositoryPort 
       name: run.name,
       ownerId: run.ownerId,
       ownerLogin: run.ownerLogin,
+      kind: run.kind ?? 'logo',
       storagePrefix: run.storagePrefix,
       createdAt: run.createdAt.getTime(),
     });

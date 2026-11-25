@@ -1,44 +1,50 @@
-import ThunderboltOutlined from '@ant-design/icons/es/icons/ThunderboltOutlined';
 import { useLatest, useRequest } from 'ahooks';
-import { App, Button, Card, Col, Flex, Row, Typography } from 'antd';
+import { App, Card, Flex, Typography } from 'antd';
 import { useState } from 'react';
-import type { LogoRunType } from 'types/logo-overlay';
+import { Outlet, useMatch } from 'react-router';
+import type { RejectedPhotoType } from 'types/gallery';
+import type { LogoRunKindType, LogoRunType } from 'types/logo-overlay';
 import { startDownload } from '~/helpers/startDownload';
 import { useIsAdmin } from '~/hooks/useIsAdmin';
 import { useStorageUsageStore } from '~/stores/storageUsageStore';
-import { createLogoArchiveTicket, deleteLogoFiles, deleteLogoRun, toLogoArchiveUrl } from './_api';
+import {
+  createLogoArchiveTicket,
+  deleteLogoFiles,
+  deleteLogoRun,
+  type SvgRunInputType,
+  toLogoArchiveUrl,
+} from './_api';
 import { LogoProgress } from './_components/LogoProgress';
 import { LogoReport } from './_components/LogoReport';
 import { LogoRunPhotos } from './_components/LogoRunPhotos';
 import { LogoRunsList } from './_components/LogoRunsList';
-import { PhotoPicker } from './_components/PhotoPicker';
-import { SamplePreview } from './_components/SamplePreview';
-import {
-  describeLogoSelection,
-  type LogoSelectionType,
-  logoSelectionError,
-  toLogoSelection,
-} from './_helpers/logoSelection';
 import { useLogoGeneration } from './_hooks/useLogoGeneration';
 import { useLogoRun } from './_hooks/useLogoRun';
 import { useLogoRuns } from './_hooks/useLogoRuns';
 
-/**
- * «Добавление логотипа»: пример фото с превью, выбор фото или папки, «Сгенерировать».
- * Фото уходят частями и сразу получают логотип; на сервере остаются только «Результаты» — запуски с фото.
- * Запуск хранится, пока его не удалят; пользователь видит свои, администратор — все.
- */
+export interface LogoWorkspaceContextType {
+  generating: boolean;
+  generate: (
+    files: File[],
+    skipped: RejectedPhotoType[],
+    svg?: SvgRunInputType,
+  ) => Promise<boolean>;
+}
+
+/** Запуск и прогресс сохраняются при переходе между обычным логотипом и SVG. */
 export const LogoPage = () => {
   const { message } = App.useApp();
   const isAdmin = useIsAdmin();
   const setUsage = useStorageUsageStore((state) => state.setUsage);
   const runs = useLogoRuns();
+  const kind = useMatch('/logo/svg') ? 'svg' : 'logo';
+  const visibleRuns = runs.runs?.filter((run) => (run.kind ?? 'logo') === kind);
   // undefined — пользователь ничего не раскрывал и не сворачивал: раскрыт последний запуск
-  const [openState, setOpenState] = useState<string | null | undefined>(undefined);
-  const openId = openState === undefined ? (runs.runs?.[0]?.id ?? null) : openState;
+  const [openState, setOpenState] = useState<Partial<Record<LogoRunKindType, string | null>>>({});
+  const openedId = openState[kind];
+  const openId = openedId === undefined ? (visibleRuns?.[0]?.id ?? null) : openedId;
   const opened = useLogoRun(openId);
   const openIdRef = useLatest(openId);
-  const [selection, setSelection] = useState<LogoSelectionType | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const generation = useLogoGeneration({
@@ -46,7 +52,7 @@ export const LogoPage = () => {
       runs.upsert(run);
       setBusyId(run.id);
       // новый запуск сразу раскрыт: фото появляются по мере обработки
-      setOpenState(run.id);
+      setOpenState((current) => ({ ...current, [run.kind ?? 'logo']: run.id }));
     },
     onRunChanged: (run) => {
       runs.upsert(run);
@@ -54,7 +60,10 @@ export const LogoPage = () => {
     },
     onRunDeleted: (id) => {
       runs.forget(id);
-      setOpenState((current) => (current === id ? undefined : current));
+      setOpenState((current) => ({
+        logo: current.logo === id ? undefined : current.logo,
+        svg: current.svg === id ? undefined : current.svg,
+      }));
     },
   });
 
@@ -67,18 +76,12 @@ export const LogoPage = () => {
     { manual: true, onError: () => undefined },
   );
 
-  const selectionError = selection ? logoSelectionError(selection) : null;
   const generating = generation.progress !== null || busyId !== null;
-  const canGenerate =
-    !generating && selection !== null && selection.files.length > 0 && !selectionError;
 
-  const handleGenerate = async () => {
-    if (!canGenerate) return;
-
-    const report = await generation.start(selection.files, selection.skipped);
-    setBusyId(null);
-    // выбор сохраняется, если запуск не начался
-    if (report) setSelection(null);
+  const generate = async (files: File[], skipped: RejectedPhotoType[], svg?: SvgRunInputType) => {
+    const report = await generation.start(files, skipped, svg);
+    if (report) setBusyId(null);
+    return Boolean(report);
   };
 
   const handleDeleteRun = async (run: LogoRunType) => {
@@ -86,7 +89,7 @@ export const LogoPage = () => {
     setUsage(usage);
     runs.forget(run.id);
     // удалили раскрытый — раскрывается последний из оставшихся
-    if (openId === run.id) setOpenState(undefined);
+    if (openId === run.id) setOpenState((current) => ({ ...current, [kind]: undefined }));
     void message.success(`Удалено: «${run.name}»`);
   };
 
@@ -110,69 +113,41 @@ export const LogoPage = () => {
 
   return (
     <>
-      <Typography.Title level={2}>Добавление логотипа</Typography.Title>
-      <Row gutter={[24, 24]}>
-        <Col xs={24} xl={12}>
-          <Card title="1. Пример фото">
-            <SamplePreview />
-          </Card>
-        </Col>
-        <Col xs={24} xl={12}>
-          <Card title="2. Фото для обработки">
-            <Flex vertical gap="middle" align="stretch">
-              <Flex vertical gap="small" align="start">
-                <PhotoPicker
-                  disabled={generating}
-                  onChange={(files) => setSelection(toLogoSelection(files))}
-                />
-                <Typography.Text type={selectionError ? 'danger' : 'secondary'}>
-                  {selection
-                    ? (selectionError ?? describeLogoSelection(selection))
-                    : 'Фото не выбраны'}
-                </Typography.Text>
-              </Flex>
-              <Button
-                type="primary"
-                icon={<ThunderboltOutlined />}
-                disabled={!canGenerate}
-                onClick={() => void handleGenerate()}
-                style={{ alignSelf: 'start' }}
-              >
-                Сгенерировать
-              </Button>
-              {generation.progress ? (
-                <LogoProgress progress={generation.progress} onCancel={generation.cancel} />
-              ) : null}
-              {generation.report ? (
-                <LogoReport report={generation.report} onClose={generation.dismissReport} />
-              ) : null}
-            </Flex>
-          </Card>
-        </Col>
-        <Col span={24}>
-          <Card title="Результаты">
-            <LogoRunsList
-              runs={runs.runs ?? (runs.loading ? undefined : [])}
-              openId={openId}
-              showOwner={isAdmin}
-              busyId={busyId}
-              downloadingId={archive.loading ? (archive.params[0] ?? null) : null}
-              onToggle={(run) => setOpenState(run.id === openId ? null : run.id)}
-              onDownload={(run) => archive.run(run.id)}
-              onDelete={handleDeleteRun}
-              renderPhotos={(run) => (
-                <LogoRunPhotos
-                  run={opened.run}
-                  loading={opened.loading}
-                  downloading={archive.loading}
-                  onDownload={(fileIds) => archive.run(run.id, fileIds)}
-                  onDelete={handleDeleteFiles}
-                />
-              )}
-            />
-          </Card>
-        </Col>
-      </Row>
+      <Typography.Title level={2}>
+        {kind === 'svg' ? 'Добавление SVG' : 'Добавление логотипа'}
+      </Typography.Title>
+      <Flex vertical gap="large">
+        <Outlet context={{ generating, generate } satisfies LogoWorkspaceContextType} />
+        {generation.progress ? (
+          <LogoProgress progress={generation.progress} onCancel={generation.cancel} />
+        ) : null}
+        {generation.report ? (
+          <LogoReport report={generation.report} onClose={generation.dismissReport} />
+        ) : null}
+        <Card title="Результаты">
+          <LogoRunsList
+            runs={visibleRuns ?? (runs.loading ? undefined : [])}
+            openId={openId}
+            showOwner={isAdmin}
+            busyId={busyId}
+            downloadingId={archive.loading ? (archive.params[0] ?? null) : null}
+            onToggle={(run) =>
+              setOpenState((current) => ({ ...current, [kind]: run.id === openId ? null : run.id }))
+            }
+            onDownload={(run) => archive.run(run.id)}
+            onDelete={handleDeleteRun}
+            renderPhotos={(run) => (
+              <LogoRunPhotos
+                run={opened.run}
+                loading={opened.loading}
+                downloading={archive.loading}
+                onDownload={(fileIds) => archive.run(run.id, fileIds)}
+                onDelete={handleDeleteFiles}
+              />
+            )}
+          />
+        </Card>
+      </Flex>
     </>
   );
 };

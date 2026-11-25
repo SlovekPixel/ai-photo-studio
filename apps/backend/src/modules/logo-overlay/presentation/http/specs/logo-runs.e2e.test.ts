@@ -133,6 +133,51 @@ describe('Logo overlay (e2e)', () => {
     await finish('ivan', next.id).expect(404);
   });
 
+  it('Должен применять одно положение SVG на фото разных размеров и блокировать оба вида запуска', async () => {
+    const raster = await sharp({
+      create: { width: 20, height: 10, channels: 4, background: '#ff0000' },
+    })
+      .png()
+      .toBuffer();
+    const svgUrl = '/api/logo-runs/svg?height=0.25&x=1&y=1';
+    const startSvg = () => as('maria').post(svgUrl).attach('overlay', raster, 'overlay.png');
+    const standard = await createRun('maria');
+    await startSvg().expect(409);
+    await finish('maria', standard.id).expect(204);
+
+    await as('maria')
+      .post(svgUrl)
+      .attach('overlay', Buffer.from('<svg/>'), 'overlay.png')
+      .expect(400);
+    const run = (await startSvg().expect(201)).body as LogoRunType;
+    expect(run.kind).toBe('svg');
+    created.push(['maria', run.id]);
+    await as('maria').post('/api/logo-runs').expect(409);
+
+    for (const side of [80, 160]) {
+      const input = await sharp({
+        create: { width: side, height: side, channels: 3, background: '#ffffff' },
+      })
+        .png()
+        .toBuffer();
+      const result = (await upload('maria', run.id, [[input, `${side}.png`]]).expect(201))
+        .body as LogoPhotosResultType;
+      const output = await download(
+        as('maria').get(`/api/logo-runs/${run.id}/files/${result.processed[0]!.id}`),
+      ).expect(200);
+      const image = sharp(output.body as Buffer).removeAlpha();
+      const pixel = (left: number, top: number) =>
+        image.clone().extract({ left, top, width: 1, height: 1 }).raw().toBuffer();
+
+      expect(await pixel(side / 2, (side * 3) / 4)).toEqual(Buffer.from([255, 0, 0]));
+      expect(await pixel(side / 2 - 1, (side * 3) / 4)).toEqual(Buffer.from([255, 255, 255]));
+    }
+
+    await finish('maria', run.id).expect(204);
+    await upload('maria', run.id, [[png, 'after.png']]).expect(409);
+    await createRun('maria');
+  });
+
   it('Должен накладывать логотип на часть фото и хранить в бакете только результаты', async () => {
     const run = await createRun('maria');
     expect(run).toMatchObject({ ownerLogin: 'maria', filesCount: 0, totalBytes: 0 });

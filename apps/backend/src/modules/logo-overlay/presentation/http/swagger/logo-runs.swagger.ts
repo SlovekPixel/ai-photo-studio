@@ -10,7 +10,10 @@ import {
 } from '@nestjs/swagger';
 import { LOGO_PHOTO_MAX_SIZE_MB, LOGO_RUN_MAX_PHOTOS } from 'constants/logo-overlay';
 import { ZIP_MIME_TYPE } from '~/modules/gallery/application/constants/result-archive';
-import { LOGO_PHOTOS_FIELD } from '~/modules/logo-overlay/presentation/http/decorators/logo-photos-upload.decorator';
+import {
+  LOGO_PHOTOS_FIELD,
+  SVG_RASTER_FIELD,
+} from '~/modules/logo-overlay/presentation/http/decorators/logo-photos-upload.decorator';
 import { ApiDefaultErrorsResponse } from '~/shared/swagger/api-default-errors-response';
 
 const AUTH = { [HttpStatus.UNAUTHORIZED]: 'Требуется авторизация' } as const;
@@ -51,6 +54,31 @@ export const GetLogoRunSwagger = () =>
     ApiOperation({ summary: 'Запуск с фото' }),
     ApiBearerAuth(),
     ...ApiDefaultErrorsResponse(RUN),
+  );
+
+export const CreateSvgRunSwagger = () =>
+  applyDecorators(
+    ApiOperation({
+      summary: 'Новый запуск добавления SVG',
+      description:
+        'Принимает подготовленный в браузере PNG. Фото загружаются тем же способом, что для фирменного логотипа.',
+    }),
+    ApiConsumes('multipart/form-data'),
+    ApiBody({
+      schema: {
+        type: 'object',
+        required: [SVG_RASTER_FIELD],
+        properties: { [SVG_RASTER_FIELD]: { type: 'string', format: 'binary' } },
+      },
+    }),
+    ApiBearerAuth(),
+    ...ApiDefaultErrorsResponse({
+      ...AUTH,
+      [HttpStatus.BAD_REQUEST]: 'Некорректное изображение или параметры положения',
+      [HttpStatus.CONFLICT]: 'У пользователя уже идёт добавление логотипа или SVG',
+      [HttpStatus.PAYLOAD_TOO_LARGE]: 'Изображение слишком большое',
+      [HttpStatus.SERVICE_UNAVAILABLE]: 'Хранилище S3 не настроено',
+    }),
   );
 
 export const AddLogoPhotosSwagger = () =>

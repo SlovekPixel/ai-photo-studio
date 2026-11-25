@@ -1,4 +1,5 @@
 import type { ImageMimeType } from 'constants/images';
+import type { LogoRunKindType } from 'types/logo-overlay';
 
 /** Запуск «Добавления логотипа» — «архив»: фото с логотипом в logo-overlays/<ID запуска>/ бакета. */
 export interface LogoRunRecordType {
@@ -8,6 +9,8 @@ export interface LogoRunRecordType {
   /** Чей запуск: видят его он и администратор. */
   ownerId: string;
   ownerLogin: string;
+  /** У старых запусков до миграции используется фирменный логотип. */
+  kind?: LogoRunKindType;
   storagePrefix: string;
   createdAt: Date;
   filesCount: number;
@@ -16,7 +19,7 @@ export interface LogoRunRecordType {
 
 export type NewLogoRunType = Pick<
   LogoRunRecordType,
-  'id' | 'name' | 'ownerId' | 'ownerLogin' | 'storagePrefix' | 'createdAt'
+  'id' | 'name' | 'ownerId' | 'ownerLogin' | 'kind' | 'storagePrefix' | 'createdAt'
 >;
 
 /** Фото с логотипом. Исходник не хранится нигде — только результат. */

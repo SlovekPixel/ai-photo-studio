@@ -54,4 +54,19 @@ describe('LogoRunLocksService', () => {
 
     expect(locks.acquire('maria', 'run-2')).toBe(true);
   });
+
+  it('Должен дождаться текущей части при отмене и блокировать новый запуск до её завершения', async () => {
+    const locks = new LogoRunLocksService();
+    const batch = locks.beginBatch('maria', 'run-1')!;
+    const release = locks.release('run-1');
+
+    vi.advanceTimersByTime(3 * MINUTE);
+    expect(batch.isClosing()).toBe(true);
+    expect(locks.acquire('maria', 'run-2')).toBe(false);
+    expect(locks.beginBatch('maria', 'run-1')).toBeNull();
+
+    batch.end();
+    await release;
+    expect(locks.acquire('maria', 'run-2')).toBe(true);
+  });
 });

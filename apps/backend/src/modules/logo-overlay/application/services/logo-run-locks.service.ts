@@ -1,12 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { LOGO_RUN_IDLE_MINUTES } from 'constants/logo-overlay';
+import type { SvgOverlayType } from '../ports/logo-overlay.port';
 
 const IDLE_MS = LOGO_RUN_IDLE_MINUTES * 60_000;
 
 interface ActiveRunType {
   runId: string;
-  /** Когда в запуск последний раз пришло или обработалось фото. */
-  touchedAt: number;
+  expiry?: NodeJS.Timeout;
+  svg?: SvgOverlayType;
+  batch?: Promise<void>;
+  closing?: boolean;
 }
 
 /**
@@ -21,27 +24,66 @@ export class LogoRunLocksService {
 
   /** Запуск runId — идущий у пользователя; false — у него идёт другой. Свой — продлевается. */
   acquire(userId: string, runId: string): boolean {
-    const now = Date.now();
     const current = this.active.get(userId);
-    if (current && current.runId !== runId && now - current.touchedAt < IDLE_MS) return false;
+    if (current && (current.runId !== runId || current.batch || current.closing)) return false;
 
-    this.active.set(userId, { runId, touchedAt: now });
-
+    if (!current) this.active.set(userId, { runId });
+    this.touch(userId, runId);
     return true;
   }
 
-  /**
-   * Фото обработалось — запуск ещё идёт. Только продлевает: часть, которую обрабатывают уже после отмены,
-   * запуск заново не займёт.
-   */
   touch(userId: string, runId: string): void {
     const current = this.active.get(userId);
-    if (current?.runId === runId) current.touchedAt = Date.now();
+    if (current?.runId !== runId || current.batch || current.closing) return;
+
+    clearTimeout(current.expiry);
+    current.expiry = setTimeout(() => this.active.delete(userId), IDLE_MS).unref();
   }
 
-  /** Запуск закончился, отменён или удалён — у кого бы он ни шёл. */
-  release(runId: string): void {
-    for (const [userId, current] of this.active)
-      if (current.runId === runId) this.active.delete(userId);
+  setSvg(userId: string, runId: string, svg: SvgOverlayType): boolean {
+    const current = this.active.get(userId);
+    if (current?.runId !== runId || current.closing) return false;
+
+    current.svg = svg;
+    this.touch(userId, runId);
+    return true;
+  }
+
+  hasSvg(userId: string, runId: string): boolean {
+    const current = this.active.get(userId);
+    return current?.runId === runId && current.svg !== undefined;
+  }
+
+  beginBatch(userId: string, runId: string) {
+    if (!this.acquire(userId, runId)) return null;
+
+    const current = this.active.get(userId)!;
+    clearTimeout(current.expiry);
+    let resolve!: () => void;
+    current.batch = new Promise<void>((done) => {
+      resolve = done;
+    });
+
+    return {
+      svg: current.svg,
+      isClosing: () => current.closing === true,
+      end: () => {
+        current.batch = undefined;
+        this.touch(userId, runId);
+        resolve();
+      },
+    };
+  }
+
+  /** Уже обрабатываемое фото сохраняется, а следующая часть ждёт освобождения запуска. */
+  async release(runId: string): Promise<void> {
+    for (const [userId, current] of this.active) {
+      if (current.runId !== runId) continue;
+      current.closing = true;
+      clearTimeout(current.expiry);
+      if (current.batch) await current.batch;
+      if (this.active.get(userId) === current) this.active.delete(userId);
+      return;
+    }
   }
 }

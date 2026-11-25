@@ -1,8 +1,10 @@
 import { useLatest } from 'ahooks';
 import { useEffect, useState } from 'react';
 
+type BlobUrlKeyType = string | Blob;
+
 interface BlobUrlStateType {
-  key: string;
+  key: BlobUrlKeyType;
   url: string | null;
   failed: boolean;
 }
@@ -13,7 +15,7 @@ interface BlobUrlStateType {
  * URL освобождается, когда файл сменили или ушли со страницы; состояние помнит, для какого он файла.
  */
 export const useBlobUrl = (
-  key: string | null | undefined,
+  key: BlobUrlKeyType | null | undefined,
   load: (signal: AbortSignal) => Promise<Blob>,
 ) => {
   const [state, setState] = useState<BlobUrlStateType | null>(null);

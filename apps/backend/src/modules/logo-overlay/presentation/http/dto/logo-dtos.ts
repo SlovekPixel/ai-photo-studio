@@ -8,6 +8,7 @@ import {
   logoRunSchema,
   logoRunsListSchema,
   logoStorageResultSchema,
+  svgPlacementQuerySchema,
 } from 'types/logo-overlay/schemas';
 import {
   logoFileParamSchema,
@@ -18,6 +19,7 @@ import { resultRunArchiveQuerySchema } from '~/modules/gallery/domain/types/phot
 export class LogoRunParamDto extends createZodDto(logoRunParamSchema) {}
 export class LogoFileParamDto extends createZodDto(logoFileParamSchema) {}
 export class LogoRunDto extends createZodDto(logoRunSchema) {}
+export class SvgPlacementQueryDto extends createZodDto(svgPlacementQuerySchema) {}
 export class LogoRunsListDto extends createZodDto(logoRunsListSchema) {}
 export class LogoRunDetailsDto extends createZodDto(logoRunDetailsSchema) {}
 export class LogoPhotosResultDto extends createZodDto(logoPhotosResultSchema) {}

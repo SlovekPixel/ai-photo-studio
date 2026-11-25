@@ -70,8 +70,27 @@ export class AddLogoPhotosUseCase {
     user: AuthUserType,
   ): Promise<LogoPhotosResultType> {
     const run = await this.visibleRun.find(runId, user);
-    // у пользователя один идущий запуск: в другой, пока идёт этот, фото не примутся
-    if (!this.locks.acquire(user.id, run.id)) throw createOwnerBusyError();
+    if (run.kind === 'svg' && !this.locks.hasSvg(run.ownerId, run.id)) {
+      throw new ErrorWithDetails({
+        status: HttpStatus.CONFLICT,
+        message: 'Запуск SVG завершён. Начните новый запуск с вашим SVG.',
+      });
+    }
+    const batch = this.locks.beginBatch(run.ownerId, run.id);
+    if (!batch) throw createOwnerBusyError();
+
+    try {
+      return await this.processBatch(run, files, batch);
+    } finally {
+      batch.end();
+    }
+  }
+
+  private async processBatch(
+    run: LogoRunRecordType,
+    files: IncomingPhotoType[],
+    { svg, isClosing }: NonNullable<ReturnType<LogoRunLocksService['beginBatch']>>,
+  ): Promise<LogoPhotosResultType> {
     if (files.length === 0) throw new BadRequestException(LOGO_MESSAGES.noFiles);
     if (run.filesCount + files.length > LOGO_RUN_MAX_PHOTOS) throw this.runFull(run, files.length);
     if (!(await this.storage.isConfigured())) throw createStorageNotConfiguredError();
@@ -80,6 +99,7 @@ export class AddLogoPhotosUseCase {
     const rejected: RejectedPhotoType[] = [];
 
     for (const { originalName, data } of files) {
+      if (isClosing()) break;
       const check = checkPhotoFile(originalName, data);
       if (check.status === 'rejected') {
         rejected.push({ name: originalName, reason: PHOTO_REJECT_MESSAGES[check.reason] });
@@ -89,7 +109,9 @@ export class AddLogoPhotosUseCase {
       const mimeType = toLogoOutputMimeType(check.name);
       let output: Buffer;
       try {
-        output = await this.overlay.apply(data, mimeType);
+        output = svg
+          ? await this.overlay.apply(data, mimeType, svg)
+          : await this.overlay.apply(data, mimeType);
       } catch (error) {
         this.logger.warn(`Логотип не наложился на «${originalName}»: ${describeError(error)}`);
         rejected.push({ name: originalName, reason: LOGO_MESSAGES.overlayFailed });
@@ -97,7 +119,6 @@ export class AddLogoPhotosUseCase {
       }
 
       const saved = await this.save(run, check.name, mimeType, output);
-      this.locks.touch(user.id, run.id);
       if (saved) processed.push(toLogoPhoto(saved));
       else rejected.push({ name: originalName, reason: LOGO_MESSAGES.saveFailed });
     }

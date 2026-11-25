@@ -32,12 +32,11 @@ export class DeleteLogoRunUseCase {
     user: AuthUserType,
   ): Promise<{ run: LogoRunRecordType; result: LogoStorageResultType }> {
     const run = await this.visibleRun.find(runId, user);
+    await this.locks.release(run.id);
 
     // сначала файлы: сбой хранилища оставит запись — и удаление можно повторить
     await this.storage.deleteByPrefix(run.storagePrefix);
     await this.runs.delete(run.id);
-    // удалили идущий запуск — его автор может начать новый
-    this.locks.release(run.id);
 
     return { run, result: { usage: await this.getStorageUsage.execute() } };
   }

@@ -1,5 +1,17 @@
+import { SVG_LOGO_MIN_HEIGHT } from 'constants/logo-overlay';
 import { z } from 'zod';
 import { photoSchema, rejectedPhotoSchema, storageUsageSchema } from '../gallery/schemas';
+
+export const logoRunKindSchema = z.enum(['logo', 'svg']);
+
+const unitInterval = (min = 0) =>
+  z.string().trim().min(1).transform(Number).pipe(z.number().min(min).max(1));
+
+export const svgPlacementQuerySchema = z.object({
+  height: unitInterval(SVG_LOGO_MIN_HEIGHT),
+  x: unitInterval(),
+  y: unitInterval(),
+});
 
 export const logoRunSchema = z.object({
   id: z.string().meta({ title: 'ID запуска' }),
@@ -10,6 +22,7 @@ export const logoRunSchema = z.object({
     example: 'maria_22.11.2026_1763800000',
   }),
   ownerLogin: z.string().meta({ title: 'Кто запустил' }),
+  kind: logoRunKindSchema.optional(),
   filesCount: z.number().int().meta({ title: 'Сколько фото с логотипом' }),
   totalBytes: z.number().int().meta({ title: 'Сколько они занимают' }),
   createdAt: z.iso.datetime(),

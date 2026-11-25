@@ -20,6 +20,7 @@ export type Path =
   | `/invite/:token`
   | `/login`
   | `/logo`
+  | `/logo/svg`
   | `/logs`
   | `/settings`
   | `/users`

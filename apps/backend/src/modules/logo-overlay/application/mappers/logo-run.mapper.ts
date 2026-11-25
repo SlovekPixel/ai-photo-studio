@@ -9,6 +9,7 @@ export const toLogoRun = (run: LogoRunRecordType): LogoRunType => ({
   id: run.id,
   name: run.name,
   ownerLogin: run.ownerLogin,
+  kind: run.kind,
   filesCount: run.filesCount,
   totalBytes: run.totalBytes,
   createdAt: run.createdAt.toISOString(),

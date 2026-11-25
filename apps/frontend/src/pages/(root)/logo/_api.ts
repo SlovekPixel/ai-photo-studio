@@ -1,3 +1,4 @@
+import type { SvgPlacementType } from 'constants/logo-overlay';
 import type { ResultRunArchiveTicketType } from 'types/gallery';
 import type {
   LogoPhotosResultType,
@@ -19,6 +20,25 @@ export const getLogoRuns = async () => api.get('logo-runs').json<LogoRunsListTyp
 /** Новый пустой запуск: фото в него уходят частями. */
 export const createLogoRun = async () => api.post('logo-runs').json<LogoRunType>();
 
+export interface SvgRunInputType {
+  raster: Blob;
+  placement: SvgPlacementType;
+}
+
+export const createSvgRun = async ({ raster, placement }: SvgRunInputType) => {
+  const body = new FormData();
+  body.append('overlay', raster, 'overlay.png');
+  const searchParams = {
+    height: String(placement.height),
+    x: String(placement.x),
+    y: String(placement.y),
+  };
+
+  return api
+    .post('logo-runs/svg', { body, searchParams, timeout: UPLOAD_TIMEOUT_MS })
+    .json<LogoRunType>();
+};
+
 export const getLogoRun = async (id: string) =>
   api.get(`logo-runs/${id}`).json<LogoRunDetailsType>();
 
@@ -37,7 +57,10 @@ export const addLogoPhotos = async (id: string, files: File[], signal: AbortSign
  * Не дошло — запуск освободится сам через 2 минуты, поэтому ошибку не показываем.
  */
 export const finishLogoRun = async (id: string) => {
-  await api.post(`logo-runs/${id}/finish`, { context: { skipErrorToast: true } });
+  await api.post(`logo-runs/${id}/finish`, {
+    context: { skipErrorToast: true },
+    timeout: UPLOAD_TIMEOUT_MS,
+  });
 };
 
 export const deleteLogoFiles = async (id: string, fileIds: string[]) =>

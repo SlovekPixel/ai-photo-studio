@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PhotoType } from 'types/gallery';
 import type { LogoRunDetailsType, LogoRunType } from 'types/logo-overlay';
@@ -8,12 +8,14 @@ import { useAuthStore } from '~/pages/(auth)/_store';
 import { useStorageUsageStore } from '~/stores/storageUsageStore';
 import { createSession, renderApp } from '~/test-utils/renderApp';
 import * as logoApi from '../_api';
+import { prepareSvgLogo } from '../_helpers/prepareSvgLogo';
 
 // ссылки и пути файлов — настоящие, запросы — подменённые
 vi.mock('../_api', async (importOriginal) => ({
   ...(await importOriginal<typeof logoApi>()),
   getLogoRuns: vi.fn(),
   createLogoRun: vi.fn(),
+  createSvgRun: vi.fn(),
   getLogoRun: vi.fn(),
   addLogoPhotos: vi.fn(),
   deleteLogoFiles: vi.fn(),
@@ -22,6 +24,8 @@ vi.mock('../_api', async (importOriginal) => ({
   getLogoFileBlob: vi.fn(),
   finishLogoRun: vi.fn(),
 }));
+
+vi.mock('../_helpers/prepareSvgLogo', () => ({ prepareSvgLogo: vi.fn() }));
 
 vi.mock('~/helpers/startDownload', () => ({ startDownload: vi.fn() }));
 
@@ -108,6 +112,10 @@ describe('Добавление логотипа', () => {
     useStorageUsageStore.setState({ usage: null });
     vi.mocked(logoApi.getLogoRuns).mockReset().mockResolvedValue({ items: [] });
     vi.mocked(logoApi.createLogoRun).mockReset().mockResolvedValue(logoRun());
+    vi.mocked(logoApi.createSvgRun)
+      .mockReset()
+      .mockResolvedValue(logoRun({ kind: 'svg' }));
+    vi.mocked(prepareSvgLogo).mockReset();
     vi.mocked(logoApi.getLogoRun).mockReset().mockResolvedValue(details(logoRun(), []));
     vi.mocked(logoApi.addLogoPhotos).mockReset();
     vi.mocked(logoApi.deleteLogoFiles).mockReset().mockResolvedValue({ usage: USAGE });
@@ -122,18 +130,96 @@ describe('Добавление логотипа', () => {
     vi.mocked(logoApi.finishLogoRun).mockReset().mockResolvedValue(undefined);
   });
 
-  it('Должен быть пунктом бургер-меню для всех вошедших', async () => {
+  it('Должен раскрывать группу «Оформление изображений» по умолчанию', async () => {
     renderApp('/');
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: 'Открыть меню' }));
-    await user.click(
-      within(screen.getByRole('complementary')).getByRole('menuitem', {
-        name: /Добавление логотипа/,
-      }),
-    );
+    const menu = await screen.findByRole('button', { name: 'Открыть меню' });
+    expect(
+      screen.queryByRole('menuitem', { name: /Генерация изображений/ }),
+    ).not.toBeInTheDocument();
+    await user.click(menu);
+    const sideMenu = within(screen.getByRole('complementary'));
+    const group = sideMenu.getByRole('menuitem', { name: /Оформление изображений/ });
+    expect(group).toHaveAttribute('aria-expanded', 'true');
+    expect(sideMenu.getByRole('menuitem', { name: 'Добавление логотипа' })).toBeVisible();
+    expect(sideMenu.getByRole('menuitem', { name: 'Добавление SVG' })).toBeVisible();
+
+    await user.click(group);
+    expect(group).toHaveAttribute('aria-expanded', 'false');
+    await user.click(group);
+    expect(group).toHaveAttribute('aria-expanded', 'true');
+    await user.click(sideMenu.getByRole('menuitem', { name: 'Добавление логотипа' }));
 
     expect(await screen.findByRole('heading', { name: 'Добавление логотипа' })).toBeInTheDocument();
+  });
+
+  it('Должен масштабировать SVG в превью и сохранять запуск при переходе между режимами', async () => {
+    const { user, router } = await renderLogo();
+    const raster = new File(['png'], 'watermark.png', { type: 'image/png' });
+    vi.mocked(prepareSvgLogo).mockResolvedValue({
+      name: 'watermark.svg',
+      raster,
+      aspectRatio: 2,
+      naturalHeight: 25,
+    });
+    let finishUpload!: (result: Awaited<ReturnType<typeof logoApi.addLogoPhotos>>) => void;
+    const finished = new Promise<Awaited<ReturnType<typeof logoApi.addLogoPhotos>>>((resolve) => {
+      finishUpload = resolve;
+    });
+    vi.mocked(logoApi.addLogoPhotos).mockReturnValue(finished);
+
+    await user.click(screen.getByRole('button', { name: 'Открыть меню' }));
+    await user.click(screen.getByRole('menuitem', { name: /Добавление SVG/ }));
+    expect(await screen.findByRole('heading', { name: 'Добавление SVG' })).toBeInTheDocument();
+    await user.upload(await screen.findByLabelText('Файл SVG'), [
+      new File(['<svg/>'], 'watermark.svg', { type: 'image/svg+xml' }),
+    ]);
+    const files = ['first.jpg', 'second.jpg'].map(
+      (name) => new File(['photo'], name, { type: 'image/jpeg' }),
+    );
+    await user.upload(screen.getByLabelText('Фото для обработки'), files);
+    loadImage(await screen.findByRole('img', { name: 'first.jpg' }), 100, 100);
+
+    const overlay = await screen.findByRole('button', { name: 'Положение SVG на фото' });
+    expect(overlay).toHaveStyle({ left: '45%', width: '50%', height: '25%' });
+    overlay.focus();
+    await user.keyboard('{Shift>}{ArrowLeft}{/Shift}');
+    expect(overlay).toHaveStyle({ left: '40%' });
+
+    await user.click(screen.getByRole('button', { name: 'Следующее фото' }));
+    loadImage(await screen.findByRole('img', { name: 'second.jpg' }), 300, 200);
+    expect(screen.getByRole('button', { name: 'Положение SVG на фото' })).toHaveStyle({
+      left: `${(160 / 300) * 100}%`,
+      height: '25%',
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Сгенерировать' }));
+    await waitFor(() => expect(logoApi.addLogoPhotos).toHaveBeenCalled());
+    expect(logoApi.createSvgRun).toHaveBeenCalledExactlyOnceWith({
+      raster,
+      placement: { x: 0.8, y: 0.1, height: 0.25 },
+    });
+    expect(logoApi.addLogoPhotos).toHaveBeenCalledExactlyOnceWith(
+      'run-id',
+      files,
+      expect.any(AbortSignal),
+    );
+
+    await act(() => router.navigate('/logo'));
+    expect(await screen.findByRole('heading', { name: 'Добавление логотипа' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Выбрать фото' })).toBeDisabled();
+    expect(screen.getByText('Обработано 0 из 2 фото')).toBeInTheDocument();
+    expect(vi.mocked(logoApi.addLogoPhotos).mock.calls[0]![2].aborted).toBe(false);
+
+    finishUpload({
+      run: logoRun({ kind: 'svg', filesCount: 2 }),
+      processed: files.map(({ name }) => photo(name)),
+      rejected: [],
+      usage: USAGE,
+    });
+    expect(await screen.findByText('Готово: обработано 2 фото')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Выбрать фото' })).toBeEnabled();
   });
 
   it('Должен показывать фото целиком в небольшом превью, а логотип — там, где его положит бэкенд', async () => {

@@ -1,5 +1,5 @@
 import { clearCache, useRequest } from 'ahooks';
-import { App, Col, Flex, Row, Spin, Typography } from 'antd';
+import { App, Flex, Spin, Typography } from 'antd';
 import { INTEGRATION_TITLES, type IntegrationName } from 'constants/settings';
 import type { IntegrationType } from 'types/settings';
 import { YANDEX_DISK_STATUS_CACHE_KEY } from '~/hooks/useYandexDiskStatus';
@@ -45,17 +45,16 @@ export const SettingsPage = () => {
     <>
       <Typography.Title level={2}>Настройки</Typography.Title>
       {data ? (
-        <Row gutter={[24, 24]}>
+        <Flex vertical gap="large">
           {data.items.map((integration) => (
-            <Col key={integration.name} xs={24} xl={12}>
-              <IntegrationKeyCard
-                integration={integration}
-                onSave={(value) => handleSave(integration.name, value)}
-                onDelete={() => handleDelete(integration.name)}
-              />
-            </Col>
+            <IntegrationKeyCard
+              key={integration.name}
+              integration={integration}
+              onSave={(value) => handleSave(integration.name, value)}
+              onDelete={() => handleDelete(integration.name)}
+            />
           ))}
-        </Row>
+        </Flex>
       ) : (
         <Flex justify="center">
           <Spin />

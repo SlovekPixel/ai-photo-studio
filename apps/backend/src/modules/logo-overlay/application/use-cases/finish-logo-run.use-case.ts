@@ -14,7 +14,7 @@ export class FinishLogoRunUseCase {
 
   async execute(runId: string, user: AuthUserType): Promise<LogoRunRecordType> {
     const run = await this.visibleRun.find(runId, user);
-    this.locks.release(run.id);
+    await this.locks.release(run.id);
 
     return run;
   }
