@@ -36,6 +36,7 @@ abstract class PairCoversScenario implements IGenerationScenario<
   ) {}
 
   async prepare({
+    model,
     setId,
     photoIds,
     prompt,
@@ -54,6 +55,7 @@ abstract class PairCoversScenario implements IGenerationScenario<
           secondImageName: secondImageName!,
           prompt,
           seed: randomGenerationSeed(),
+          model,
         }),
       saveNodeId: this.pair.saveNodeId,
       resultName: resultNames[index]!,

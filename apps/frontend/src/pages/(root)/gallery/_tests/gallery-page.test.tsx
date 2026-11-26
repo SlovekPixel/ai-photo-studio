@@ -576,7 +576,7 @@ describe('Галерея', () => {
       expect(await screen.findByRole('radio', { name: 'Набор' })).toBeChecked();
       expect(screen.getByRole('radio', { name: 'Базовое изображение (до 1)' })).toBeDisabled();
       await user.click(screen.getByLabelText('Сценарий'));
-      await user.click(await screen.findByTitle('Воронка (Nano Banana 2)'));
+      await user.click(await screen.findByTitle('Креативная воронка (Nano Banana 2)'));
       expect(await screen.findByRole('radio', { name: 'Изображения (до 2)' })).toBeChecked();
       await user.click(screen.getByRole('button', { name: 'Перейти' }));
 

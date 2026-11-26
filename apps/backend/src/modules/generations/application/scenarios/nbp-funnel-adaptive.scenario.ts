@@ -37,6 +37,7 @@ export class NbpFunnelAdaptiveScenario implements IGenerationScenario<
   ) {}
 
   async prepare({
+    model,
     firstSetId,
     firstPhotoIds,
     secondSetId,
@@ -71,6 +72,7 @@ export class NbpFunnelAdaptiveScenario implements IGenerationScenario<
             prompt,
             branch,
             seed: randomGenerationSeed(),
+            model,
           }),
         saveNodeId: nbpFunnelAdaptiveSaveNode(branch),
         resultName: resultNames[index]!,

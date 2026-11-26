@@ -1,6 +1,6 @@
 import ReloadOutlined from '@ant-design/icons/es/icons/ReloadOutlined';
-import { Alert, App, Breadcrumb, Button, Card, Col, Flex, Row, Typography } from 'antd';
-import { GENERATION_WORKFLOW_TITLES, type GenerationWorkflowName } from 'constants/generations';
+import { Alert, App, Breadcrumb, Button, Card, Col, Flex, Row, Tag, Typography } from 'antd';
+import type { GenerationWorkflowName } from 'constants/generations';
 import { useMemo, useState } from 'react';
 import { useLocation } from 'react-router';
 import type { GenerationJobType } from 'types/generations';
@@ -25,6 +25,12 @@ import { useGenerationJobs } from './_hooks/useGenerationJobs';
 import { useGenerationsStatus } from './_hooks/useGenerationsStatus';
 import { usePhotoSetOptions } from './_hooks/usePhotoSetOptions';
 import { useResultsFeed } from './_hooks/useResultsFeed';
+import {
+  generationPageTitle,
+  generationPath,
+  generationSectionOf,
+  GENERATION_FAMILY_TITLES,
+} from './_navigation';
 
 const queuedMessage = (job: GenerationJobType, started: string) =>
   job.status === 'queued' && job.queuePosition !== null && job.queuePosition > 1
@@ -44,6 +50,8 @@ export const GenerationPage = ({ workflow }: { workflow: GenerationWorkflowName 
   // фото, отправленные из галереи, — в state навигации
   const location = useLocation();
   const draft = readGenerationDraft(location.state, workflow);
+  const section = generationSectionOf(workflow);
+  const title = generationPageTitle(workflow);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // открытая в окне задача: из свежей ленты — идущая обновляется прямо в окне
   const [openedTileId, setOpenedTileId] = useState<string | null>(null);
@@ -105,14 +113,34 @@ export const GenerationPage = ({ workflow }: { workflow: GenerationWorkflowName 
 
   return (
     <>
-      <Breadcrumb
-        items={[
-          { title: 'Генерация изображений' },
-          { title: GENERATION_WORKFLOW_TITLES[workflow] },
-        ]}
-      />
-      <Typography.Title level={2}>{GENERATION_WORKFLOW_TITLES[workflow]}</Typography.Title>
-      <WorkflowModel workflow={workflow} />
+      <Breadcrumb items={[{ title: 'Генерация изображений' }, { title }]} />
+      <Typography.Title level={2}>{title}</Typography.Title>
+      {section.workflows.length > 1 ? (
+        <Flex
+          component="nav"
+          aria-label="Семейство модели"
+          gap="small"
+          wrap
+          style={{ marginBottom: 24 }}
+        >
+          {section.workflows.map((variant) => (
+            <Link
+              key={variant}
+              to={generationPath(variant)}
+              aria-current={variant === workflow ? 'page' : undefined}
+              state={draft ? { generationDraft: { ...draft, workflow: variant } } : undefined}
+            >
+              <Tag
+                color={variant === workflow ? 'purple' : undefined}
+                style={{ padding: '4px 12px', fontSize: 14, marginInlineEnd: 0 }}
+              >
+                {GENERATION_FAMILY_TITLES[variant]}
+              </Tag>
+            </Link>
+          ))}
+        </Flex>
+      ) : null}
+      {workflow === 'seedvr2-upscale' ? <WorkflowModel workflow={workflow} /> : null}
 
       <Flex vertical gap="large">
         <ServiceStatus status={status.status} loading={status.loading} onRefresh={status.refresh} />

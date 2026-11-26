@@ -4,9 +4,9 @@ import HistoryOutlined from '@ant-design/icons/es/icons/HistoryOutlined';
 import PictureOutlined from '@ant-design/icons/es/icons/PictureOutlined';
 import SettingOutlined from '@ant-design/icons/es/icons/SettingOutlined';
 import TeamOutlined from '@ant-design/icons/es/icons/TeamOutlined';
-import { GENERATION_WORKFLOW_TITLES, GENERATION_WORKFLOWS } from 'constants/generations';
 import type { ReactNode } from 'react';
 import type { Path } from '~/router/router';
+import { generationPath, GENERATION_SECTIONS } from '../generations/_navigation';
 
 interface MenuItemBase {
   label: string;
@@ -38,9 +38,9 @@ export const MENU_ITEMS: MenuItemConfig[] = [
     key: 'generations',
     label: 'Генерация изображений',
     icon: <PictureOutlined />,
-    children: GENERATION_WORKFLOWS.map((workflow): MenuLinkConfig => ({
-      path: `/generations/${workflow}`,
-      label: GENERATION_WORKFLOW_TITLES[workflow],
+    children: GENERATION_SECTIONS.map(({ title, workflows }): MenuLinkConfig => ({
+      path: generationPath(workflows[0]),
+      label: title,
     })),
   },
   {

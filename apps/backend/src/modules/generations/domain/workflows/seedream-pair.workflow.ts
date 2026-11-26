@@ -1,3 +1,4 @@
+import { getGenerationModel } from 'constants/generations';
 import {
   cloneWorkflow,
   setNodeInput,
@@ -28,6 +29,19 @@ export const buildSeedreamPairWorkflow = (pair: ImagePairType): ComfyWorkflowTyp
   setNodeInput(workflow, SECOND_IMAGE_NODE, 'image', pair.secondImageName);
   setNodeInput(workflow, SEEDREAM_NODE, 'prompt', pair.prompt);
   setNodeInput(workflow, SEEDREAM_NODE, 'model.seed', pair.seed);
+
+  const model = getGenerationModel('seedream-covers', pair.model);
+  const { inputs } = workflow[SEEDREAM_NODE]!;
+  inputs.model = model.nodeModel;
+  inputs['model.size_preset'] = model.nodeSizePreset;
+  if (model.nodeModel !== 'seedream 5.5') delete inputs['model.background'];
+  if (model.nodeModel === 'seedream 5.0 pro' || model.nodeModel === 'seedream 5.0 lite') {
+    inputs['model.thinking'] = true;
+  }
+  if (model.nodeModel === 'seedream 5.0 lite') {
+    inputs['model.max_images'] = 1;
+    inputs['model.fail_on_partial'] = false;
+  }
 
   return workflow;
 };

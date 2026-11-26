@@ -1,9 +1,11 @@
+import type { GenerationModelVersion } from 'constants/generations';
 import {
   cloneWorkflow,
   keepOnlyBranch,
   setNodeInput,
 } from '~/modules/generations/domain/rules/comfy-workflow.rule';
 import type { ComfyWorkflowType } from '~/modules/generations/domain/types/comfy.type';
+import { applyNanoBananaModel } from './nano-banana-model';
 import template from '~/modules/generations/domain/workflows/templates/nbp-batchbatch2img-4x-cloud.json';
 
 // Python-версия: workflows/nbp_batchbatch2img_4x_api.py, шаблон api_json/nbp_batchbatch2img_4x_api.json.
@@ -32,6 +34,7 @@ interface NbpFunnelAdaptiveTaskType {
   branch: number;
   /** Seed узла Gemini. */
   seed: number;
+  model?: GenerationModelVersion;
 }
 
 /** Адаптив воронки: изображение папки 1 + изображение папки 2. */
@@ -45,6 +48,7 @@ export const buildNbpFunnelAdaptiveWorkflow = (
   setNodeInput(workflow, loader, 'image', task.secondImageName);
   setNodeInput(workflow, PROMPT_NODE, 'value', task.prompt);
   setNodeInput(workflow, gemini, 'seed', task.seed);
+  applyNanoBananaModel(workflow[gemini]!, task.model);
 
   return workflow;
 };

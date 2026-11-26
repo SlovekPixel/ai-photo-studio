@@ -1,3 +1,4 @@
+import type { GenerationModelVersion } from 'constants/generations';
 import type {
   GenerationCountsType,
   GenerationErrorType,
@@ -56,6 +57,7 @@ export interface GenerationJobSummaryRecordType {
   finishedAt: Date | null;
   error: GenerationErrorType | null;
   counts: GenerationCountsType;
+  model?: GenerationModelVersion;
   /** Общий промпт; у воронки — null: промпт у каждой задачи свой. */
   prompt: string | null;
   /** Минимальная ширина — только у апскейла. */

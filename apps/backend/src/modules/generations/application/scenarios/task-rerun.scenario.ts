@@ -1,4 +1,5 @@
 import { BadRequestException, HttpStatus, Inject, Injectable } from '@nestjs/common';
+import type { GenerationModelVersion } from 'constants/generations';
 import type { GenerationSourceType, GenerationWorkflowType } from 'types/generations';
 import { GetResultRunFileNamesUseCase } from '~/modules/gallery/application/use-cases/get-result-run-file-names.use-case';
 import { GENERATIONS_MESSAGES } from '~/modules/generations/application/constants/generations-messages';
@@ -36,18 +37,23 @@ import { ErrorWithDetails } from '~/shared/errors/error-with-details';
 
 /** Как сценарий собирает задачу: изображения — в порядке её входа, ветка — по номеру задачи. */
 interface TaskRecipeType {
-  build: (imageNames: string[], prompt: string) => ComfyWorkflowType;
+  build: (
+    imageNames: string[],
+    prompt: string,
+    model?: GenerationModelVersion,
+  ) => ComfyWorkflowType;
   saveNodeId: string;
 }
 
 /** GPT и Seedream: одна пара изображений на задачу, веток нет. */
 const pairRecipe = (pair: PairWorkflowType) => (): TaskRecipeType => ({
-  build: ([firstImageName, secondImageName], prompt) =>
+  build: ([firstImageName, secondImageName], prompt, model) =>
     pair.build({
       firstImageName: firstImageName!,
       secondImageName: secondImageName!,
       prompt,
       seed: randomGenerationSeed(),
+      model,
     }),
   saveNodeId: pair.saveNodeId,
 });
@@ -63,13 +69,14 @@ const TASK_RECIPES: Partial<Record<GenerationWorkflowType, (taskIndex: number) =
       const branch = nbpBranchOf(taskIndex);
 
       return {
-        build: ([baseImageName, photoImageName], prompt) =>
+        build: ([baseImageName, photoImageName], prompt, model) =>
           buildNbpCoversWorkflow({
             baseImageName: baseImageName!,
             photoImageName: photoImageName!,
             prompt,
             branch,
             seed: randomGenerationSeed(),
+            model,
           }),
         saveNodeId: nbpCoversSaveNode(branch),
       };
@@ -78,13 +85,14 @@ const TASK_RECIPES: Partial<Record<GenerationWorkflowType, (taskIndex: number) =
       const branch = nbpBranchOf(taskIndex);
 
       return {
-        build: ([firstImageName, secondImageName], prompt) =>
+        build: ([firstImageName, secondImageName], prompt, model) =>
           buildNbpFunnelAdaptiveWorkflow({
             firstImageName: firstImageName!,
             secondImageName: secondImageName!,
             prompt,
             branch,
             seed: randomGenerationSeed(),
+            model,
           }),
         saveNodeId: nbpFunnelAdaptiveSaveNode(branch),
       };
@@ -93,13 +101,14 @@ const TASK_RECIPES: Partial<Record<GenerationWorkflowType, (taskIndex: number) =
       const branch = nbpBranchOf(taskIndex);
 
       return {
-        build: ([firstImageName, secondImageName], prompt) =>
+        build: ([firstImageName, secondImageName], prompt, model) =>
           buildNbpFunnelWorkflow({
             firstImageName: firstImageName!,
             secondImageName: secondImageName ?? null,
             prompt,
             branch,
             seed: randomGenerationSeed(),
+            model,
           }),
         saveNodeId: nbpFunnelSaveNode(branch),
       };
@@ -127,7 +136,7 @@ export class TaskRerunScenario {
 
   async prepare(
     workflow: GenerationWorkflowType,
-    { rerun, prompt, ...images }: RerunInputType,
+    { rerun, prompt, model, ...images }: RerunInputType,
   ): Promise<GenerationPlanType> {
     const recipe = TASK_RECIPES[workflow];
     if (!recipe) throw new BadRequestException(GENERATIONS_MESSAGES.rerunNoPrompt);
@@ -193,7 +202,7 @@ export class TaskRerunScenario {
           tasks.map(({ images: taskImages, recipe: { build, saveNodeId }, resultName }, index) => ({
             index,
             images: taskImages,
-            build: (imageNames: string[]) => build(imageNames, prompt),
+            build: (imageNames: string[]) => build(imageNames, prompt, model),
             saveNodeId,
             resultName,
           })),

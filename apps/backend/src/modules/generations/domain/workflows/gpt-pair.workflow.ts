@@ -1,5 +1,7 @@
+import { getGenerationModel } from 'constants/generations';
 import {
   cloneWorkflow,
+  removeNodes,
   setNodeInput,
 } from '~/modules/generations/domain/rules/comfy-workflow.rule';
 import type { ComfyWorkflowType } from '~/modules/generations/domain/types/comfy.type';
@@ -27,6 +29,17 @@ export const buildGptPairWorkflow = (pair: ImagePairType): ComfyWorkflowType => 
   setNodeInput(workflow, SECOND_IMAGE_NODE, 'image', pair.secondImageName);
   setNodeInput(workflow, GPT_NODE, 'prompt', pair.prompt);
   setNodeInput(workflow, GPT_NODE, 'seed', pair.seed);
+
+  const model = getGenerationModel('gpt-covers', pair.model).nodeModel;
+  const { inputs } = workflow[GPT_NODE]!;
+  inputs.model = model;
+  if (model === 'gpt-image-1.5') {
+    delete inputs['model.custom_width'];
+    delete inputs['model.custom_height'];
+    removeNodes(workflow, ['12']);
+  } else if (model.startsWith('gpt-image-2.6-')) {
+    inputs['model.complexity'] = 'high';
+  }
 
   return workflow;
 };

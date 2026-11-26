@@ -180,7 +180,7 @@ describe('Generations API (e2e)', () => {
   });
 
   it('Должен генерировать обложки из набора и класть результаты в его results/', async () => {
-    const started = await startGptCovers(asAdmin());
+    const started = await startGptCovers(asAdmin()).field('model', 'gpt-image-2.6-sunburst');
 
     expect(started.status).toBe(201);
     const job = started.body as GenerationJobType;
@@ -188,6 +188,7 @@ describe('Generations API (e2e)', () => {
       // название присваивается само: ник, дата и время в секундах
       name: expect.stringMatching(/^admin_\d{2}\.\d{2}\.\d{4}_\d+$/),
       workflow: 'gpt-covers',
+      model: 'gpt-image-2.6-sunburst',
       ownerLogin: 'admin',
       results: { setId: photos.id, setName: 'Джинсы / Осень' },
       counts: { total: 2 },
@@ -277,6 +278,13 @@ describe('Generations API (e2e)', () => {
   });
 
   describe('Проверка формы до постановки в очередь', () => {
+    it('Должен отклонять версию из другого семейства моделей', async () => {
+      const response = await startGptCovers(asMaria()).field('model', 'seedream 5.0 pro');
+
+      expect(response.status).toBe(400);
+      expect(response.body.message).toBe('Эта версия модели недоступна для выбранного сценария');
+    });
+
     it('Должен называть, что набора нет', async () => {
       const response = await startGptCovers(asMaria(), { setId: MISSING_ID });
 
@@ -355,6 +363,7 @@ describe('Generations API (e2e)', () => {
       const rerun = started.body as GenerationJobType;
       expect(rerun).toMatchObject({
         workflow: 'gpt-covers',
+        model: 'gpt-image-2.6-sunburst',
         prompt: 'Перекрась водолазку в синий',
         rerunOf: { jobId: coversJobId, itemIndexes: [0] },
         // у перезапуска — своё название: кто и когда перезапустил
@@ -379,6 +388,7 @@ describe('Generations API (e2e)', () => {
         .slice(before)
         .map(({ body }) => JSON.stringify(JSON.parse(body.toString())));
       expect(prompt).toContain('Перекрась водолазку в синий');
+      expect(prompt).toContain('gpt-image-2.6-sunburst');
       // результат — рядом с прежним, в той же генерации; своей папки у перезапуска нет
       expect(s3.objects.get(resultKey)?.body).toEqual(RESULT_BYTES);
       expect(await runFiles()).toEqual(['a.png', 'a_2.png', 'b.jpg']);
@@ -600,7 +610,7 @@ describe('Generations API (e2e)', () => {
         ).body as { items: { comment?: string }[] }
       ).items.map(({ comment }) => comment);
       expect(comments).toEqual([
-        `Удаление результата «${name}» генерации «Воронка (Nano Banana 2)» (maria)`,
+        `Удаление результата «${name}» генерации «Креативная воронка (Nano Banana 2)» (maria)`,
       ]);
     });
 

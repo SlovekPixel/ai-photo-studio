@@ -34,6 +34,7 @@ export class NbpFunnelScenario implements IGenerationScenario<StoredInputsType['
   ) {}
 
   async prepare({
+    model,
     prompts: promptsText,
     setId,
     firstImage,
@@ -66,6 +67,7 @@ export class NbpFunnelScenario implements IGenerationScenario<StoredInputsType['
             prompt,
             branch,
             seed: randomGenerationSeed(),
+            model,
           }),
         saveNodeId: nbpFunnelSaveNode(branch),
         resultName: resultNames[index]!,

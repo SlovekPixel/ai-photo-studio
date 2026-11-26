@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { ForbiddenException, Inject, Injectable, Logger } from '@nestjs/common';
-import { GENERATION_WORKFLOW_TITLES } from 'constants/generations';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
+import { GENERATION_MODEL_OPTIONS, GENERATION_WORKFLOW_TITLES } from 'constants/generations';
 import type { AuthUserType } from 'types/auth';
 import type { GenerationJobType, GenerationWorkflowType } from 'types/generations';
 import { CheckUserActiveUseCase } from '~/core/auth/application/use-cases/check-user-active.use-case';
@@ -80,6 +86,13 @@ export class StartGenerationUseCase {
     workflow: W,
     request: GenerationRequestsType[W],
   ): Promise<GenerationJobType> {
+    if (
+      'model' in request &&
+      request.model !== undefined &&
+      !GENERATION_MODEL_OPTIONS[workflow].some(({ nodeModel }) => nodeModel === request.model)
+    ) {
+      throw new BadRequestException('Эта версия модели недоступна для выбранного сценария');
+    }
     await this.checkCanStart(owner);
 
     const id = randomUUID();

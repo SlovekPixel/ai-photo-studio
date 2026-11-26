@@ -1,3 +1,4 @@
+import type { GenerationModelVersion } from 'constants/generations';
 import type { ImageMimeType } from 'constants/images';
 import type {
   CoversGenerationType,
@@ -88,6 +89,7 @@ export interface RerunRefType {
 export interface RerunInputType {
   rerun: RerunRefType;
   prompt: string;
+  model?: GenerationModelVersion;
   baseImage?: StoredImageType;
   firstImage?: StoredImageType;
   secondImage?: StoredImageType | null;

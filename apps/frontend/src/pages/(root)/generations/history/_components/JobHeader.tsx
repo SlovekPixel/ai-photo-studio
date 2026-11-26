@@ -2,6 +2,7 @@ import DeleteOutlined from '@ant-design/icons/es/icons/DeleteOutlined';
 import StopOutlined from '@ant-design/icons/es/icons/StopOutlined';
 import { useRequest } from 'ahooks';
 import { Alert, App, Button, Flex, Tag, Typography } from 'antd';
+import { getGenerationModel } from 'constants/generations';
 import type { GenerationJobType } from 'types/generations';
 import { Link } from '~/router/router';
 import { useStorageUsageStore } from '~/stores/storageUsageStore';
@@ -84,6 +85,12 @@ export const JobHeader = ({ job, onDeleted }: JobHeaderProps) => {
           )
         ) : null}
       </Flex>
+
+      {job.model ? (
+        <Typography.Text type="secondary">
+          Версия модели: {getGenerationModel(job.workflow, job.model).title}
+        </Typography.Text>
+      ) : null}
 
       {job.rerunOf ? (
         <Alert

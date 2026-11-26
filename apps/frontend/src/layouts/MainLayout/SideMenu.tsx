@@ -2,6 +2,7 @@ import { Menu } from 'antd';
 import { useMemo } from 'react';
 import { useLocation } from 'react-router';
 import type { MenuItemConfig } from '~/pages/(root)/_constants/menuItems';
+import { generationMenuPath } from '~/pages/(root)/generations/_navigation';
 import { useNavigate, type Path } from '~/router/router';
 import { getGroupKeys, toAntdMenuItems } from './helpers/menuItems';
 
@@ -20,7 +21,7 @@ export const SideMenu = ({ items }: SideMenuProps) => {
     <Menu
       mode="inline"
       items={antdItems}
-      selectedKeys={[pathname]}
+      selectedKeys={[generationMenuPath(pathname)]}
       defaultOpenKeys={defaultOpenKeys}
       onClick={({ key }) => navigate(key as Path)}
     />

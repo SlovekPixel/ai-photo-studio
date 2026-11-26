@@ -58,6 +58,7 @@ export const toGenerationJobSummary = (
   finishedAt: job.finishedAt?.toISOString() ?? null,
   error: job.error,
   counts: job.counts,
+  ...(job.model ? { model: job.model } : {}),
   prompt: job.prompt,
   width: job.width,
   rerunOf: job.rerunOf,

@@ -1,5 +1,6 @@
 import {
   GENERATION_INPUT_FIELDS,
+  GENERATION_MODEL_VERSIONS,
   GENERATION_WORKFLOWS,
   PROMPT_MAX_LENGTH,
   RERUN_MAX_TASKS,
@@ -11,6 +12,11 @@ import { createPageSchema, paginationQuerySchema } from '../common/schemas';
 export const generationWorkflowSchema = z
   .enum(GENERATION_WORKFLOWS)
   .meta({ title: 'Сценарий генерации', example: 'gpt-covers' });
+
+const generationModelSchema = z
+  .enum(GENERATION_MODEL_VERSIONS, 'Неизвестная версия модели')
+  .optional()
+  .meta({ title: 'Версия модели', description: 'По умолчанию используется модель сценария' });
 
 // --- Запуск. Поля форм с файлами приходят multipart — поэтому всё строками
 
@@ -46,6 +52,7 @@ const promptSchema = z
 
 /** Обложки: базовое изображение (файл baseImage или фото галереи) + каждое фото набора. */
 export const coversGenerationSchema = z.object({
+  model: generationModelSchema,
   setId: photoSetIdSchema('Выберите набор с фотографиями').meta({
     title: 'Набор с фотографиями: результаты — в его results/',
   }),
@@ -56,6 +63,7 @@ export const coversGenerationSchema = z.object({
 
 /** Адаптив воронки: каждое фото набора 1 с каждым фото набора 2. */
 export const funnelAdaptiveGenerationSchema = z.object({
+  model: generationModelSchema,
   firstSetId: photoSetIdSchema('Выберите первый набор').meta({
     title: 'Набор 1: по именам его фото раскладываются результаты',
   }),
@@ -67,6 +75,7 @@ export const funnelAdaptiveGenerationSchema = z.object({
 
 /** Воронка: одно-два изображения (файлы image1, image2 или фото галереи) и несколько промптов. */
 export const funnelGenerationSchema = z.object({
+  model: generationModelSchema,
   prompts: z
     .string()
     .trim()
@@ -224,6 +233,7 @@ export const generationResultsSchema = z.object({
 });
 
 export const generationJobSummarySchema = z.object({
+  model: generationModelSchema,
   id: z.uuid(),
   name: z
     .string()

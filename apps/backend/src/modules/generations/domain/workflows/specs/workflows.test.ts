@@ -46,8 +46,7 @@ const MODEL_NODES: Record<GenerationWorkflowName, [ComfyWorkflowType, string]> =
   'seedvr2-upscale': [upscaleTemplate, 'SeedVR2LoadDiTModel'],
 };
 
-describe('Модель на странице сценария', () => {
-  // сборщики модель и качество не трогают — что в шаблоне, то и уходит в Comfy Cloud
+describe('Модель по умолчанию', () => {
   it.each(GENERATION_WORKFLOWS)('Должна совпадать с шаблоном сценария %s', (workflow) => {
     const [template, classType] = MODEL_NODES[workflow];
     const { nodeModel, resolution, nodeSizePreset } = GENERATION_WORKFLOW_MODELS[workflow];
@@ -60,6 +59,56 @@ describe('Модель на странице сценария', () => {
       if (nodeSizePreset) expect(inputs['model.size_preset']).toBe(nodeSizePreset);
       else expect(inputs.resolution).toBe(resolution);
     }
+  });
+});
+
+describe('Версии моделей', () => {
+  const pair = {
+    firstImageName: 'first.png',
+    secondImageName: 'second.png',
+    prompt: 'Промпт',
+    seed: 2,
+  };
+
+  it('Должен передавать пакет фотографий в узел Gemini Nano Banana 2.1', () => {
+    const nodes = buildNbpCoversWorkflow({
+      baseImageName: pair.firstImageName,
+      photoImageName: pair.secondImageName,
+      branch: 0,
+      prompt: pair.prompt,
+      seed: pair.seed,
+      model: 'Gemini Nano Banana 2.1',
+    });
+    expect(nodes['87']).toMatchObject({
+      class_type: 'GeminiNanoBanana2V2',
+      inputs: {
+        model: 'Gemini Nano Banana 2.1',
+        'model.aspect_ratio': 'auto',
+        'model.images.image_1': ['86', 0],
+        'model.resolution': '2K',
+      },
+    });
+    expect(nodes['87']!.inputs).not.toHaveProperty('images');
+  });
+
+  it('Должен отправлять в GPT Image 1.5 только поддерживаемые настройки размера', () => {
+    const nodes = buildGptPairWorkflow({ ...pair, model: 'gpt-image-1.5' });
+    expect(nodes['6']).toMatchObject({
+      class_type: 'OpenAIGPTImageNodeV2',
+      inputs: { model: 'gpt-image-1.5', 'model.size': 'auto' },
+    });
+    expect(nodes['6']!.inputs).not.toHaveProperty(['model.custom_width']);
+    expect(nodes).not.toHaveProperty('12');
+  });
+
+  it.each([
+    ['seedream 5.0 pro', '(2K) 1728x2304 (3:4)'],
+    ['seedream 5.0 flash', '(2K) 1776x2368 (3:4)'],
+    ['seedream 5.0 lite', '(2K) 1728x2304 (3:4)'],
+  ] as const)('Должен для %s выбирать поддерживаемый пресет 3:4', (model, preset) => {
+    const { inputs } = buildSeedreamPairWorkflow({ ...pair, model })['1']!;
+    expect(inputs).toMatchObject({ model, 'model.size_preset': preset });
+    expect(inputs).not.toHaveProperty(['model.background']);
   });
 });
 

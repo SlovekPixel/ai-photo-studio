@@ -38,6 +38,7 @@ abstract class PairFunnelAdaptiveScenario implements IGenerationScenario<
   ) {}
 
   async prepare({
+    model,
     firstSetId,
     firstPhotoIds,
     secondSetId,
@@ -67,6 +68,7 @@ abstract class PairFunnelAdaptiveScenario implements IGenerationScenario<
           secondImageName: secondImageName!,
           prompt,
           seed: randomGenerationSeed(),
+          model,
         }),
       saveNodeId: this.pair.saveNodeId,
       resultName: resultNames[index]!,

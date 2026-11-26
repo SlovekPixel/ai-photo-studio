@@ -9,6 +9,7 @@ import { photoSetRules, promptRules } from '../../_constants';
 import { draftValues, resetPickedPhotos } from '../../_helpers/draftValues';
 import { PhotoSetSelect } from '../PhotoSetSelect';
 import { PickedPhotosField } from '../PickedPhotosField';
+import { WorkflowModelField } from '../WorkflowModel';
 import { StartButton } from './StartButton';
 
 interface FunnelAdaptiveFormProps {
@@ -48,6 +49,7 @@ export const FunnelAdaptiveForm = ({
       onValuesChange={(changed) => resetPickedPhotos(form, changed)}
       onFinish={run}
     >
+      <WorkflowModelField workflow={workflow} />
       <Typography.Paragraph type="secondary">
         Каждое фото набора 1 проходит в паре с каждым фото набора 2, промпт у всех пар один и тот
         же. На каждую пару — одна картинка.

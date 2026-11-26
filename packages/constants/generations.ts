@@ -43,7 +43,7 @@ export const GENERATION_PROMPT_WORKFLOWS: readonly GenerationWorkflowName[] = [
 export const GENERATION_WORKFLOW_TITLES: Record<GenerationWorkflowName, string> = {
   'nbp-covers': 'Обложки (Nano Banana 2)',
   'nbp-funnel-adaptive': 'Адаптив воронки (Nano Banana 2)',
-  'nbp-funnel': 'Воронка (Nano Banana 2)',
+  'nbp-funnel': 'Креативная воронка (Nano Banana 2)',
   'gpt-covers': 'Обложки (GPT)',
   'gpt-funnel-adaptive': 'Адаптив воронки (GPT)',
   'seedream-covers': 'Обложки (Seedream)',
@@ -63,22 +63,79 @@ export interface GenerationModelType {
   nodeSizePreset?: string;
 }
 
-const NANO_BANANA_2: GenerationModelType = {
+const NANO_BANANA_2 = {
   title: 'Nano Banana 2 (Gemini 3.1 Flash Image)',
   nodeModel: 'Nano Banana 2 (Gemini 3.1 Flash Image)',
   resolution: '2K',
-};
+} as const;
 
-const GPT_IMAGE_2: GenerationModelType = {
-  title: 'GPT Image 2',
+const GPT_IMAGE_2 = {
+  title: 'gpt-image-2',
   nodeModel: 'gpt-image-2',
-};
+} as const;
 
-const SEEDREAM_5_5: GenerationModelType = {
+const SEEDREAM_5_5 = {
   title: 'Seedream 5.5 (ByteDance)',
   nodeModel: 'seedream 5.5',
   resolution: '2K, 1776×2368 (3:4)',
   nodeSizePreset: '(2K) 1776x2368 (3:4)',
+} as const;
+
+const NANO_BANANA_MODELS = [
+  { title: 'Gemini Nano Banana 2.1', nodeModel: 'Gemini Nano Banana 2.1', resolution: '2K' },
+  NANO_BANANA_2,
+] as const satisfies readonly GenerationModelType[];
+
+const GPT_MODELS = [
+  { title: 'gpt-image-1.5', nodeModel: 'gpt-image-1.5' },
+  GPT_IMAGE_2,
+  { title: 'gpt-image-2.5-sunburst', nodeModel: 'gpt-image-2.5-sunburst' },
+  { title: 'gpt-image-2.5-flare', nodeModel: 'gpt-image-2.5-flare' },
+  { title: 'gpt-image-2.6-sunburst', nodeModel: 'gpt-image-2.6-sunburst' },
+  { title: 'gpt-image-2.6-flare', nodeModel: 'gpt-image-2.6-flare' },
+] as const satisfies readonly GenerationModelType[];
+
+const SEEDREAM_MODELS = [
+  SEEDREAM_5_5,
+  {
+    title: 'Seedream 5.0 Pro',
+    nodeModel: 'seedream 5.0 pro',
+    resolution: '2K, 1728×2304 (3:4)',
+    nodeSizePreset: '(2K) 1728x2304 (3:4)',
+  },
+  {
+    ...SEEDREAM_5_5,
+    title: 'Seedream 5.0 Flash',
+    nodeModel: 'seedream 5.0 flash',
+  },
+  {
+    title: 'Seedream 5.0 Lite',
+    nodeModel: 'seedream 5.0 lite',
+    resolution: '2K, 1728×2304 (3:4)',
+    nodeSizePreset: '(2K) 1728x2304 (3:4)',
+  },
+] as const satisfies readonly GenerationModelType[];
+
+export const GENERATION_MODEL_VERSIONS = [
+  ...NANO_BANANA_MODELS.map(({ nodeModel }) => nodeModel),
+  ...GPT_MODELS.map(({ nodeModel }) => nodeModel),
+  ...SEEDREAM_MODELS.map(({ nodeModel }) => nodeModel),
+];
+
+export type GenerationModelVersion = (typeof GENERATION_MODEL_VERSIONS)[number];
+
+export const GENERATION_MODEL_OPTIONS: Record<
+  GenerationWorkflowName,
+  readonly GenerationModelType[]
+> = {
+  'nbp-covers': NANO_BANANA_MODELS,
+  'nbp-funnel-adaptive': NANO_BANANA_MODELS,
+  'nbp-funnel': NANO_BANANA_MODELS,
+  'gpt-covers': GPT_MODELS,
+  'gpt-funnel-adaptive': GPT_MODELS,
+  'seedream-covers': SEEDREAM_MODELS,
+  'seedream-funnel-adaptive': SEEDREAM_MODELS,
+  'seedvr2-upscale': [],
 };
 
 /**
@@ -98,6 +155,13 @@ export const GENERATION_WORKFLOW_MODELS: Record<GenerationWorkflowName, Generati
     nodeModel: 'seedvr2_ema_7b_fp8_e4m3fn_mixed_block35_fp16.safetensors',
   },
 };
+
+export const getGenerationModel = (
+  workflow: GenerationWorkflowName,
+  version?: GenerationModelVersion,
+): GenerationModelType =>
+  GENERATION_MODEL_OPTIONS[workflow].find(({ nodeModel }) => nodeModel === version) ??
+  GENERATION_WORKFLOW_MODELS[workflow];
 
 /** Изображения из формы запуска — под этими полями они лежат во входе генерации и хранятся вместе с ней. */
 export const GENERATION_INPUT_FIELDS = ['baseImage', 'firstImage', 'secondImage'] as const;

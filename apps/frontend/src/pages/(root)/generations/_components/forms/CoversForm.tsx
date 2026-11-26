@@ -10,6 +10,7 @@ import { draftValues, resetPickedPhotos } from '../../_helpers/draftValues';
 import { ImageField } from '../ImageField';
 import { PhotoSetSelect } from '../PhotoSetSelect';
 import { PickedPhotosField } from '../PickedPhotosField';
+import { WorkflowModelField } from '../WorkflowModel';
 import { StartButton } from './StartButton';
 
 interface CoversFormProps {
@@ -49,6 +50,7 @@ export const CoversForm = ({
       onValuesChange={(changed) => resetPickedPhotos(form, changed)}
       onFinish={run}
     >
+      <WorkflowModelField workflow={workflow} />
       <Form.Item
         name="baseImage"
         label="Базовое изображение"

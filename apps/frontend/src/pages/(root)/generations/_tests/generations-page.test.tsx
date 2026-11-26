@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { clearCache } from 'ahooks';
-import { GENERATION_WORKFLOW_TITLES, type GenerationWorkflowName } from 'constants/generations';
+import type { GenerationWorkflowName } from 'constants/generations';
 import type { PhotoSetType } from 'types/gallery';
 import type {
   GenerationItemType,
@@ -21,6 +21,7 @@ import { diskUpload } from '~/test-utils/diskUpload';
 import { createSession, renderApp } from '~/test-utils/renderApp';
 import * as generationsApi from '../_api';
 import { GENERATIONS_STATUS_CACHE_KEY } from '../_hooks/useGenerationsStatus';
+import { generationPageTitle } from '../_navigation';
 
 vi.mock('../_api', () => ({
   getPhotoSets: vi.fn(),
@@ -135,7 +136,7 @@ const streamOf = (...events: GenerationJobEventType[]) =>
 
 const renderPage = async (workflow: GenerationWorkflowName = 'gpt-covers') => {
   renderApp(`/generations/${workflow}`);
-  await screen.findByRole('heading', { name: GENERATION_WORKFLOW_TITLES[workflow] });
+  await screen.findByRole('heading', { name: generationPageTitle(workflow) });
 
   return userEvent.setup();
 };
@@ -144,7 +145,7 @@ const renderPage = async (workflow: GenerationWorkflowName = 'gpt-covers') => {
 const renderWithDraft = async (draft: GenerationDraftType) => {
   const state: GenerationDraftStateType = { generationDraft: draft };
   renderApp({ pathname: `/generations/${draft.workflow}`, state });
-  await screen.findByRole('heading', { name: GENERATION_WORKFLOW_TITLES[draft.workflow] });
+  await screen.findByRole('heading', { name: generationPageTitle(draft.workflow) });
 
   return userEvent.setup();
 };
@@ -203,64 +204,73 @@ describe('Генерация изображений', () => {
 
       await user.click(await screen.findByRole('button', { name: 'Открыть меню' }));
       const menu = within(screen.getByRole('complementary'));
-      // группа — сразу за галереей, сценарии в ней — по моделям, апскейл — последним
+      // группа — сразу за галереей, апскейл — последним
       expect(menu.getAllByRole('menuitem')[1]).toHaveTextContent('Генерация изображений');
       expect(
         menu
           .getAllByRole('menuitem')
-          .slice(2, 10)
+          .slice(2, 6)
           .map((item) => item.textContent),
-      ).toEqual([
-        'Обложки (Nano Banana 2)',
-        'Адаптив воронки (Nano Banana 2)',
-        'Воронка (Nano Banana 2)',
-        'Обложки (GPT)',
-        'Адаптив воронки (GPT)',
-        'Обложки (Seedream)',
-        'Адаптив воронки (Seedream)',
-        'Апскейл (SeedVR2)',
-      ]);
+      ).toEqual(['Обложки', 'Адаптив воронки', 'Креативная воронка', 'Апскейл']);
       // за группой — история генераций всех пользователей, отдельным пунктом
-      const history = menu.getAllByRole('menuitem')[10]!;
+      const history = menu.getAllByRole('menuitem')[6]!;
       expect(history).toHaveTextContent('История генераций');
       expect(history.closest('.ant-menu-sub')).toBeNull();
 
-      await user.click(menu.getByRole('menuitem', { name: 'Апскейл (SeedVR2)' }));
+      await user.click(menu.getByRole('menuitem', { name: 'Апскейл' }));
 
       expect(await screen.findByRole('heading', { name: 'Апскейл (SeedVR2)' })).toBeInTheDocument();
       expect(router.state.location.pathname).toBe('/generations/seedvr2-upscale');
       // на странице — только настройки этого сценария
       expect(screen.getByLabelText('Минимальная ширина итогового изображения')).toBeInTheDocument();
       expect(screen.queryByLabelText('Базовое изображение')).not.toBeInTheDocument();
-      expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('navigation', { name: 'Семейство модели' }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Версия модели')).not.toBeInTheDocument();
     });
 
     it('Должен открывать первый сценарий по адресу раздела', async () => {
       const router = renderApp('/generations');
 
-      expect(
-        await screen.findByRole('heading', { name: 'Обложки (Nano Banana 2)' }),
-      ).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Обложки' })).toBeInTheDocument();
       expect(router.state.location.pathname).toBe('/generations/nbp-covers');
     });
 
     it.each([
-      ['nbp-funnel', ['Модель: Nano Banana 2 (Gemini 3.1 Flash Image)', 'Разрешение: 2K']],
-      ['gpt-covers', ['Модель: GPT Image 2']],
-      [
-        'seedream-funnel-adaptive',
-        ['Модель: Seedream 5.5 (ByteDance)', 'Разрешение: 2K, 1776×2368 (3:4)'],
-      ],
-      ['seedvr2-upscale', ['Модель: SeedVR2 7B (fp8)']],
-    ] as const)('Должен показывать в шапке %s модель и разрешение', async (workflow, tags) => {
-      await renderPage(workflow);
+      ['nbp-funnel', 'Nano Banana 2 (Gemini 3.1 Flash Image)', 'Разрешение: 2K'],
+      ['gpt-covers', 'gpt-image-2', undefined],
+      ['seedream-funnel-adaptive', 'Seedream 5.5 (ByteDance)', 'Разрешение: 2K, 1776×2368 (3:4)'],
+    ] as const)(
+      'Должен сохранять у %s модель по умолчанию',
+      async (workflow, model, resolution) => {
+        await renderPage(workflow);
+        expect(screen.getByLabelText('Версия модели')).toBeInTheDocument();
+        expect(screen.getByText(model)).toBeVisible();
+        if (resolution) expect(screen.getByText(resolution)).toBeVisible();
+      },
+    );
 
-      const shown = Array.from(document.querySelectorAll('.ant-tag'), (tag) => tag.textContent);
-      for (const tag of tags) expect(shown).toContain(tag);
-      // чего у модели нет, того и не пишем; качество не показываем вовсе
-      expect(shown.filter((text) => /^(Разрешение|Качество):/.test(text ?? ''))).toHaveLength(
-        tags.length - 1,
+    it.each([
+      ['nbp-covers', 'gpt-covers'],
+      ['nbp-funnel-adaptive', 'gpt-funnel-adaptive'],
+    ] as const)('Должен переключать семейство из %s', async (from, to) => {
+      const router = renderApp(`/generations/${from}`);
+      const user = userEvent.setup();
+      const families = within(await screen.findByRole('navigation', { name: 'Семейство модели' }));
+      expect(families.getAllByRole('link').map((link) => link.textContent)).toEqual([
+        'Nano Banana',
+        'GPT',
+        'Seedream',
+      ]);
+      expect(families.getByRole('link', { name: 'Nano Banana' })).toHaveAttribute(
+        'aria-current',
+        'page',
       );
+      await user.click(families.getByRole('link', { name: 'GPT' }));
+      expect(await screen.findByText('gpt-image-2')).toBeVisible();
+      expect(router.state.location.pathname).toBe(`/generations/${to}`);
+      expect(screen.getByRole('link', { name: 'GPT' })).toHaveAttribute('aria-current', 'page');
     });
 
     it('Должен отправлять гостя на вход', async () => {
@@ -283,9 +293,13 @@ describe('Генерация изображений', () => {
 
       await user.click(screen.getByRole('button', { name: 'Открыть меню' }));
       const menu = within(screen.getByRole('complementary'));
-      for (const scenario of ['Обложки (GPT)', 'Апскейл (SeedVR2)', 'Воронка (Nano Banana 2)']) {
+      for (const [scenario, title] of [
+        ['Адаптив воронки', 'Адаптив воронки'],
+        ['Апскейл', 'Апскейл (SeedVR2)'],
+        ['Креативная воронка', 'Креативная воронка'],
+      ]) {
         await user.click(menu.getByRole('menuitem', { name: scenario }));
-        expect(await screen.findByRole('heading', { name: scenario })).toBeInTheDocument();
+        expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument();
       }
 
       expect(generationsApi.getGenerationsStatus).toHaveBeenCalledTimes(1);
@@ -407,6 +421,7 @@ describe('Генерация изображений', () => {
           baseImage: image,
           setId: AUTUMN.id,
           prompt: 'Перекрась водолазку',
+          model: 'gpt-image-2',
         }),
       );
       expect(await screen.findByText('Генерация запущена')).toBeInTheDocument();
@@ -425,11 +440,14 @@ describe('Генерация изображений', () => {
       );
     });
 
-    it('Должен запускать обложки Seedream той же формой, что у GPT', async () => {
+    it('Должен передавать выбранную версию Seedream из формы обложек', async () => {
       vi.mocked(generationsApi.startCovers).mockResolvedValue(job({ workflow: 'seedream-covers' }));
       const user = await renderPage('seedream-covers');
       const image = new File(['png'], 'base.png', { type: 'image/png' });
 
+      await user.click(screen.getByLabelText('Версия модели'));
+      await user.click(await screen.findByRole('option', { name: 'Seedream 5.0 Pro' }));
+      expect(screen.getByText('Разрешение: 2K, 1728×2304 (3:4)')).toBeVisible();
       await user.upload(screen.getByLabelText('Базовое изображение'), image);
       await chooseSet(user, 'Набор с фотографиями', 'Джинсы / Осень');
       await user.type(screen.getByLabelText('Промпт'), 'Обложка');
@@ -440,6 +458,7 @@ describe('Генерация изображений', () => {
           baseImage: image,
           setId: AUTUMN.id,
           prompt: 'Обложка',
+          model: 'seedream 5.0 pro',
         }),
       );
     });
@@ -489,6 +508,7 @@ describe('Генерация изображений', () => {
           setId: AUTUMN.id,
           photoIds: ['a.jpg-id', 'b.jpg-id'],
           prompt: 'Перекрась водолазку',
+          model: 'gpt-image-2',
         }),
       );
     });

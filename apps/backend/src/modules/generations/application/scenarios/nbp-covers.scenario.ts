@@ -33,6 +33,7 @@ export class NbpCoversScenario implements IGenerationScenario<StoredInputsType['
   ) {}
 
   async prepare({
+    model,
     setId,
     photoIds,
     prompt,
@@ -55,6 +56,7 @@ export class NbpCoversScenario implements IGenerationScenario<StoredInputsType['
             prompt,
             branch,
             seed: randomGenerationSeed(),
+            model,
           }),
         saveNodeId: nbpCoversSaveNode(branch),
         resultName: resultNames[index]!,

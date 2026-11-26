@@ -71,6 +71,7 @@ export class StartTaskRerunUseCase {
     const input: RerunInputType = {
       rerun: this.toRerunRef(source, indexes),
       prompt,
+      ...('model' in source.input && source.input.model ? { model: source.input.model } : {}),
       // те же файлы формы, что ушли в исходную задачу
       ...Object.fromEntries(storedImagesOf(source.input).map(({ field, image }) => [field, image])),
     };

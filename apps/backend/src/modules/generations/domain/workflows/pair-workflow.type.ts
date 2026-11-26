@@ -1,3 +1,4 @@
+import type { GenerationModelVersion } from 'constants/generations';
 import type { ComfyWorkflowType } from '~/modules/generations/domain/types/comfy.type';
 
 /** Пара изображений и промпт — вход одной задачи. */
@@ -8,6 +9,7 @@ export interface ImagePairType {
   prompt: string;
   /** Seed узла модели. */
   seed: number;
+  model?: GenerationModelVersion;
 }
 
 /**

@@ -1,4 +1,8 @@
-import { GENERATION_INPUT_FIELDS, type GenerationInputFieldName } from 'constants/generations';
+import {
+  GENERATION_INPUT_FIELDS,
+  type GenerationInputFieldName,
+  type GenerationModelVersion,
+} from 'constants/generations';
 import type {
   RerunInputType,
   StoredGenerationInputType,
@@ -79,7 +83,8 @@ export const rerunOf = (
 /** Общие настройки генерации для истории: промпт (у воронки он у каждой задачи свой) и ширина апскейла. */
 export const describeInput = (
   input: StoredGenerationInputType,
-): { prompt: string | null; width: number | null } => ({
+): { prompt: string | null; width: number | null; model?: GenerationModelVersion } => ({
   prompt: 'prompt' in input ? input.prompt : null,
   width: 'width' in input ? input.width : null,
+  ...('model' in input && input.model ? { model: input.model } : {}),
 });
