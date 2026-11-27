@@ -141,7 +141,7 @@ const pickedFile = (name: string) => new File(['photo'], name, { type: 'image/jp
 
 const renderGallery = async (path = '/gallery') => {
   const router = renderApp(path);
-  await screen.findByRole('heading', { name: 'Галерея' });
+  await screen.findByRole('heading', { name: 'Библиотека' });
 
   return { router, user: userEvent.setup() };
 };
@@ -172,7 +172,7 @@ const openMenuItem = async (user: ReturnType<typeof userEvent.setup>, name: stri
   await user.click(await screen.findByRole('menuitem', { name: new RegExp(name) }));
 };
 
-describe('Галерея', () => {
+describe('Библиотека', () => {
   const originalCreateObjectURL = URL.createObjectURL;
   const originalRevokeObjectURL = URL.revokeObjectURL;
 
@@ -227,10 +227,10 @@ describe('Галерея', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Открыть меню' }));
     await user.click(
-      within(screen.getByRole('complementary')).getByRole('menuitem', { name: /Галерея/ }),
+      within(screen.getByRole('complementary')).getByRole('menuitem', { name: /Библиотека/ }),
     );
 
-    expect(await screen.findByRole('heading', { name: 'Галерея' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Библиотека' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/gallery');
   });
 

@@ -59,7 +59,7 @@ describe('Журналирование', () => {
       const sideMenu = within(sider);
       expect(sider).toHaveClass('ant-layout-sider-light');
       expect(sideMenu.getAllByRole('menuitem').map((item) => item.textContent?.trim())).toEqual([
-        'Галерея',
+        'Библиотека',
         'Генерация изображений',
         'Обложки',
         'Адаптив воронки',
@@ -93,7 +93,7 @@ describe('Журналирование', () => {
       const sideMenu = within(screen.getByRole('complementary'));
 
       expect(sideMenu.getAllByRole('menuitem').map((item) => item.textContent?.trim())).toEqual([
-        'Галерея',
+        'Библиотека',
         'Генерация изображений',
         'Обложки',
         'Адаптив воронки',

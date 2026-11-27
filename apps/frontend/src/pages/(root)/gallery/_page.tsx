@@ -448,7 +448,7 @@ export const GalleryPage = () => {
 
   return (
     <>
-      <Typography.Title level={2}>Галерея</Typography.Title>
+      <Typography.Title level={2}>Библиотека</Typography.Title>
 
       {photoSets.storageConfigured ? null : (
         <Alert

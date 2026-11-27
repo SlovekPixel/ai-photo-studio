@@ -30,7 +30,7 @@ export const MENU_ITEMS: MenuItemConfig[] = [
   {
     // наборы фото с компьютера пользователя, общие для всех
     path: '/gallery',
-    label: 'Галерея',
+    label: 'Библиотека',
     icon: <CameraOutlined />,
   },
   {

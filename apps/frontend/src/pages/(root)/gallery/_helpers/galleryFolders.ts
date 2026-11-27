@@ -40,7 +40,7 @@ export const folderKey = (folder: GalleryFolderType): string => {
 export const folderTitle = (folder: GalleryFolderType): string => {
   switch (folder.kind) {
     case 'root':
-      return 'Галерея';
+      return 'Библиотека';
     case 'section':
       return GALLERY_SECTION_TITLES[folder.section];
     case 'category':
