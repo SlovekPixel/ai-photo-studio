@@ -5,11 +5,10 @@ import type { PhotoSetType } from 'types/gallery';
 import type { GenerationJobType } from 'types/generations';
 import type { GenerationDraftType } from '~/helpers/generationDraft';
 import { type CoversFormValuesType, startCovers } from '../../_api';
-import { imageRules, photoSetRules, promptRules } from '../../_constants';
+import { imageRules, promptRules } from '../../_constants';
 import { draftValues, resetPickedPhotos } from '../../_helpers/draftValues';
+import { GenerationPhotoSetField } from '../GenerationPhotoSetField';
 import { ImageField } from '../ImageField';
-import { PhotoSetSelect } from '../PhotoSetSelect';
-import { PickedPhotosField } from '../PickedPhotosField';
 import { WorkflowModelField } from '../WorkflowModel';
 import { StartButton } from './StartButton';
 
@@ -58,14 +57,14 @@ export const CoversForm = ({
       >
         <ImageField />
       </Form.Item>
-      <Form.Item
+      <GenerationPhotoSetField
         name="setId"
         label="Набор с фотографиями"
-        rules={photoSetRules('Выберите набор с фотографиями')}
-        extra={<PickedPhotosField name="photoIds" />}
-      >
-        <PhotoSetSelect sets={photoSets} loading={photoSetsLoading} />
-      </Form.Item>
+        requiredMessage="Выберите набор с фотографиями"
+        sets={photoSets}
+        loading={photoSetsLoading}
+        destination
+      />
       <Form.Item name="prompt" label="Промпт" rules={promptRules('Введите промпт')}>
         <Input.TextArea autoSize={{ minRows: 3, maxRows: 12 }} />
       </Form.Item>

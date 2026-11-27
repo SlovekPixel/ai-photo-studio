@@ -4,9 +4,9 @@ import {
   GENERATION_WORKFLOWS,
   type GenerationWorkflowName,
 } from 'constants/generations';
-import type { PhotoType } from 'types/gallery';
 import {
   GENERATION_SLOTS,
+  type GalleryPhotoRefType,
   type GenerationDraftStateType,
   type GenerationSlotName,
   type GenerationSlotType,
@@ -15,9 +15,7 @@ import { useNavigate } from '~/router/router';
 
 interface SendToGenerationModalProps {
   open: boolean;
-  setId: string;
-  /** Выбранные фото набора — в его порядке. */
-  photos: PhotoType[];
+  photos: GalleryPhotoRefType[];
   onClose: () => void;
 }
 
@@ -36,12 +34,7 @@ const firstFittingSlot = (workflow: GenerationWorkflowName, count: number) =>
  * Куда отправить выбранные фото: сценарий и поле его формы. Открывается страница сценария
  * с уже подставленными фото — остаётся заполнить остальное.
  */
-export const SendToGenerationModal = ({
-  open,
-  setId,
-  photos,
-  onClose,
-}: SendToGenerationModalProps) => {
+export const SendToGenerationModal = ({ open, photos, onClose }: SendToGenerationModalProps) => {
   const [form] = Form.useForm<FormValuesType>();
   const navigate = useNavigate();
   const workflow = Form.useWatch('workflow', form);
@@ -62,12 +55,16 @@ export const SendToGenerationModal = ({
   };
 
   const handleFinish = ({ workflow: target, slot }: FormValuesType) => {
+    const first = photos[0];
+    if (!first || !GENERATION_SLOTS[target].some((item) => item.slot === slot && fits(item, count)))
+      return;
+
     const state: GenerationDraftStateType = {
       generationDraft: {
         workflow: target,
         slot,
-        setId,
-        photos: photos.map(({ id, name }) => ({ id, name, setId })),
+        setId: first.setId,
+        photos,
       },
     };
 

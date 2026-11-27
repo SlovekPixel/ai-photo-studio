@@ -5,10 +5,9 @@ import type { PhotoSetType } from 'types/gallery';
 import type { FunnelAdaptiveGenerationType, GenerationJobType } from 'types/generations';
 import type { GenerationDraftType } from '~/helpers/generationDraft';
 import { startFunnelAdaptive } from '../../_api';
-import { photoSetRules, promptRules } from '../../_constants';
+import { promptRules } from '../../_constants';
 import { draftValues, resetPickedPhotos } from '../../_helpers/draftValues';
-import { PhotoSetSelect } from '../PhotoSetSelect';
-import { PickedPhotosField } from '../PickedPhotosField';
+import { GenerationPhotoSetField } from '../GenerationPhotoSetField';
 import { WorkflowModelField } from '../WorkflowModel';
 import { StartButton } from './StartButton';
 
@@ -54,22 +53,22 @@ export const FunnelAdaptiveForm = ({
         Каждое фото набора 1 проходит в паре с каждым фото набора 2, промпт у всех пар один и тот
         же. На каждую пару — одна картинка.
       </Typography.Paragraph>
-      <Form.Item
+      <GenerationPhotoSetField
         name="firstSetId"
         label="Набор 1"
-        rules={photoSetRules('Выберите первый набор')}
-        extra={<PickedPhotosField name="firstPhotoIds" />}
-      >
-        <PhotoSetSelect sets={photoSets} loading={photoSetsLoading} />
-      </Form.Item>
-      <Form.Item
+        requiredMessage="Выберите первый набор"
+        sets={photoSets}
+        loading={photoSetsLoading}
+        destination={workflow !== 'nbp-funnel-adaptive'}
+      />
+      <GenerationPhotoSetField
         name="secondSetId"
         label="Набор 2"
-        rules={photoSetRules('Выберите второй набор')}
-        extra={<PickedPhotosField name="secondPhotoIds" />}
-      >
-        <PhotoSetSelect sets={photoSets} loading={photoSetsLoading} />
-      </Form.Item>
+        requiredMessage="Выберите второй набор"
+        sets={photoSets}
+        loading={photoSetsLoading}
+        destination={workflow === 'nbp-funnel-adaptive'}
+      />
       <Form.Item name="prompt" label="Промпт" rules={promptRules('Введите промпт')}>
         <Input.TextArea autoSize={{ minRows: 3, maxRows: 12 }} />
       </Form.Item>

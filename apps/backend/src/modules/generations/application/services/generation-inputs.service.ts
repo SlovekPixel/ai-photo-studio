@@ -5,7 +5,7 @@ import {
   GetGalleryPhotoUseCase,
 } from '~/modules/gallery/application/use-cases/get-gallery-photo.use-case';
 import { GetPhotoSetSourcesUseCase } from '~/modules/gallery/application/use-cases/get-photo-set-sources.use-case';
-import type { PhotoSetSourcesType } from '~/modules/gallery/domain/types/result-run.type';
+import type { GalleryPhotoSourceType } from '~/modules/gallery/domain/types/result-run.type';
 import { GENERATIONS_MESSAGES } from '~/modules/generations/application/constants/generations-messages';
 import { buildInputImageName } from '~/modules/generations/domain/rules/image-file.rule';
 import type { ComfyImageUploadType } from '~/modules/generations/domain/types/comfy.type';
@@ -34,7 +34,12 @@ export const SECOND_SET_MESSAGES: PhotoSetMessagesType = {
 };
 
 /** Фото набора со «стволом» имени: по нему называются результаты NBP и папки адаптива. */
-export type SourcePhotoType = PhotoSetSourcesType['photos'][number] & { stem: string };
+export type SourcePhotoType = GalleryPhotoSourceType & { stem: string };
+
+const withStem = (photo: GalleryPhotoSourceType): SourcePhotoType => ({
+  ...photo,
+  stem: photo.name.slice(0, photo.name.length - extname(photo.name).length),
+});
 
 export interface SourceSetType {
   id: string;
@@ -58,7 +63,24 @@ export class GenerationInputsService {
     setId: string,
     messages: PhotoSetMessagesType,
     photoIds?: readonly string[],
+    sourcePhotoIds?: readonly string[],
   ): Promise<SourceSetType> {
+    if (sourcePhotoIds) {
+      if (photoIds) throw new BadRequestException(GENERATIONS_MESSAGES.conflictingPhotoFilters);
+
+      const ids = [...new Set(sourcePhotoIds)];
+      const [set, photos] = await Promise.all([
+        this.getPhotoSetSources.findSet(setId),
+        this.getPhotoSetSources.findPickedPhotos(ids),
+      ]);
+      if (!set) throw new BadRequestException(messages.notFound);
+      if (ids.length === 0 || photos.length !== ids.length)
+        throw new BadRequestException(GENERATIONS_MESSAGES.mixedPhotosGone);
+
+      const byId = new Map(photos.map((photo) => [photo.id, photo]));
+      return { ...set, photos: ids.map((id) => withStem(byId.get(id)!)) };
+    }
+
     const set = await this.getPhotoSetSources.execute(setId);
     if (!set) throw new BadRequestException(messages.notFound);
 
@@ -72,16 +94,13 @@ export class GenerationInputsService {
     return {
       id: set.id,
       name: set.name,
-      photos: photos.map((photo) => ({
-        ...photo,
-        stem: photo.name.slice(0, photo.name.length - extname(photo.name).length),
-      })),
+      photos: photos.map((photo) => withStem({ ...photo, setId: set.id, setName: set.name })),
     };
   }
 
   /** Набор только для результатов — может быть и пустым. */
   async requireResultsSet(setId: string): Promise<{ id: string; name: string }> {
-    const set = await this.getPhotoSetSources.execute(setId);
+    const set = await this.getPhotoSetSources.findSet(setId);
     if (!set) throw new BadRequestException(GENERATIONS_MESSAGES.resultsSetNotFound);
 
     return { id: set.id, name: set.name };
@@ -96,12 +115,12 @@ export class GenerationInputsService {
   }): Promise<SourcePhotoType> {
     const set = await this.getPhotoSetSources.execute(source.setId);
     const photo = set?.photos.find(({ id }) => id === source.photoId);
-    if (!photo)
+    if (!set || !photo)
       throw new BadRequestException(
         GENERATIONS_MESSAGES.rerunPhotoGone(source.name, source.setName),
       );
 
-    return { ...photo, stem: photo.name.slice(0, photo.name.length - extname(photo.name).length) };
+    return withStem({ ...photo, setId: set.id, setName: set.name });
   }
 
   /** Изображение формы, взятое из галереи вместо файла: фото ещё на месте. */

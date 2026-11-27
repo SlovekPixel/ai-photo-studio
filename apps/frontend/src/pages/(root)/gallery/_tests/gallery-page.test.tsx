@@ -301,8 +301,8 @@ describe('Библиотека', () => {
       await folderView().findByRole('img', { name: '1.jpg' });
       expect(folderView().queryByRole('button', { name: /Добавить фото/ })).not.toBeInTheDocument();
       expect(folderView().queryByRole('button', { name: 'Удалить' })).not.toBeInTheDocument();
-      // в генерацию отправлять может каждый
-      expect(folderView().getByRole('button', { name: /Отправить в генерацию/ })).toBeDisabled();
+      await user.click(folderView().getByRole('checkbox', { name: 'Выбрать «1.jpg»' }));
+      expect(screen.getByRole('button', { name: 'Отправить в генерацию' })).toBeEnabled();
     });
   });
 
@@ -570,7 +570,7 @@ describe('Библиотека', () => {
 
       await user.click(await folderView().findByRole('checkbox', { name: 'Выбрать «3.jpg»' }));
       await user.click(folderView().getByRole('checkbox', { name: 'Выбрать «1.jpg»' }));
-      await user.click(folderView().getByRole('button', { name: /Отправить в генерацию/ }));
+      await user.click(screen.getByRole('button', { name: 'Отправить в генерацию' }));
 
       // два фото в базовое изображение не встанут
       expect(await screen.findByRole('radio', { name: 'Набор' })).toBeChecked();
@@ -593,6 +593,79 @@ describe('Библиотека', () => {
           ],
         },
       } satisfies GenerationDraftStateType);
+    });
+
+    it('Должен собирать фото из нескольких папок и показывать количество по подкатегориям', async () => {
+      const otherArticle = photoSet('PK-020');
+      const polo = photoSet('POLO-010', {
+        categoryId: POLO.id,
+        path: ['Исходные фото товара', 'Поло', 'POLO-010'],
+      });
+      const files = [photo('jeans-1.jpg'), photo('jeans-2.jpg'), photo('polo.jpg')];
+      const sets = [article, otherArticle, polo];
+      vi.mocked(galleryApi.getPhotoSets).mockResolvedValue(listOf(sets));
+      vi.mocked(galleryApi.getPhotoSet).mockImplementation(async (id) => {
+        const index = sets.findIndex((set) => set.id === id);
+        return details(sets[index]!, [files[index]!]);
+      });
+      const { router, user } = await renderGallery(`/gallery?set=${article.id}`);
+      const checkbox = (name: string) =>
+        folderView().findByRole('checkbox', { name: `Выбрать «${name}»` });
+      const summary = () => within(screen.getByRole('region', { name: 'Подборка для генерации' }));
+
+      await user.click(await checkbox('jeans-1.jpg'));
+      await act(() => router.navigate(`/gallery?set=${otherArticle.id}`));
+      await user.click(await checkbox('jeans-2.jpg'));
+      await act(() => router.navigate(`/gallery?set=${polo.id}`));
+      await user.click(await checkbox('polo.jpg'));
+
+      expect(summary().getByText('Джинсы: 2 фото')).toBeInTheDocument();
+      expect(summary().getByText('Поло: 1 фото')).toBeInTheDocument();
+      await act(() => router.navigate(`/gallery?set=${article.id}`));
+      expect(await checkbox('jeans-1.jpg')).toBeChecked();
+      await user.click(folderView().getByRole('checkbox', { name: 'Выбрать все' }));
+      expect(summary().getByText('Джинсы: 1 фото')).toBeInTheDocument();
+      expect(summary().getByText('Поло: 1 фото')).toBeInTheDocument();
+
+      await act(() => router.navigate('/gallery'));
+      await user.click(summary().getByRole('button', { name: 'Отправить в генерацию' }));
+      await user.click(await screen.findByRole('button', { name: 'Перейти' }));
+
+      await waitFor(() => expect(router.state.location.pathname).toBe('/generations/nbp-covers'));
+      expect(router.state.location.state).toEqual({
+        generationDraft: {
+          workflow: 'nbp-covers',
+          slot: 'set',
+          setId: otherArticle.id,
+          photos: [
+            { id: files[1]!.id, name: files[1]!.name, setId: otherArticle.id },
+            { id: files[2]!.id, name: files[2]!.name, setId: polo.id },
+          ],
+        },
+      } satisfies GenerationDraftStateType);
+    });
+
+    it('Должен принимать общий выбор из другой вкладки, сохраняя его при локальном выборе', async () => {
+      vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(details(article, [photo('1.jpg')]));
+      const { user } = await renderGallery(`/gallery?set=${article.id}`);
+      const checkbox = await folderView().findByRole('checkbox', { name: 'Выбрать «1.jpg»' });
+      const key = 'ai-photo-studio:library-selection:v1:admin';
+      const newValue = JSON.stringify([{ id: '2.jpg-id', name: '2.jpg', setId: article.id }]);
+
+      act(() => {
+        localStorage.setItem(key, newValue);
+        window.dispatchEvent(
+          new StorageEvent('storage', { key, newValue, storageArea: localStorage }),
+        );
+      });
+      expect(screen.getByText('Джинсы: 1 фото')).toBeInTheDocument();
+      await user.click(checkbox);
+      expect(screen.getByText('Джинсы: 2 фото')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Очистить подборку' }));
+      expect(
+        screen.queryByRole('region', { name: 'Подборка для генерации' }),
+      ).not.toBeInTheDocument();
+      expect(localStorage.getItem(key)).toBeNull();
     });
 
     it('Должен добавлять фото в артикул и сразу показывать их', async () => {

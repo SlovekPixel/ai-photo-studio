@@ -1,6 +1,5 @@
 import DeleteOutlined from '@ant-design/icons/es/icons/DeleteOutlined';
 import DownloadOutlined from '@ant-design/icons/es/icons/DownloadOutlined';
-import SendOutlined from '@ant-design/icons/es/icons/SendOutlined';
 import { Button, Checkbox, Flex, Popconfirm, theme, Typography } from 'antd';
 import type { ReactNode } from 'react';
 import styled from 'styled-components';
@@ -21,8 +20,6 @@ interface SelectionBarProps {
   onClear: () => void;
   /** Свои действия с выбранными — перед общими. */
   actions?: ReactNode;
-  /** Нет — в генерацию отсюда не отправить (результаты генерации). */
-  onSend?: () => void;
   /** Скачать выбранные одним архивом; нет — скачивать нечего. */
   onDownload?: () => void;
   /** Среди выбранных нечего скачать — например, одни задачи без результата. */
@@ -51,7 +48,6 @@ export const SelectionBar = ({
   onSelectAll,
   onClear,
   actions,
-  onSend,
   onDownload,
   downloadDisabled = false,
   downloading = false,
@@ -84,11 +80,6 @@ export const SelectionBar = ({
       )}
       <Flex wrap gap="small" style={{ marginLeft: 'auto' }}>
         {actions}
-        {onSend ? (
-          <Button type="primary" icon={<SendOutlined />} disabled={nothing} onClick={onSend}>
-            Отправить в генерацию
-          </Button>
-        ) : null}
         {onDownload ? (
           <Button
             icon={<DownloadOutlined />}

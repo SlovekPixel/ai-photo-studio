@@ -171,6 +171,15 @@ export const createGenerationsKit = async (overrides: Partial<ConfigSchemaType> 
     sets.set(id, { id, name, photos });
   };
   photoSetSources.execute.mockImplementation(async (id) => sets.get(id) ?? null);
+  photoSetSources.findSet.mockImplementation(async (id) => sets.get(id) ?? null);
+  photoSetSources.findPickedPhotos.mockImplementation(async (photoIds) => {
+    const picked = new Set(photoIds);
+    return [...sets.values()].flatMap(({ id, name, photos }) =>
+      photos
+        .filter((photo) => picked.has(photo.id))
+        .map((photo) => ({ ...photo, setId: id, setName: name })),
+    );
+  });
   // фото галереи по ID — для изображений формы, взятых из галереи
   galleryPhoto.execute.mockImplementation(async (photoId) => {
     for (const set of sets.values()) {

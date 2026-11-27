@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { MAX_GENERATION_ITEMS } from '~/modules/generations/application/constants/generation-limits';
+import { createTooManyItemsError } from '~/modules/generations/application/errors/generations-errors';
 import type {
   GenerationPlanType,
   IGenerationScenario,
@@ -40,16 +42,28 @@ export class NbpFunnelAdaptiveScenario implements IGenerationScenario<
     model,
     firstSetId,
     firstPhotoIds,
+    firstSourcePhotoIds,
     secondSetId,
     secondPhotoIds,
+    secondSourcePhotoIds,
     prompt,
   }: StoredInputsType['nbp-funnel-adaptive']): Promise<GenerationPlanType> {
-    const first = await this.inputs.requirePhotoSet(firstSetId, FIRST_SET_MESSAGES, firstPhotoIds);
-    const second = await this.inputs.requirePhotoSet(
-      secondSetId,
-      SECOND_SET_MESSAGES,
-      secondPhotoIds,
-    );
+    const [first, second] = await Promise.all([
+      this.inputs.requirePhotoSet(
+        firstSetId,
+        FIRST_SET_MESSAGES,
+        firstPhotoIds,
+        firstSourcePhotoIds,
+      ),
+      this.inputs.requirePhotoSet(
+        secondSetId,
+        SECOND_SET_MESSAGES,
+        secondPhotoIds,
+        secondSourcePhotoIds,
+      ),
+    ]);
+    const itemsCount = first.photos.length * second.photos.length;
+    if (itemsCount > MAX_GENERATION_ITEMS) throw createTooManyItemsError(itemsCount);
 
     // порядок задач — как в Python-версии: фото набора 1, затем все фото набора 2
     const pairs = first.photos.flatMap((firstPhoto) =>
@@ -84,7 +98,7 @@ export class NbpFunnelAdaptiveScenario implements IGenerationScenario<
       items: pairs.map(({ firstPhoto, secondPhoto }, index) => ({
         label: `${firstPhoto.name} + ${secondPhoto.name}`,
         prompt: null,
-        sources: [toPhotoSource(first, firstPhoto), toPhotoSource(second, secondPhoto)],
+        sources: [toPhotoSource(firstPhoto), toPhotoSource(secondPhoto)],
         resultName: resultNames[index]!,
       })),
       run: (context) => this.cloud.runAll(tasks, context),

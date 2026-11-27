@@ -63,3 +63,8 @@ export interface PhotoSetSourcesType {
   name: string;
   photos: Pick<PhotoRecordType, 'id' | 'name' | 'storageKey' | 'mimeType'>[];
 }
+
+export type GalleryPhotoSourceType = PhotoSetSourcesType['photos'][number] & {
+  setId: string;
+  setName: string;
+};

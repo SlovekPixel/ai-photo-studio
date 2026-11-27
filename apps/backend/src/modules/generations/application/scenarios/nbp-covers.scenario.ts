@@ -36,10 +36,16 @@ export class NbpCoversScenario implements IGenerationScenario<StoredInputsType['
     model,
     setId,
     photoIds,
+    sourcePhotoIds,
     prompt,
     baseImage,
   }: StoredInputsType['nbp-covers']): Promise<GenerationPlanType> {
-    const set = await this.inputs.requirePhotoSet(setId, PHOTO_SET_MESSAGES, photoIds);
+    const set = await this.inputs.requirePhotoSet(
+      setId,
+      PHOTO_SET_MESSAGES,
+      photoIds,
+      sourcePhotoIds,
+    );
     const baseSource = this.cloud.storedImage(baseImage);
     const resultNames = toNumberedResultNames(set.photos.map(({ stem }) => stem));
 
@@ -68,7 +74,7 @@ export class NbpCoversScenario implements IGenerationScenario<StoredInputsType['
       items: set.photos.map((photo, index) => ({
         label: photo.name,
         prompt: null,
-        sources: [toInputSource('baseImage'), toPhotoSource(set, photo)],
+        sources: [toInputSource('baseImage'), toPhotoSource(photo)],
         resultName: resultNames[index]!,
       })),
       run: (context) => this.cloud.runAll(tasks, context),

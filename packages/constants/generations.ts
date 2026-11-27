@@ -189,6 +189,9 @@ export const PROMPT_MAX_LENGTH = 20_000;
 /** Задач в одном перезапуске — не больше, чем в генерации. */
 export const RERUN_MAX_TASKS = 10_000;
 
+/** Фото из разных наборов, которые можно передать в одно поле формы. */
+export const MIXED_SOURCE_MAX_PHOTOS = 1000;
+
 /** Несколько промптов в одном поле разделяются пустой строкой. */
 export const PROMPTS_SEPARATOR = /\n\s*\n+/;
 

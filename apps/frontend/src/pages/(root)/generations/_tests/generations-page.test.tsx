@@ -513,6 +513,46 @@ describe('Генерация изображений', () => {
       );
     });
 
+    it('Должен сохранять фото из разных папок при выборе набора для результатов', async () => {
+      const destination = {
+        ...AUTUMN,
+        id: '0b9d6a3e-6f3c-4a59-9a8f-000000000002',
+        name: 'Результаты',
+        path: ['Исходные фото товара', 'Джинсы', 'Результаты'],
+      };
+      vi.mocked(generationsApi.getPhotoSets).mockResolvedValue({
+        items: [AUTUMN, destination],
+        categories: [],
+        usage: { usedBytes: 0, limitBytes: 1024 },
+        storageConfigured: true,
+      });
+      vi.mocked(generationsApi.startCovers).mockResolvedValue(job());
+      const user = await renderWithDraft({
+        workflow: 'gpt-covers',
+        slot: 'set',
+        setId: AUTUMN.id,
+        photos: [
+          galleryPhoto('a.jpg'),
+          { id: 'picked-from-other-set', name: 'b.jpg', setId: 'other-set' },
+        ],
+      });
+      expect(await screen.findByText('Фото из разных папок: 2')).toBeInTheDocument();
+      await chooseSet(user, 'Набор для результатов', 'Джинсы / Результаты');
+      expect(screen.getByText('Фото из разных папок: 2')).toBeInTheDocument();
+      const image = new File(['png'], 'base.png', { type: 'image/png' });
+      await user.upload(screen.getByLabelText('Базовое изображение'), image);
+      await user.type(screen.getByLabelText('Промпт'), 'Обложка');
+      await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
+
+      expect(generationsApi.startCovers).toHaveBeenCalledWith('gpt-covers', {
+        baseImage: image,
+        setId: destination.id,
+        sourcePhotoIds: ['a.jpg-id', 'picked-from-other-set'],
+        prompt: 'Обложка',
+        model: 'gpt-image-2',
+      });
+    });
+
     it('Должен брать базовое изображение из галереи', async () => {
       vi.mocked(generationsApi.startCovers).mockResolvedValue(job());
       const user = await renderWithDraft({

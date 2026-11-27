@@ -2,6 +2,7 @@ import {
   GENERATION_INPUT_FIELDS,
   GENERATION_MODEL_VERSIONS,
   GENERATION_WORKFLOWS,
+  MIXED_SOURCE_MAX_PHOTOS,
   PROMPT_MAX_LENGTH,
   RERUN_MAX_TASKS,
   UPSCALE_MAX_WIDTH,
@@ -36,6 +37,17 @@ const photoIdsSchema = z
   .optional()
   .meta({ title: 'Только эти фото набора', description: 'Нет — все фото набора' });
 
+const sourcePhotoIdsSchema = z
+  .preprocess(
+    (value) => (typeof value === 'string' ? value.split(',') : value),
+    z
+      .array(z.uuid('Некорректный ID фото'))
+      .min(1, 'Не выбрано ни одного фото')
+      .max(MIXED_SOURCE_MAX_PHOTOS, `В подборке может быть до ${MIXED_SOURCE_MAX_PHOTOS} фото`),
+  )
+  .optional()
+  .meta({ title: 'Выбранные фото из разных наборов' });
+
 /** Изображение формы из галереи вместо загружаемого файла: ID фото любого набора. */
 const galleryImageSchema = (title: string) =>
   z
@@ -57,6 +69,7 @@ export const coversGenerationSchema = z.object({
     title: 'Набор с фотографиями: результаты — в его results/',
   }),
   photoIds: photoIdsSchema,
+  sourcePhotoIds: sourcePhotoIdsSchema,
   baseImagePhotoId: galleryImageSchema('Базовое изображение из галереи'),
   prompt: promptSchema,
 });
@@ -68,8 +81,10 @@ export const funnelAdaptiveGenerationSchema = z.object({
     title: 'Набор 1: по именам его фото раскладываются результаты',
   }),
   firstPhotoIds: photoIdsSchema,
+  firstSourcePhotoIds: sourcePhotoIdsSchema,
   secondSetId: photoSetIdSchema('Выберите второй набор').meta({ title: 'Набор 2' }),
   secondPhotoIds: photoIdsSchema,
+  secondSourcePhotoIds: sourcePhotoIdsSchema,
   prompt: promptSchema,
 });
 
@@ -94,6 +109,7 @@ export const upscaleGenerationSchema = z.object({
     title: 'Набор с исходными изображениями: результаты — в его results/',
   }),
   photoIds: photoIdsSchema,
+  sourcePhotoIds: sourcePhotoIdsSchema,
   width: z
     .number('Введите ширину')
     .int('Ширина — целое число')

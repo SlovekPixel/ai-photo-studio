@@ -81,6 +81,37 @@ describe('Отобранные в галерее фото', () => {
     expect(error.message).toBe('Отобранных фото больше нет в наборе');
   });
 
+  it('Должен использовать фото из разных папок в обоих режимах адаптива', async () => {
+    const kit = await setup();
+    const firstSourcePhotoIds = [photoIdOf('Обложки', 'cover.png'), photoIdOf('Осень', 'a.png')];
+    const input = {
+      firstSetId: SET_IDS.photos,
+      firstSourcePhotoIds,
+      secondSetId: SET_IDS.refs,
+      secondPhotoIds: [photoIdOf('Обложки', 'cover.png')],
+      prompt: 'Адаптив',
+    };
+    const gpt = await kit.run(MARIA, 'gpt-funnel-adaptive', input);
+    const nbp = await kit.run(MARIA, 'nbp-funnel-adaptive', input);
+
+    for (const job of [gpt, nbp]) {
+      expect(job.items.map(({ label }) => label)).toEqual([
+        'cover.png + cover.png',
+        'a.png + cover.png',
+      ]);
+      expect(job.items[0]!.sources).toMatchObject([
+        { setId: SET_IDS.refs },
+        { setId: SET_IDS.refs },
+      ]);
+      expect(job.items[1]!.sources).toMatchObject([
+        { setId: SET_IDS.photos },
+        { setId: SET_IDS.refs },
+      ]);
+    }
+    expect(gpt.resultsSet.id).toBe(SET_IDS.photos);
+    expect(nbp.resultsSet.id).toBe(SET_IDS.refs);
+  });
+
   it('Должен брать базовое изображение из галереи — копией у генерации, как загруженное', async () => {
     const kit = await setup();
 

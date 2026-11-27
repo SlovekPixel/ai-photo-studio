@@ -724,6 +724,56 @@ describe('Generations API (e2e)', () => {
     expect(events.at(-1)).toMatchObject({ job: { status: 'stopped', counts: { done: 2 } } });
   });
 
+  it('Должен запускать обложки по фото из разных папок и сохранять их исходные наборы', async () => {
+    const addSet = async (name: string): Promise<PhotoSetType> =>
+      (
+        await asAdmin()
+          .post('/api/photo-sets')
+          .send({ section: 'product', categoryId: JEANS_ID, wbFolder: null, name })
+          .expect(201)
+      ).body as PhotoSetType;
+    const second = await addSet('Вторая папка');
+    const destination = await addSet('Результаты подборки');
+    await asAdmin()
+      .post(`/api/photo-sets/${second.id}/photos`)
+      .attach('files', PNG_BYTES, 'a.png')
+      .expect(201);
+    const detail = async (id: string) =>
+      (await asAdmin().get(`/api/photo-sets/${id}`).expect(200)).body as PhotoSetDetailsType;
+    const original = (await detail(photos.id)).photos[0]!;
+    const other = (await detail(second.id)).photos[0]!;
+
+    const missing = await startGptCovers(asAdmin(), { setId: destination.id })
+      .field('sourcePhotoIds', [other.id, MISSING_ID].join(','))
+      .expect(400);
+    expect(missing.body.message).toMatch(/фото из подборки больше недоступны/);
+
+    const response = await startGptCovers(asAdmin(), { setId: destination.id })
+      .field('sourcePhotoIds', [other.id, original.id, other.id].join(','))
+      .expect(201);
+    const { id } = response.body as GenerationJobType;
+    const { events } = await watch(adminToken, adminIp, id);
+    expect(events.at(-1)).toMatchObject({ job: { status: 'completed', counts: { done: 2 } } });
+    const job = await jobOf(id);
+
+    expect(job.results.setId).toBe(destination.id);
+    expect(job.items).toMatchObject([
+      {
+        sources: [
+          { kind: 'input' },
+          { photoId: other.id, setId: second.id, setName: 'Джинсы / Вторая папка' },
+        ],
+      },
+      {
+        sources: [
+          { kind: 'input' },
+          { photoId: original.id, setId: photos.id, setName: 'Джинсы / Осень' },
+        ],
+      },
+    ]);
+    expect(new Set(job.items.map(({ result }) => result?.name)).size).toBe(2);
+  });
+
   it('Должен останавливать генерации пользователя, которого заблокировали', async () => {
     fake.state.hold = true;
     const started = await startGptCovers(asMaria());

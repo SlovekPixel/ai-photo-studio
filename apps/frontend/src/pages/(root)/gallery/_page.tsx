@@ -2,6 +2,7 @@ import DeleteOutlined from '@ant-design/icons/es/icons/DeleteOutlined';
 import EditOutlined from '@ant-design/icons/es/icons/EditOutlined';
 import MoreOutlined from '@ant-design/icons/es/icons/MoreOutlined';
 import PlusOutlined from '@ant-design/icons/es/icons/PlusOutlined';
+import SendOutlined from '@ant-design/icons/es/icons/SendOutlined';
 import UploadOutlined from '@ant-design/icons/es/icons/UploadOutlined';
 import { useLatest } from 'ahooks';
 import {
@@ -17,10 +18,12 @@ import {
   type MenuProps,
   Row,
   Spin,
+  Tag,
   Typography,
 } from 'antd';
 import { type GallerySectionName, PHOTO_DELETE_BATCH_MAX_FILES } from 'constants/gallery';
-import { useState } from 'react';
+import { MIXED_SOURCE_MAX_PHOTOS } from 'constants/generations';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import type {
   CategoryType,
@@ -32,6 +35,7 @@ import type {
 } from 'types/gallery';
 import { PhotoGrid } from '~/components/photos/PhotoGrid';
 import { SelectionBar } from '~/components/photos/SelectionBar';
+import type { GalleryPhotoRefType } from '~/helpers/generationDraft';
 import { useIsAdmin } from '~/hooks/useIsAdmin';
 import { usePhotoSelection } from '~/hooks/usePhotoSelection';
 import { useRunArchiveDownload } from '~/hooks/useRunArchiveDownload';
@@ -70,6 +74,7 @@ import {
   uploadLocationOf,
 } from './_helpers/galleryFolders';
 import { usePhotoSet } from './_hooks/usePhotoSet';
+import { useGallerySelection } from './_hooks/useGallerySelection';
 import { usePhotoSets } from './_hooks/usePhotoSets';
 import { usePhotoSetUpload } from './_hooks/usePhotoSetUpload';
 import { useResultRun } from './_hooks/useResultRun';
@@ -80,7 +85,7 @@ type DialogType =
   | { kind: 'renameCategory'; category: CategoryType }
   | { kind: 'renameSet'; set: PhotoSetType }
   | { kind: 'upload'; folder: GalleryFolderType; location: PhotoSetLocationType }
-  | { kind: 'send' };
+  | { kind: 'send'; photos: GalleryPhotoRefType[] };
 
 interface OpenOptionsType {
   runId?: string | null;
@@ -113,7 +118,7 @@ const MoreMenu = ({ items }: { items: MenuProps['items'] }) => (
   </Dropdown>
 );
 
-export const GalleryPage = () => {
+export const GalleryPage = ({ userId }: { userId: string }) => {
   const { message, modal } = App.useApp();
   const isAdmin = useIsAdmin();
   const photoSets = usePhotoSets();
@@ -134,7 +139,36 @@ export const GalleryPage = () => {
     ? (resultRun.run?.files ?? NO_PHOTOS)
     : (details.photoSet?.photos ?? NO_PHOTOS);
   const viewScope = openSet ? `${openSet.id}:${selectedRun?.id ?? 'photos'}` : null;
-  const selection = usePhotoSelection(viewScope, shownPhotos);
+  const resultSelection = usePhotoSelection(
+    selectedRun?.id ?? null,
+    selectedRun ? shownPhotos : NO_PHOTOS,
+  );
+  const gallerySelection = useGallerySelection(
+    userId,
+    openSet?.id ?? null,
+    details.photoSet?.photos,
+  );
+  const selection = selectedRun ? resultSelection : gallerySelection;
+  const picked = useMemo(() => {
+    const bySet = new Map(sets.map((set) => [set.id, set]));
+    const counts = new Map<string, number>();
+    const photos = gallerySelection.all.filter(({ setId }) => {
+      const set = bySet.get(setId);
+      if (!set) return false;
+      counts.set(set.categoryId, (counts.get(set.categoryId) ?? 0) + 1);
+      return true;
+    });
+
+    return {
+      photos,
+      categories: categories.flatMap(({ id, name }) => {
+        const count = counts.get(id);
+        return count ? [{ id, name, count }] : [];
+      }),
+      mixed: new Set(photos.map(({ setId }) => setId)).size > 1,
+    };
+  }, [sets, categories, gallerySelection.all]);
+  const overMixedLimit = picked.mixed && picked.photos.length > MIXED_SOURCE_MAX_PHOTOS;
   const upload = usePhotoSetUpload({
     onSetChanged: photoSets.upsert,
     onSetDeleted: photoSets.forget,
@@ -226,6 +260,7 @@ export const GalleryPage = () => {
         try {
           const parent = parentOf({ kind: 'set', set });
           await photoSets.remove(set.id);
+          gallerySelection.forgetSet(set.id);
           open(parent, { replace: true });
         } catch {
           // текст ошибки уже показан глобальным toast из apiInstance
@@ -235,7 +270,7 @@ export const GalleryPage = () => {
 
   /** Выбранные фото набора — частями: за запрос бэкенд удаляет не больше PHOTO_DELETE_BATCH_MAX_FILES. */
   const handleDeletePhotos = async (set: PhotoSetType) => {
-    const ids = selection.selected.map(({ id }) => id);
+    const ids = gallerySelection.selected.map(({ id }) => id);
 
     for (let start = 0; start < ids.length; start += PHOTO_DELETE_BATCH_MAX_FILES) {
       const photoIds = ids.slice(start, start + PHOTO_DELETE_BATCH_MAX_FILES);
@@ -243,16 +278,16 @@ export const GalleryPage = () => {
 
       // удалённые часть за частью сразу пропадают из сетки — даже если следующая часть не пройдёт
       photoSets.upsert(result.set, result.usage);
-      details.forgetPhotos(photoIds, result.set);
+      if (openSetIdRef.current === set.id) details.forgetPhotos(photoIds, result.set);
+      gallerySelection.forgetPhotos(set.id, photoIds);
     }
 
-    selection.clear();
     void message.success(`Удалено фото: ${ids.length}`);
   };
 
   /** Выбранные результаты генерации — по одному, как и на странице истории. */
   const handleDeleteResults = async (run: ResultRunType) => {
-    const files = selection.selected;
+    const files = resultSelection.selected;
     let left = run.filesCount;
 
     for (const file of files) {
@@ -264,7 +299,7 @@ export const GalleryPage = () => {
       left = result.run.filesCount;
     }
 
-    selection.clear();
+    resultSelection.clear();
     // результатов не осталось — генерации в галерее больше нет, показываем фото набора
     if (left === 0 && openSet) open({ kind: 'set', set: openSet }, { replace: true });
     void message.success(`Удалено результатов: ${files.length}`);
@@ -381,8 +416,6 @@ export const GalleryPage = () => {
                 selectedCount={selection.selected.length}
                 onSelectAll={selection.selectAll}
                 onClear={selection.clear}
-                // в генерацию идут фото набора: результаты генераций — не исходники
-                onSend={selectedRun ? undefined : () => setDialog({ kind: 'send' })}
                 // выбранные результаты — одним архивом
                 onDownload={
                   selectedRun
@@ -449,6 +482,42 @@ export const GalleryPage = () => {
   return (
     <>
       <Typography.Title level={2}>Библиотека</Typography.Title>
+
+      {picked.photos.length ? (
+        <Card
+          size="small"
+          role="region"
+          aria-label="Подборка для генерации"
+          style={{ marginBottom: 24 }}
+        >
+          <Flex align="center" justify="space-between" gap="small" wrap>
+            <Flex align="center" gap="small" wrap role="status">
+              <Typography.Text strong>Выбрано фото: {picked.photos.length}</Typography.Text>
+              {picked.categories.map(({ id, name, count }) => (
+                <Tag key={id} color="blue">
+                  {name}: {count} фото
+                </Tag>
+              ))}
+            </Flex>
+            <Flex gap="small" wrap>
+              <Button onClick={gallerySelection.clearAll}>Очистить подборку</Button>
+              <Button
+                type="primary"
+                icon={<SendOutlined aria-hidden />}
+                disabled={overMixedLimit}
+                onClick={() => setDialog({ kind: 'send', photos: picked.photos })}
+              >
+                Отправить в генерацию
+              </Button>
+            </Flex>
+          </Flex>
+          {overMixedLimit ? (
+            <Typography.Text type="danger">
+              В подборку из разных папок можно отправить до {MIXED_SOURCE_MAX_PHOTOS} фото за раз
+            </Typography.Text>
+          ) : null}
+        </Card>
+      ) : null}
 
       {photoSets.storageConfigured ? null : (
         <Alert
@@ -531,13 +600,8 @@ export const GalleryPage = () => {
           onSubmit={(name, files) => handleUpload(dialog.folder, dialog.location, name, files)}
         />
       ) : null}
-      {openSet ? (
-        <SendToGenerationModal
-          open={dialog?.kind === 'send'}
-          setId={openSet.id}
-          photos={selection.selected}
-          onClose={closeDialog}
-        />
+      {dialog?.kind === 'send' ? (
+        <SendToGenerationModal open photos={dialog.photos} onClose={closeDialog} />
       ) : null}
     </>
   );

@@ -20,8 +20,10 @@ export const toLocationFolders = (
   ...(wbFolder ? [WB_FOLDER_TITLES[wbFolder]] : []),
 ];
 
+type PhotoSetPathType = Pick<PhotoSetRecordType, 'section' | 'wbFolder' | 'categoryName' | 'name'>;
+
 /** Путь набора в галерее — для хлебных крошек: «Исходные фото товара», «Джинсы», «PK-010». */
-export const toPhotoSetPath = (set: PhotoSetRecordType): string[] => [
+export const toPhotoSetPath = (set: PhotoSetPathType): string[] => [
   ...toLocationFolders(set, set.categoryName),
   set.name,
 ];
@@ -30,7 +32,7 @@ export const toPhotoSetPath = (set: PhotoSetRecordType): string[] => [
  * Подпись набора там, где раздел и так понятен, — в генерациях и их истории: «Джинсы / PK-010»,
  * у контента WB — «Джинсы / Обложки / Лето».
  */
-export const toPhotoSetLabel = (set: PhotoSetRecordType): string =>
+export const toPhotoSetLabel = (set: PhotoSetPathType): string =>
   toPhotoSetPath(set).slice(1).join(' / ');
 
 /**

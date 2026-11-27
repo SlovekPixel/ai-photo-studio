@@ -33,9 +33,15 @@ export class UpscaleScenario implements IGenerationScenario<StoredInputsType['se
   async prepare({
     setId,
     photoIds,
+    sourcePhotoIds,
     width,
   }: StoredInputsType['seedvr2-upscale']): Promise<GenerationPlanType> {
-    const set = await this.inputs.requirePhotoSet(setId, PHOTO_SET_MESSAGES, photoIds);
+    const set = await this.inputs.requirePhotoSet(
+      setId,
+      PHOTO_SET_MESSAGES,
+      photoIds,
+      sourcePhotoIds,
+    );
     const resultNames = toUniqueResultNames(set.photos.map(({ name }) => name));
 
     const tasks: CloudTaskType[] = set.photos.map((photo, index) => ({
@@ -51,7 +57,7 @@ export class UpscaleScenario implements IGenerationScenario<StoredInputsType['se
       items: set.photos.map((photo, index) => ({
         label: photo.name,
         prompt: null,
-        sources: [toPhotoSource(set, photo)],
+        sources: [toPhotoSource(photo)],
         resultName: resultNames[index]!,
       })),
       run: (context) => this.cloud.runAll(tasks, context),

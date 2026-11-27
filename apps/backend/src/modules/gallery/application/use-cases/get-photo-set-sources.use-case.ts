@@ -4,7 +4,10 @@ import {
   type IPhotoSetsRepositoryPort,
 } from '~/modules/gallery/application/ports/photo-sets-repository.port';
 import { toPhotoSetLabel } from '~/modules/gallery/domain/rules/photo-set-storage.rule';
-import type { PhotoSetSourcesType } from '~/modules/gallery/domain/types/result-run.type';
+import type {
+  GalleryPhotoSourceType,
+  PhotoSetSourcesType,
+} from '~/modules/gallery/domain/types/result-run.type';
 
 /** Фото набора как исходники генерации (нужен modules/generations). null — набора нет. */
 @Injectable()
@@ -16,15 +19,13 @@ export class GetPhotoSetSourcesUseCase {
 
   async execute(setId: string): Promise<PhotoSetSourcesType | null> {
     const [set, photos] = await Promise.all([
-      this.photoSets.findById(setId),
+      this.findSet(setId),
       this.photoSets.findPhotos(setId),
     ]);
     if (!set) return null;
 
     return {
-      id: set.id,
-      // подкатегория и папка видны и в генерациях: «Джинсы / PK-010»
-      name: toPhotoSetLabel(set),
+      ...set,
       photos: photos.map(({ id, name, storageKey, mimeType }) => ({
         id,
         name,
@@ -32,5 +33,14 @@ export class GetPhotoSetSourcesUseCase {
         mimeType,
       })),
     };
+  }
+
+  async findSet(setId: string): Promise<Pick<PhotoSetSourcesType, 'id' | 'name'> | null> {
+    const set = await this.photoSets.findById(setId);
+    return set ? { id: set.id, name: toPhotoSetLabel(set) } : null;
+  }
+
+  findPickedPhotos(photoIds: readonly string[]): Promise<GalleryPhotoSourceType[]> {
+    return this.photoSets.findPhotoSourcesByIds(photoIds);
   }
 }

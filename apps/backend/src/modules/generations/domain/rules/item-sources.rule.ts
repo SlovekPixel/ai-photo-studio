@@ -2,13 +2,15 @@ import type { GenerationInputFieldName } from 'constants/generations';
 import type { GenerationSourceType } from 'types/generations';
 
 /** Фото набора на входе задачи. Имя набора — на момент запуска: набор потом могут удалить. */
-export const toPhotoSource = (
-  set: { id: string; name: string },
-  photo: { id: string; name: string },
-): GenerationSourceType => ({
+export const toPhotoSource = (photo: {
+  id: string;
+  name: string;
+  setId: string;
+  setName: string;
+}): GenerationSourceType => ({
   kind: 'photo',
-  setId: set.id,
-  setName: set.name,
+  setId: photo.setId,
+  setName: photo.setName,
   photoId: photo.id,
   name: photo.name,
 });

@@ -4,9 +4,10 @@ interface PickedPhotosTagProps {
   value?: string[];
   onChange?: (photoIds: string[] | undefined) => void;
   disabled?: boolean;
+  mixed?: boolean;
 }
 
-const PickedPhotosTag = ({ value, onChange, disabled }: PickedPhotosTagProps) =>
+const PickedPhotosTag = ({ value, onChange, disabled, mixed }: PickedPhotosTagProps) =>
   value?.length ? (
     <Tag
       color="processing"
@@ -14,7 +15,7 @@ const PickedPhotosTag = ({ value, onChange, disabled }: PickedPhotosTagProps) =>
       onClose={() => onChange?.(undefined)}
       style={{ marginTop: 8 }}
     >
-      Отобрано фото: {value.length}
+      {mixed ? 'Фото из разных папок' : 'Отобрано фото'}: {value.length}
     </Tag>
   ) : null;
 
@@ -22,8 +23,8 @@ const PickedPhotosTag = ({ value, onChange, disabled }: PickedPhotosTagProps) =>
  * Отобранные в галерее фото набора — под полем набора: генерация возьмёт только их,
  * крестик — снова весь набор.
  */
-export const PickedPhotosField = ({ name }: { name: string }) => (
+export const PickedPhotosField = ({ name, mixed }: { name: string; mixed?: boolean }) => (
   <Form.Item name={name} noStyle>
-    <PickedPhotosTag />
+    <PickedPhotosTag mixed={mixed} />
   </Form.Item>
 );

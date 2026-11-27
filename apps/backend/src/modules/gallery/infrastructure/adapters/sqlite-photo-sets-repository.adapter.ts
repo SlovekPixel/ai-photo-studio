@@ -13,13 +13,14 @@ import type {
   PhotoSetsLimitsType,
   RenamePhotoSetResultType,
 } from '~/modules/gallery/application/ports/photo-sets-repository.port';
-import { toNameKey } from '~/modules/gallery/domain/rules/photo-set-storage.rule';
+import { toNameKey, toPhotoSetLabel } from '~/modules/gallery/domain/rules/photo-set-storage.rule';
 import type {
   NewPhotoSetType,
   NewPhotoType,
   PhotoRecordType,
   PhotoSetRecordType,
 } from '~/modules/gallery/domain/types/photo-set.type';
+import type { GalleryPhotoSourceType } from '~/modules/gallery/domain/types/result-run.type';
 
 const photoSetRowSchema = z.object({
   id: z.string(),
@@ -46,6 +47,11 @@ const photoRowSchema = z.object({
   size: z.number(),
   created_at: z.number(),
 });
+
+const photoSourceRowSchema = photoRowSchema
+  .pick({ id: true, set_id: true, name: true, storage_key: true, mime_type: true })
+  .extend(photoSetRowSchema.pick({ section: true, wb_folder: true, category_name: true }).shape)
+  .extend({ set_name: z.string() });
 
 const totalRowSchema = z.object({ total: z.number() });
 const idRowSchema = z.object({ id: z.string() });
@@ -116,6 +122,7 @@ export class SqlitePhotoSetsRepositoryAdapter implements IPhotoSetsRepositoryPor
   private readonly selectPhotosStatement: StatementSync;
   private readonly selectPhotoStatement: StatementSync;
   private readonly selectPhotoByIdStatement: StatementSync;
+  private readonly selectPhotoSourcesByIdsStatement: StatementSync;
   private readonly selectPhotoByNameStatement: StatementSync;
   private readonly countSetPhotosStatement: StatementSync;
   private readonly sumSizesStatement: StatementSync;
@@ -159,6 +166,14 @@ export class SqlitePhotoSetsRepositoryAdapter implements IPhotoSetsRepositoryPor
       'SELECT * FROM photos WHERE set_id = :setId AND id = :id',
     );
     this.selectPhotoByIdStatement = database.prepare('SELECT * FROM photos WHERE id = :id');
+    this.selectPhotoSourcesByIdsStatement = database.prepare(`
+      SELECT p.id, p.set_id, p.name, p.storage_key, p.mime_type,
+        s.section, s.wb_folder, s.name AS set_name, c.name AS category_name
+      FROM photos p
+      JOIN photo_sets s ON s.id = p.set_id
+      JOIN gallery_categories c ON c.id = s.category_id
+      WHERE p.id IN (SELECT value FROM json_each(:ids))
+    `);
     this.selectPhotoByNameStatement = database.prepare(
       'SELECT id FROM photos WHERE set_id = :setId AND name_key = :nameKey',
     );
@@ -255,6 +270,28 @@ export class SqlitePhotoSetsRepositoryAdapter implements IPhotoSetsRepositoryPor
 
   async findPhotoById(photoId: string): Promise<PhotoRecordType | null> {
     return toPhotoOrNull(this.selectPhotoByIdStatement.get({ id: photoId }));
+  }
+
+  async findPhotoSourcesByIds(photoIds: readonly string[]): Promise<GalleryPhotoSourceType[]> {
+    return this.selectPhotoSourcesByIdsStatement
+      .all({ ids: JSON.stringify(photoIds) })
+      .map((row) => {
+        const photo = photoSourceRowSchema.parse(row);
+
+        return {
+          id: photo.id,
+          name: photo.name,
+          storageKey: photo.storage_key,
+          mimeType: photo.mime_type,
+          setId: photo.set_id,
+          setName: toPhotoSetLabel({
+            section: photo.section,
+            wbFolder: photo.wb_folder || null,
+            categoryName: photo.category_name,
+            name: photo.set_name,
+          }),
+        };
+      });
   }
 
   async addPhotos(

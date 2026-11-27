@@ -39,10 +39,16 @@ abstract class PairCoversScenario implements IGenerationScenario<
     model,
     setId,
     photoIds,
+    sourcePhotoIds,
     prompt,
     baseImage,
   }: StoredInputsType[PairCoversWorkflowName]): Promise<GenerationPlanType> {
-    const set = await this.inputs.requirePhotoSet(setId, PHOTO_SET_MESSAGES, photoIds);
+    const set = await this.inputs.requirePhotoSet(
+      setId,
+      PHOTO_SET_MESSAGES,
+      photoIds,
+      sourcePhotoIds,
+    );
     const baseSource = this.cloud.storedImage(baseImage);
     const resultNames = toUniqueResultNames(set.photos.map(({ name }) => name));
 
@@ -66,7 +72,7 @@ abstract class PairCoversScenario implements IGenerationScenario<
       items: set.photos.map((photo, index) => ({
         label: photo.name,
         prompt: null,
-        sources: [toInputSource('baseImage'), toPhotoSource(set, photo)],
+        sources: [toInputSource('baseImage'), toPhotoSource(photo)],
         resultName: resultNames[index]!,
       })),
       run: (context) => this.cloud.runAll(tasks, context),

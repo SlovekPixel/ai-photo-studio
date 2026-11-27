@@ -6,14 +6,21 @@ export const draftValues = (draft: GenerationDraftType | null): Record<string, u
   if (!draft) return {};
 
   const photoIds = draft.photos.map(({ id }) => id);
+  const mixed = draft.photos.some(({ setId }) => setId !== draft.setId);
 
   switch (draft.slot) {
     case 'set':
-      return { setId: draft.setId, photoIds };
+      return { setId: draft.setId, [mixed ? 'sourcePhotoIds' : 'photoIds']: photoIds };
     case 'firstSet':
-      return { firstSetId: draft.setId, firstPhotoIds: photoIds };
+      return {
+        firstSetId: draft.setId,
+        [mixed ? 'firstSourcePhotoIds' : 'firstPhotoIds']: photoIds,
+      };
     case 'secondSet':
-      return { secondSetId: draft.setId, secondPhotoIds: photoIds };
+      return {
+        secondSetId: draft.setId,
+        [mixed ? 'secondSourcePhotoIds' : 'secondPhotoIds']: photoIds,
+      };
     case 'baseImage':
       return { baseImage: draft.photos[0] };
     case 'images':
@@ -21,14 +28,14 @@ export const draftValues = (draft: GenerationDraftType | null): Record<string, u
   }
 };
 
-const PICKED_PHOTOS_FIELDS: Record<string, string> = {
-  setId: 'photoIds',
-  firstSetId: 'firstPhotoIds',
-  secondSetId: 'secondPhotoIds',
-};
+export const PICKED_PHOTOS_FIELDS = {
+  setId: { scoped: 'photoIds', mixed: 'sourcePhotoIds' },
+  firstSetId: { scoped: 'firstPhotoIds', mixed: 'firstSourcePhotoIds' },
+  secondSetId: { scoped: 'secondPhotoIds', mixed: 'secondSourcePhotoIds' },
+} as const;
 
 /** Сменили набор — отбор фото прежнего к нему не относится: генерация возьмёт весь новый набор. */
 export const resetPickedPhotos = (form: FormInstance, changed: Record<string, unknown>) => {
-  for (const [setField, pickedField] of Object.entries(PICKED_PHOTOS_FIELDS))
-    if (setField in changed) form.setFieldValue(pickedField, undefined);
+  for (const [setField, { scoped }] of Object.entries(PICKED_PHOTOS_FIELDS))
+    if (setField in changed) form.setFieldValue(scoped, undefined);
 };

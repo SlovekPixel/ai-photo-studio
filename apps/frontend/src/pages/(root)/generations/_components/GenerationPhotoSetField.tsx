@@ -1,0 +1,47 @@
+import { Form } from 'antd';
+import type { PhotoSetType } from 'types/gallery';
+import { photoSetRules } from '../_constants';
+import { PICKED_PHOTOS_FIELDS } from '../_helpers/draftValues';
+import { PhotoSetSelect } from './PhotoSetSelect';
+import { PickedPhotosField } from './PickedPhotosField';
+
+interface GenerationPhotoSetFieldProps {
+  name: keyof typeof PICKED_PHOTOS_FIELDS;
+  label: string;
+  requiredMessage: string;
+  sets: PhotoSetType[];
+  loading: boolean;
+  destination: boolean;
+}
+
+export const GenerationPhotoSetField = ({
+  name,
+  label,
+  requiredMessage,
+  sets,
+  loading,
+  destination,
+}: GenerationPhotoSetFieldProps) => {
+  const fields = PICKED_PHOTOS_FIELDS[name];
+  const mixedIds = Form.useWatch<string[] | undefined>(fields.mixed, { preserve: true });
+  const mixed = Boolean(mixedIds?.length);
+  const hidePicker = mixed && !destination;
+  const picked = <PickedPhotosField name={mixed ? fields.mixed : fields.scoped} mixed={mixed} />;
+
+  return (
+    <>
+      <Form.Item
+        name={name}
+        hidden={hidePicker}
+        label={mixed && destination ? 'Набор для результатов' : label}
+        rules={photoSetRules(
+          mixed && destination ? 'Выберите набор для результатов' : requiredMessage,
+        )}
+        extra={hidePicker ? null : picked}
+      >
+        <PhotoSetSelect sets={sets} loading={loading} />
+      </Form.Item>
+      {hidePicker ? <Form.Item label={label}>{picked}</Form.Item> : null}
+    </>
+  );
+};

@@ -9,10 +9,8 @@ import type { PhotoSetType } from 'types/gallery';
 import type { GenerationJobType, UpscaleGenerationType } from 'types/generations';
 import type { GenerationDraftType } from '~/helpers/generationDraft';
 import { startUpscale } from '../../_api';
-import { photoSetRules } from '../../_constants';
 import { draftValues, resetPickedPhotos } from '../../_helpers/draftValues';
-import { PhotoSetSelect } from '../PhotoSetSelect';
-import { PickedPhotosField } from '../PickedPhotosField';
+import { GenerationPhotoSetField } from '../GenerationPhotoSetField';
 import { StartButton } from './StartButton';
 
 interface UpscaleFormProps {
@@ -53,14 +51,14 @@ export const UpscaleForm = ({
       onValuesChange={(changed) => resetPickedPhotos(form, changed)}
       onFinish={run}
     >
-      <Form.Item
+      <GenerationPhotoSetField
         name="setId"
         label="Набор с исходными изображениями"
-        rules={photoSetRules('Выберите набор с фотографиями')}
-        extra={<PickedPhotosField name="photoIds" />}
-      >
-        <PhotoSetSelect sets={photoSets} loading={photoSetsLoading} />
-      </Form.Item>
+        requiredMessage="Выберите набор с фотографиями"
+        sets={photoSets}
+        loading={photoSetsLoading}
+        destination
+      />
       <Form.Item
         name="width"
         label="Минимальная ширина итогового изображения"
