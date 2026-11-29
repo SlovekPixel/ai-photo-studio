@@ -3,20 +3,18 @@ import { Form, Input, Typography } from 'antd';
 import type { FunnelAdaptiveWorkflowName } from 'constants/generations';
 import type { PhotoSetType } from 'types/gallery';
 import type { FunnelAdaptiveGenerationType, GenerationJobType } from 'types/generations';
-import type { GenerationDraftType } from '~/helpers/generationDraft';
 import { startFunnelAdaptive } from '../../_api';
 import { promptRules } from '../../_constants';
-import { draftValues, resetPickedPhotos } from '../../_helpers/draftValues';
+import { resetPickedPhotos } from '../../_helpers/draftValues';
 import { GenerationPhotoSetField } from '../GenerationPhotoSetField';
 import { WorkflowModelField } from '../WorkflowModel';
+import type { DraftFormProps } from '../WorkflowForm';
 import { StartButton } from './StartButton';
 
-interface FunnelAdaptiveFormProps {
+interface FunnelAdaptiveFormProps extends DraftFormProps {
   workflow: FunnelAdaptiveWorkflowName;
   photoSets: PhotoSetType[];
   photoSetsLoading: boolean;
-  /** Фото, отправленные из галереи. */
-  draft: GenerationDraftType | null;
   disabled: boolean;
   onStarted: (job: GenerationJobType) => void;
 }
@@ -26,7 +24,8 @@ export const FunnelAdaptiveForm = ({
   workflow,
   photoSets,
   photoSetsLoading,
-  draft,
+  initialValues,
+  onDraftChange,
   disabled,
   onStarted,
 }: FunnelAdaptiveFormProps) => {
@@ -44,8 +43,11 @@ export const FunnelAdaptiveForm = ({
       layout="vertical"
       requiredMark={false}
       disabled={disabled}
-      initialValues={draftValues(draft)}
-      onValuesChange={(changed) => resetPickedPhotos(form, changed)}
+      initialValues={initialValues}
+      onValuesChange={(changed) => {
+        resetPickedPhotos(form, changed);
+        onDraftChange(form.getFieldsValue(true));
+      }}
       onFinish={run}
     >
       <WorkflowModelField workflow={workflow} />
@@ -70,7 +72,7 @@ export const FunnelAdaptiveForm = ({
         destination={workflow === 'nbp-funnel-adaptive'}
       />
       <Form.Item name="prompt" label="Промпт" rules={promptRules('Введите промпт')}>
-        <Input.TextArea autoSize={{ minRows: 3, maxRows: 12 }} />
+        <Input.TextArea allowClear autoSize={{ minRows: 3, maxRows: 12 }} />
       </Form.Item>
       <StartButton loading={loading}>Сгенерировать</StartButton>
     </Form>

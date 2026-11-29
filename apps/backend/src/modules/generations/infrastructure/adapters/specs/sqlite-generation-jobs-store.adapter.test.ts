@@ -258,6 +258,9 @@ describe('SqliteGenerationJobsStoreAdapter', () => {
       store.findPage({ page: 1, pageSize: 10, workflow: 'seedvr2-upscale', status: 'stopped' }),
     ).resolves.toMatchObject({ total: 20 });
     await expect(
+      store.findPage({ page: 1, pageSize: 2, excludeWorkflow: 'seedvr2-upscale' }),
+    ).resolves.toMatchObject({ total: 5, items: { length: 2 } });
+    await expect(
       store.findPage({ page: 1, pageSize: 10, status: 'completed' }),
     ).resolves.toMatchObject({ total: 0, items: [] });
   });

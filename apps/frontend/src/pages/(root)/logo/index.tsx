@@ -2,7 +2,7 @@ import ThunderboltOutlined from '@ant-design/icons/es/icons/ThunderboltOutlined'
 import { Button, Card, Col, Flex, Row, Typography } from 'antd';
 import { useState } from 'react';
 import { useOutletContext } from 'react-router';
-import { PhotoPicker } from './_components/PhotoPicker';
+import { PhotoPicker } from '~/components/photos/PhotoPicker';
 import { SamplePreview } from './_components/SamplePreview';
 import {
   describeLogoSelection,

@@ -1,60 +1,21 @@
-import { IMAGE_EXTENSIONS } from 'constants/images';
 import {
   LOGO_PHOTO_MAX_SIZE_BYTES,
   LOGO_PHOTO_MAX_SIZE_MB,
   LOGO_RUN_MAX_PHOTOS,
 } from 'constants/logo-overlay';
-import type { RejectedPhotoType } from 'types/gallery';
+import { type PhotoFileSelectionType, toPhotoFileSelection } from '~/helpers/photoFileSelection';
 
-export interface LogoSelectionType {
-  /** Выбранные фото к обработке, включая вложенные при выборе папки. */
-  files: File[];
-  /** Фото, которые не уйдут: пустые и больше 10 МБ, — с причиной. */
-  skipped: RejectedPhotoType[];
-  /** Сколько файлов — не картинки. */
-  nonImages: number;
-}
+export type LogoSelectionType = PhotoFileSelectionType;
 
 /** По сколько фото отправлять: ход «Обработано N из M» двигается часто, а часть — не больше 50 МБ. */
 export const LOGO_BATCH_FILES = 5;
-
-// служебные файлы Windows и macOS: не фото, но и считать их незачем
-const SYSTEM_FILE_NAMES: ReadonlySet<string> = new Set(['thumbs.db', 'desktop.ini']);
-const PHOTO_EXTENSIONS: ReadonlySet<string> = new Set<string>(IMAGE_EXTENSIONS);
-
-const extensionOf = (name: string) => {
-  const dot = name.lastIndexOf('.');
-
-  return dot > 0 ? name.slice(dot).toLowerCase() : '';
-};
-
-const pathOf = (file: File) => file.webkitRelativePath || file.name;
 
 /**
  * Выбранные файлы или содержимое папки вместе с вложенными. Бэкенд проверяет
  * каждый файл ещё раз и по содержимому.
  */
-export const toLogoSelection = (selected: File[]): LogoSelectionType => {
-  const files: File[] = [];
-  const skipped: RejectedPhotoType[] = [];
-  let nonImages = 0;
-
-  for (const file of selected) {
-    const name = file.name;
-    if (name.startsWith('.') || SYSTEM_FILE_NAMES.has(name.toLowerCase())) continue;
-
-    if (!PHOTO_EXTENSIONS.has(extensionOf(name))) nonImages++;
-    else if (file.size === 0) skipped.push({ name, reason: 'Пустой файл' });
-    else if (file.size > LOGO_PHOTO_MAX_SIZE_BYTES)
-      skipped.push({ name, reason: `Больше ${LOGO_PHOTO_MAX_SIZE_MB} МБ` });
-    else files.push(file);
-  }
-
-  // по пути, по кодам символов: подпапки идут подряд
-  files.sort((a, b) => (pathOf(a) < pathOf(b) ? -1 : pathOf(a) > pathOf(b) ? 1 : 0));
-
-  return { files, skipped, nonImages };
-};
+export const toLogoSelection = (selected: File[]): LogoSelectionType =>
+  toPhotoFileSelection(selected, LOGO_PHOTO_MAX_SIZE_BYTES, LOGO_PHOTO_MAX_SIZE_MB);
 
 export const describeLogoSelection = ({ files, skipped, nonImages }: LogoSelectionType): string => {
   if (files.length === 0 && skipped.length === 0)

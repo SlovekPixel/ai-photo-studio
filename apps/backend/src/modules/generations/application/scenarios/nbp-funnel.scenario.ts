@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { CREATIVE_FUNNEL_RESULTS_SET_ID } from 'constants/gallery';
 import { GENERATIONS_MESSAGES } from '~/modules/generations/application/constants/generations-messages';
 import type {
   GenerationPlanType,
@@ -24,7 +25,7 @@ import {
 
 /**
  * «Генерация воронки (NBP)»: одно-два изображения и несколько промптов — по картинке на промпт.
- * Результаты — в results/<папка генерации>/ выбранного набора как funnel_00001_.png, funnel_00002_.png…
+ * Результаты — в хранилище креативной воронки под именами funnel_00001_.png, funnel_00002_.png…
  */
 @Injectable()
 export class NbpFunnelScenario implements IGenerationScenario<StoredInputsType['nbp-funnel']> {
@@ -43,7 +44,7 @@ export class NbpFunnelScenario implements IGenerationScenario<StoredInputsType['
     const prompts = splitPrompts(promptsText);
     if (prompts.length === 0) throw new BadRequestException(GENERATIONS_MESSAGES.promptsNotFound);
 
-    const resultsSet = await this.inputs.requireResultsSet(setId);
+    const resultsSet = await this.inputs.requireResultsSet(setId ?? CREATIVE_FUNNEL_RESULTS_SET_ID);
     const sources: CloudImageSourceType[] = [
       this.cloud.storedImage(firstImage),
       ...(secondImage ? [this.cloud.storedImage(secondImage)] : []),

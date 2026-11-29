@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { MAX_GENERATION_ITEMS } from '~/modules/generations/application/constants/generation-limits';
 import { createTooManyItemsError } from '~/modules/generations/application/errors/generations-errors';
 import type {
+  GenerationPlanOptionsType,
   GenerationPlanType,
   IGenerationScenario,
 } from '~/modules/generations/application/scenarios/generation-scenario.type';
@@ -38,28 +39,33 @@ export class NbpFunnelAdaptiveScenario implements IGenerationScenario<
     private readonly cloud: CloudTaskService,
   ) {}
 
-  async prepare({
-    model,
-    firstSetId,
-    firstPhotoIds,
-    firstSourcePhotoIds,
-    secondSetId,
-    secondPhotoIds,
-    secondSourcePhotoIds,
-    prompt,
-  }: StoredInputsType['nbp-funnel-adaptive']): Promise<GenerationPlanType> {
+  async prepare(
+    {
+      model,
+      firstSetId,
+      firstPhotoIds,
+      firstSourcePhotoIds,
+      secondSetId,
+      secondPhotoIds,
+      secondSourcePhotoIds,
+      prompt,
+    }: StoredInputsType['nbp-funnel-adaptive'],
+    options?: GenerationPlanOptionsType,
+  ): Promise<GenerationPlanType> {
     const [first, second] = await Promise.all([
       this.inputs.requirePhotoSet(
         firstSetId,
         FIRST_SET_MESSAGES,
         firstPhotoIds,
         firstSourcePhotoIds,
+        options,
       ),
       this.inputs.requirePhotoSet(
         secondSetId,
         SECOND_SET_MESSAGES,
         secondPhotoIds,
         secondSourcePhotoIds,
+        options,
       ),
     ]);
     const itemsCount = first.photos.length * second.photos.length;

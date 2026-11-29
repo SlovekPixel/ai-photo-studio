@@ -41,5 +41,10 @@ export interface GenerationPlanType {
  * при взятии из очереди — выполнить: наборы могли измениться, пока генерация ждала.
  */
 export interface IGenerationScenario<TInput> {
-  prepare(input: TInput): Promise<GenerationPlanType>;
+  prepare(input: TInput, options?: GenerationPlanOptionsType): Promise<GenerationPlanType>;
+}
+
+export interface GenerationPlanOptionsType {
+  /** При выполнении сохраняем совместимость с подборками, уже принятыми в очередь. */
+  validatePhotoSections?: boolean;
 }

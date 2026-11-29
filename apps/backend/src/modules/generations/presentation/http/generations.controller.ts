@@ -102,7 +102,7 @@ export class GenerationsController implements IGenerationsControllerPort {
   @StartGenerationSwagger('nbp-funnel', {
     description:
       'Одно-два изображения и несколько промптов (через пустую строку). ' +
-      'Результаты — в results/ выбранного набора: funnel_00001_.png…',
+      'Результаты автоматически сохраняются в креативной воронке: funnel_00001_.png…',
     multipart: FUNNEL_FORM,
   })
   @ZodResponse({ status: HttpStatus.CREATED, type: GenerationJobDto })

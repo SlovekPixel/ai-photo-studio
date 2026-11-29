@@ -1,26 +1,28 @@
 import { App, Breadcrumb, Button, Card, Flex, Result, Spin } from 'antd';
 import { GENERATION_PROMPT_WORKFLOWS, GENERATION_WORKFLOW_TITLES } from 'constants/generations';
-import { Link, useNavigate, useParams } from '~/router/router';
+import { Link, Navigate, useNavigate } from '~/router/router';
 import { useStorageUsageStore } from '~/stores/storageUsageStore';
 import { deleteGenerationResult, rerunGenerationTasks } from '../_api';
 import { isJobActive } from '../_helpers/applyJobEvent';
+import { UPSCALE_PATH, upscaleResultLocation } from '../_helpers/jobResults';
 import { useJobProgress } from '../_hooks/useJobProgress';
 import { JobHeader } from './_components/JobHeader';
 import { ResultsFeed } from './_components/ResultsFeed';
 
 const HISTORY_CRUMB = { title: <Link to="/generations/history">История генераций</Link> };
+const UPSCALE_CRUMB = { title: <Link to={UPSCALE_PATH}>Апскейл</Link> };
 
 /** Одна генерация: по каждой задаче — что было на входе и что получилось. Идущая обновляется сама. */
-export const GenerationJobPage = () => {
+export const GenerationJobPage = ({ id, upscale = false }: { id: string; upscale?: boolean }) => {
   const { message } = App.useApp();
   const navigate = useNavigate();
-  const { id } = useParams('/generations/history/:id');
   const { job, missing, forgetResult } = useJobProgress(id);
   const setUsage = useStorageUsageStore((state) => state.setUsage);
+  const backPath = upscale ? UPSCALE_PATH : '/generations/history';
 
   const handleDeleted = () => {
     void message.success('Генерация удалена');
-    navigate('/generations/history', { replace: true });
+    navigate(backPath, { replace: true });
   };
 
   /** Выбранные результаты — по одному: удалённые сразу пропадают, даже если следующий не удалится. */
@@ -61,18 +63,23 @@ export const GenerationJobPage = () => {
         title="Генерация не найдена"
         subTitle="Её удалили из истории"
         extra={
-          <Button type="primary" onClick={() => navigate('/generations/history')}>
-            К истории генераций
+          <Button type="primary" onClick={() => navigate(backPath)}>
+            {upscale ? 'К результатам апскейла' : 'К истории генераций'}
           </Button>
         }
       />
     );
 
+  if (job?.workflow === 'seedvr2-upscale' && !upscale)
+    return <Navigate to={upscaleResultLocation(id)} replace />;
+  if (job && job.workflow !== 'seedvr2-upscale' && upscale)
+    return <Navigate to="/generations/history/:id" params={{ id }} replace />;
+
   return (
     <>
       <Breadcrumb
         items={[
-          HISTORY_CRUMB,
+          upscale ? UPSCALE_CRUMB : HISTORY_CRUMB,
           { title: job ? GENERATION_WORKFLOW_TITLES[job.workflow] : 'Генерация' },
         ]}
       />

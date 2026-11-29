@@ -1,4 +1,6 @@
+import { CREATIVE_FUNNEL_RESULTS_SET_ID } from 'constants/gallery';
 import type { AuthUserType } from 'types/auth';
+import type { PhotoSetRecordType } from '~/modules/gallery/domain/types/photo-set.type';
 import type { ResultRunRecordType } from '~/modules/gallery/domain/types/result-run.type';
 
 /**
@@ -6,6 +8,9 @@ import type { ResultRunRecordType } from '~/modules/gallery/domain/types/result-
  * Результаты генераций — по своему правилу: canDeleteResultRun.
  */
 export const canManageGallery = (user: Pick<AuthUserType, 'isAdmin'>): boolean => user.isAdmin;
+
+export const isLibraryPhotoSet = (set: PhotoSetRecordType): boolean =>
+  !set.isUpscaleUpload && set.id !== CREATIVE_FUNNEL_RESULTS_SET_ID;
 
 /**
  * Генерацию удаляют целиком, вместе с историей, — поэтому правило то же, что в modules/generations:

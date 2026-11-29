@@ -5,7 +5,7 @@ import {
 } from '~/modules/gallery/application/ports/photo-sets-repository.port';
 import { toPhotoSetLabel } from '~/modules/gallery/domain/rules/photo-set-storage.rule';
 import type {
-  GalleryPhotoSourceType,
+  PickedGalleryPhotoSourceType,
   PhotoSetSourcesType,
 } from '~/modules/gallery/domain/types/result-run.type';
 
@@ -40,7 +40,7 @@ export class GetPhotoSetSourcesUseCase {
     return set ? { id: set.id, name: toPhotoSetLabel(set) } : null;
   }
 
-  findPickedPhotos(photoIds: readonly string[]): Promise<GalleryPhotoSourceType[]> {
+  findPickedPhotos(photoIds: readonly string[]): Promise<PickedGalleryPhotoSourceType[]> {
     return this.photoSets.findPhotoSourcesByIds(photoIds);
   }
 }

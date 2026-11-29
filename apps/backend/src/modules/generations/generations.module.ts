@@ -43,6 +43,7 @@ import { HttpComfyCloudAdapter } from '~/modules/generations/infrastructure/adap
 import { SqliteGenerationJobsStoreAdapter } from '~/modules/generations/infrastructure/adapters/sqlite-generation-jobs-store.adapter';
 import { GenerationJobsController } from '~/modules/generations/presentation/http/generation-jobs.controller';
 import { GenerationsController } from '~/modules/generations/presentation/http/generations.controller';
+import { UpscaleUploadsController } from '~/modules/generations/presentation/http/upscale-uploads.controller';
 
 /**
  * Генерация изображений через ComfyUI — перенос Python-версии (web/): те же настройки узлов
@@ -60,7 +61,7 @@ import { GenerationsController } from '~/modules/generations/presentation/http/g
     StorageModule,
     GalleryModule,
   ],
-  controllers: [GenerationsController, GenerationJobsController],
+  controllers: [GenerationsController, GenerationJobsController, UpscaleUploadsController],
   providers: [
     StartGenerationUseCase,
     StartTaskRerunUseCase,

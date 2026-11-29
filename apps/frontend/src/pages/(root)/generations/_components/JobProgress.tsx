@@ -16,7 +16,7 @@ import type { GenerationJobSummaryType, GenerationJobType } from 'types/generati
 import { stopGenerationJob } from '../_api';
 import { JOB_STATUS_META } from '../_constants';
 import { isJobActive } from '../_helpers/applyJobEvent';
-import { jobTitleOf } from '../_helpers/jobResults';
+import { jobTitleOf, upscaleResultLocation } from '../_helpers/jobResults';
 import { useJobProgress } from '../_hooks/useJobProgress';
 import { Link } from '~/router/router';
 
@@ -114,9 +114,13 @@ export const JobProgress = ({ jobId, onChange }: JobProgressProps) => {
         <Flex align="center" gap="small" wrap>
           <Typography.Text strong>{jobTitleOf(job)}</Typography.Text>
           <Tag color={JOB_STATUS_META[job.status].color}>{JOB_STATUS_META[job.status].label}</Tag>
-          <Link to="/generations/history/:id" params={{ id: job.id }}>
-            Вход и результаты
-          </Link>
+          {job.workflow === 'seedvr2-upscale' ? (
+            <Link to={upscaleResultLocation(job.id)}>Вход и результаты</Link>
+          ) : (
+            <Link to="/generations/history/:id" params={{ id: job.id }}>
+              Вход и результаты
+            </Link>
+          )}
         </Flex>
         {job.canManage && isJobActive(job.status) ? (
           <Button

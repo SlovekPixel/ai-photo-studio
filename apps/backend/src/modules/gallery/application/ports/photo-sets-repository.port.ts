@@ -4,7 +4,7 @@ import type {
   PhotoRecordType,
   PhotoSetRecordType,
 } from '~/modules/gallery/domain/types/photo-set.type';
-import type { GalleryPhotoSourceType } from '~/modules/gallery/domain/types/result-run.type';
+import type { PickedGalleryPhotoSourceType } from '~/modules/gallery/domain/types/result-run.type';
 
 export const PHOTO_SETS_REPOSITORY_PORT = Symbol('IPhotoSetsRepositoryPort');
 
@@ -52,7 +52,7 @@ export interface IPhotoSetsRepositoryPort {
   findPhoto(setId: string, photoId: string): Promise<PhotoRecordType | null>;
   /** Фото любого набора по ID — когда набор неизвестен. */
   findPhotoById(photoId: string): Promise<PhotoRecordType | null>;
-  findPhotoSourcesByIds(photoIds: readonly string[]): Promise<GalleryPhotoSourceType[]>;
+  findPhotoSourcesByIds(photoIds: readonly string[]): Promise<PickedGalleryPhotoSourceType[]>;
   /**
    * Добавляет фото одной операцией: набор существует, лимит фото в наборе и общий объём
    * (с результатами генераций) не превышены. Фото с уже занятыми именами пропускаются; при превышении лимита — ничего.

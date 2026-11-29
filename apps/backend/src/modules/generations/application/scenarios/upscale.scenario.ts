@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type {
+  GenerationPlanOptionsType,
   GenerationPlanType,
   IGenerationScenario,
 } from '~/modules/generations/application/scenarios/generation-scenario.type';
@@ -30,17 +31,16 @@ export class UpscaleScenario implements IGenerationScenario<StoredInputsType['se
     private readonly cloud: CloudTaskService,
   ) {}
 
-  async prepare({
-    setId,
-    photoIds,
-    sourcePhotoIds,
-    width,
-  }: StoredInputsType['seedvr2-upscale']): Promise<GenerationPlanType> {
+  async prepare(
+    { setId, photoIds, sourcePhotoIds, width }: StoredInputsType['seedvr2-upscale'],
+    options?: GenerationPlanOptionsType,
+  ): Promise<GenerationPlanType> {
     const set = await this.inputs.requirePhotoSet(
       setId,
       PHOTO_SET_MESSAGES,
       photoIds,
       sourcePhotoIds,
+      options,
     );
     const resultNames = toUniqueResultNames(set.photos.map(({ name }) => name));
 

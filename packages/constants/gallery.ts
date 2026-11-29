@@ -43,6 +43,12 @@ export const PHOTO_STORAGE_LIMIT_BYTES = PHOTO_STORAGE_LIMIT_GB * 1024 * 1024 * 
 export const PHOTO_SET_MAX_PHOTOS = 5000;
 export const PHOTO_FILE_NAME_MAX_LENGTH = 200;
 
+/** Внутренняя категория исходников и результатов апскейла. */
+export const UPSCALE_UPLOAD_CATEGORY_ID = '3db5d5fd-ed6b-45ec-a8c3-6f41ef644c54';
+
+export const CREATIVE_FUNNEL_RESULTS_CATEGORY_ID = '89186a1b-6926-4ee0-946e-aa0f508966a5';
+export const CREATIVE_FUNNEL_RESULTS_SET_ID = '6d9096b2-9602-4622-8712-fdfca44ac0cc';
+
 /**
  * Папка уходит частями: в одном запросе — не больше стольких файлов и байт.
  * Часть держится в памяти бэкенда, пока проверяется, поэтому она небольшая; одно фото влезает всегда.

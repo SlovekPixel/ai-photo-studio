@@ -176,7 +176,11 @@ describe('История генераций', () => {
       expect(within(row).getByText('Готово')).toBeInTheDocument();
       expect(within(row).getByText('3 мин 05 с')).toBeInTheDocument();
       expect(screen.queryByRole('columnheader', { name: 'Ошибок' })).not.toBeInTheDocument();
-      expect(generationsApi.getGenerationJobs).toHaveBeenCalledWith({ page: 1, pageSize: 20 });
+      expect(generationsApi.getGenerationJobs).toHaveBeenCalledWith({
+        page: 1,
+        pageSize: 20,
+        excludeWorkflow: 'seedvr2-upscale',
+      });
     });
 
     it('Должен показывать только свои по переключателю', async () => {
@@ -190,6 +194,7 @@ describe('История генераций', () => {
         expect(generationsApi.getGenerationJobs).toHaveBeenLastCalledWith({
           page: 1,
           pageSize: 20,
+          excludeWorkflow: 'seedvr2-upscale',
           mine: true,
         }),
       );
@@ -358,26 +363,31 @@ describe('История генераций', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('Должен прятать перезапуск у апскейла — у него нет промпта', async () => {
-      await openJob(job({ workflow: 'seedvr2-upscale', prompt: null, width: 3000, inputs: [] }));
+    it('Должен открывать старую ссылку апскейла на его вкладке', async () => {
+      const { router } = await openJob(
+        job({ workflow: 'seedvr2-upscale', prompt: null, width: 3000, inputs: [] }),
+      );
 
       expect(await task(1).findByRole('img', { name: 'Вход 1' })).toBeInTheDocument();
+      expect(router.state.location).toMatchObject({
+        pathname: '/generations/seedvr2-upscale',
+        search: `?result=${JOB_ID}`,
+      });
+      expect(screen.getByRole('link', { name: 'Апскейл' })).toHaveAttribute(
+        'href',
+        '/generations/seedvr2-upscale',
+      );
       expect(
         viewer().queryByRole('button', { name: /Перезапустить с новым промптом/ }),
       ).not.toBeInTheDocument();
     });
 
-    it('Должен скачивать выбранные результаты одним архивом', async () => {
-      vi.mocked(generationsApi.createRunArchiveTicket).mockResolvedValue({
-        ticket: 'ticket-1',
-        expiresAt: '2026-11-01T14:06:07.000Z',
-      });
-      // jsdom не скачивает: запоминаем ссылку, по которой браузер пошёл бы сам
+    it('Должен скачивать два выбранных результата отдельными файлами', async () => {
       const clicked: string[] = [];
       const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
         this: HTMLAnchorElement,
       ) {
-        clicked.push(this.getAttribute('href')!);
+        clicked.push(this.download);
       });
 
       try {
@@ -392,16 +402,8 @@ describe('История генераций', () => {
         expect(viewer().getByText('Выбрано: 2')).toBeInTheDocument();
         await user.click(viewer().getByRole('button', { name: /Скачать/ }));
 
-        // в порядке задач, а не выбора
-        expect(generationsApi.createRunArchiveTicket).toHaveBeenCalledWith(SET_ID, JOB_ID, [
-          'result-a.png',
-          'result-c.png',
-        ]);
-        await waitFor(() =>
-          expect(clicked).toEqual([
-            `/api/photo-sets/${SET_ID}/runs/${JOB_ID}/archive?ticket=ticket-1`,
-          ]),
-        );
+        await waitFor(() => expect(clicked).toEqual(['a.png', 'c.png']));
+        expect(generationsApi.createRunArchiveTicket).not.toHaveBeenCalled();
       } finally {
         click.mockRestore();
       }

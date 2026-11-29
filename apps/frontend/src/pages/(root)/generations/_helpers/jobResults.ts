@@ -18,3 +18,11 @@ export const toSourcePath = (jobId: string, source: GenerationSourceType): strin
 /** Результат лежит в папке генерации в наборе галереи; у перезапуска задачи — в папке исходной. */
 export const toResultPath = (job: Pick<GenerationJobSummaryType, 'results'>, fileId: string) =>
   `photo-sets/${job.results.setId}/runs/${job.results.runId}/files/${fileId}`;
+
+export const UPSCALE_PATH = '/generations/seedvr2-upscale';
+
+export const upscaleResultLocation = (id: string) =>
+  ({
+    pathname: UPSCALE_PATH,
+    search: `?${new URLSearchParams({ result: id })}`,
+  }) as const;

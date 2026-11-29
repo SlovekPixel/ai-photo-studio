@@ -11,7 +11,7 @@ const PickedPhotosTag = ({ value, onChange, disabled, mixed }: PickedPhotosTagPr
   value?.length ? (
     <Tag
       color="processing"
-      closable={disabled ? false : { 'aria-label': 'Взять весь набор' }}
+      closable={disabled ? false : { 'aria-label': mixed ? 'Убрать подборку' : 'Взять весь набор' }}
       onClose={() => onChange?.(undefined)}
       style={{ marginTop: 8 }}
     >

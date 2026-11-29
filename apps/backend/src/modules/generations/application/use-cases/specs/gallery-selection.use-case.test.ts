@@ -81,14 +81,24 @@ describe('Отобранные в галерее фото', () => {
     expect(error.message).toBe('Отобранных фото больше нет в наборе');
   });
 
-  it('Должен использовать фото из разных папок в обоих режимах адаптива', async () => {
+  it('Должен использовать две подборки из разных папок в обоих режимах адаптива', async () => {
     const kit = await setup();
+    const wbFirst = 'wb-first';
+    const wbSecond = 'wb-second';
+    kit.addSet(wbFirst, 'Воронки', 'funnel.png');
+    kit.addSet(wbSecond, 'Слайды', 'slide.png');
+    kit.markAsWbSet(wbFirst);
+    kit.markAsWbSet(wbSecond);
     const firstSourcePhotoIds = [photoIdOf('Обложки', 'cover.png'), photoIdOf('Осень', 'a.png')];
+    const secondSourcePhotoIds = [
+      photoIdOf('Воронки', 'funnel.png'),
+      photoIdOf('Слайды', 'slide.png'),
+    ];
     const input = {
       firstSetId: SET_IDS.photos,
       firstSourcePhotoIds,
-      secondSetId: SET_IDS.refs,
-      secondPhotoIds: [photoIdOf('Обложки', 'cover.png')],
+      secondSetId: wbFirst,
+      secondSourcePhotoIds,
       prompt: 'Адаптив',
     };
     const gpt = await kit.run(MARIA, 'gpt-funnel-adaptive', input);
@@ -96,20 +106,32 @@ describe('Отобранные в галерее фото', () => {
 
     for (const job of [gpt, nbp]) {
       expect(job.items.map(({ label }) => label)).toEqual([
-        'cover.png + cover.png',
-        'a.png + cover.png',
+        'cover.png + funnel.png',
+        'cover.png + slide.png',
+        'a.png + funnel.png',
+        'a.png + slide.png',
       ]);
-      expect(job.items[0]!.sources).toMatchObject([
-        { setId: SET_IDS.refs },
-        { setId: SET_IDS.refs },
-      ]);
-      expect(job.items[1]!.sources).toMatchObject([
-        { setId: SET_IDS.photos },
-        { setId: SET_IDS.refs },
-      ]);
+      expect(job.items[0]!.sources).toMatchObject([{ setId: SET_IDS.refs }, { setId: wbFirst }]);
+      expect(job.items[3]!.sources).toMatchObject([{ setId: SET_IDS.photos }, { setId: wbSecond }]);
     }
     expect(gpt.resultsSet.id).toBe(SET_IDS.photos);
-    expect(nbp.resultsSet.id).toBe(SET_IDS.refs);
+    expect(nbp.resultsSet.id).toBe(wbFirst);
+  });
+
+  it('Должен отклонять новый запуск с фото из двух разделов в одной подборке', async () => {
+    const kit = await setup();
+    kit.markAsWbSet(SET_IDS.refs);
+
+    const error = await catchError(
+      kit.startGeneration.execute(MARIA, 'seedvr2-upscale', {
+        setId: SET_IDS.photos,
+        sourcePhotoIds: [photoIdOf('Обложки', 'cover.png'), photoIdOf('Осень', 'a.png')],
+        width: 3000,
+      }),
+    );
+
+    expect(error.getStatus()).toBe(HttpStatus.BAD_REQUEST);
+    expect(error.message).toBe('Нельзя смешивать фото из разных разделов в одной подборке');
   });
 
   it('Должен брать базовое изображение из галереи — копией у генерации, как загруженное', async () => {

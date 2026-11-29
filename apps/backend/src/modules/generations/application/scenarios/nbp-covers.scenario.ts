@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type {
+  GenerationPlanOptionsType,
   GenerationPlanType,
   IGenerationScenario,
 } from '~/modules/generations/application/scenarios/generation-scenario.type';
@@ -32,19 +33,16 @@ export class NbpCoversScenario implements IGenerationScenario<StoredInputsType['
     private readonly cloud: CloudTaskService,
   ) {}
 
-  async prepare({
-    model,
-    setId,
-    photoIds,
-    sourcePhotoIds,
-    prompt,
-    baseImage,
-  }: StoredInputsType['nbp-covers']): Promise<GenerationPlanType> {
+  async prepare(
+    { model, setId, photoIds, sourcePhotoIds, prompt, baseImage }: StoredInputsType['nbp-covers'],
+    options?: GenerationPlanOptionsType,
+  ): Promise<GenerationPlanType> {
     const set = await this.inputs.requirePhotoSet(
       setId,
       PHOTO_SET_MESSAGES,
       photoIds,
       sourcePhotoIds,
+      options,
     );
     const baseSource = this.cloud.storedImage(baseImage);
     const resultNames = toNumberedResultNames(set.photos.map(({ stem }) => stem));

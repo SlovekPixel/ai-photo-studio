@@ -115,6 +115,7 @@ export interface GenerationJobsFilterType {
   page: number;
   pageSize: number;
   workflow?: GenerationWorkflowType;
+  excludeWorkflow?: GenerationWorkflowType;
   status?: GenerationJobStatusType;
   ownerId?: string;
 }

@@ -1,4 +1,4 @@
-import { Form } from 'antd';
+import { Flex, Form, Typography } from 'antd';
 import type { PhotoSetType } from 'types/gallery';
 import { photoSetRules } from '../_constants';
 import { PICKED_PHOTOS_FIELDS } from '../_helpers/draftValues';
@@ -33,11 +33,22 @@ export const GenerationPhotoSetField = ({
       <Form.Item
         name={name}
         hidden={hidePicker}
-        label={mixed && destination ? 'Набор для результатов' : label}
+        label={mixed && destination && name === 'setId' ? 'Набор для результатов' : label}
         rules={photoSetRules(
           mixed && destination ? 'Выберите набор для результатов' : requiredMessage,
         )}
-        extra={hidePicker ? null : picked}
+        extra={
+          hidePicker ? null : (
+            <Flex vertical align="start">
+              {picked}
+              {mixed && destination && name !== 'setId' ? (
+                <Typography.Text type="secondary">
+                  Результаты сохранятся в выбранный набор
+                </Typography.Text>
+              ) : null}
+            </Flex>
+          )
+        }
       >
         <PhotoSetSelect sets={sets} loading={loading} />
       </Form.Item>

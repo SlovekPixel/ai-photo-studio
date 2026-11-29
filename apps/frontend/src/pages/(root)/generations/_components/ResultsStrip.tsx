@@ -6,7 +6,8 @@ import { LazyPhoto } from '~/components/photos/LazyPhoto';
 import { ShowMore } from '~/components/photos/ShowMore';
 import type { PhotoSelectionType } from '~/hooks/usePhotoSelection';
 import { useShownCount } from '~/hooks/useShownCount';
-import { jobTitleOf, toResultPath } from '../_helpers/jobResults';
+import { Link } from '~/router/router';
+import { jobTitleOf, toResultPath, upscaleResultLocation } from '../_helpers/jobResults';
 import { loadFileQuietly } from '../_helpers/loadFileQuietly';
 import { type FeedTileType, isTileSelectable } from '../_helpers/resultsFeed';
 
@@ -87,9 +88,13 @@ export const ResultsStrip = ({ jobs, tiles, loading, selection, onOpen }: Result
               titlePlacement="start"
               style={{ margin: jobIndex === 0 ? '0 0 8px' : '12px 0 8px', fontSize: 12 }}
             >
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                {jobTitleOf(job)}
-              </Typography.Text>
+              {job.workflow === 'seedvr2-upscale' ? (
+                <Link to={upscaleResultLocation(job.id)}>{jobTitleOf(job)}</Link>
+              ) : (
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {jobTitleOf(job)}
+                </Typography.Text>
+              )}
             </Divider>
             <Tiles role="group" aria-label={jobTitleOf(job)}>
               {jobTiles.map((tile) => (

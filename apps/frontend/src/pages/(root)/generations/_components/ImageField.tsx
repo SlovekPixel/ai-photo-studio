@@ -1,4 +1,4 @@
-import DeleteOutlined from '@ant-design/icons/es/icons/DeleteOutlined';
+import CloseOutlined from '@ant-design/icons/es/icons/CloseOutlined';
 import InboxOutlined from '@ant-design/icons/es/icons/InboxOutlined';
 import { Button, Flex, Image, Typography, Upload } from 'antd';
 import { IMAGE_MAX_SIZE_MB } from 'constants/generations';
@@ -55,7 +55,7 @@ export const ImageField = ({ id, value, onChange, disabled }: ImageFieldProps) =
           </Typography.Text>
         </Flex>
         <Button
-          icon={<DeleteOutlined />}
+          icon={<CloseOutlined />}
           aria-label={`Убрать ${value.name}`}
           disabled={disabled}
           onClick={() => onChange?.(undefined)}

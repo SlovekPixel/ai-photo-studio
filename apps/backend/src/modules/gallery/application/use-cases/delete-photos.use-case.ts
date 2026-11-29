@@ -14,7 +14,10 @@ import {
   PHOTO_SETS_REPOSITORY_PORT,
   type IPhotoSetsRepositoryPort,
 } from '~/modules/gallery/application/ports/photo-sets-repository.port';
-import { canManageGallery } from '~/modules/gallery/domain/rules/photo-set-access.rule';
+import {
+  canManageGallery,
+  isLibraryPhotoSet,
+} from '~/modules/gallery/domain/rules/photo-set-access.rule';
 import type { PhotoRecordType } from '~/modules/gallery/domain/types/photo-set.type';
 
 export interface DeletedPhotosType {
@@ -45,7 +48,7 @@ export class DeletePhotosUseCase {
       this.photoSets.findById(setId),
       this.photoSets.findPhotos(setId),
     ]);
-    if (!set) throw new NotFoundException(GALLERY_MESSAGES.setNotFound);
+    if (!set || !isLibraryPhotoSet(set)) throw new NotFoundException(GALLERY_MESSAGES.setNotFound);
     if (!canManageGallery(user)) throw new ForbiddenException(GALLERY_MESSAGES.notManager);
 
     const ids = new Set(photoIds);

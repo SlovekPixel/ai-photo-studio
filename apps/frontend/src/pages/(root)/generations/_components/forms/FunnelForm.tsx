@@ -1,22 +1,15 @@
 import { useRequest } from 'ahooks';
 import { Form, Input } from 'antd';
 import { PROMPTS_SEPARATOR } from 'constants/generations';
-import type { PhotoSetType } from 'types/gallery';
 import type { GenerationJobType } from 'types/generations';
-import type { GenerationDraftType } from '~/helpers/generationDraft';
 import { type FunnelFormValuesType, startFunnel } from '../../_api';
-import { imageRules, photoSetRules, promptRules } from '../../_constants';
-import { draftValues } from '../../_helpers/draftValues';
+import { imageRules, promptRules } from '../../_constants';
 import { ImageField } from '../ImageField';
-import { PhotoSetSelect } from '../PhotoSetSelect';
 import { WorkflowModelField } from '../WorkflowModel';
+import type { DraftFormProps } from '../WorkflowForm';
 import { StartButton } from './StartButton';
 
-interface FunnelFormProps {
-  photoSets: PhotoSetType[];
-  photoSetsLoading: boolean;
-  /** Фото, отправленные из галереи. */
-  draft: GenerationDraftType | null;
+interface FunnelFormProps extends DraftFormProps {
   disabled: boolean;
   onStarted: (job: GenerationJobType) => void;
 }
@@ -27,9 +20,8 @@ const countPrompts = (text: string | undefined) =>
 
 /** Воронка: одно-два изображения и несколько промптов — по картинке на промпт. */
 export const FunnelForm = ({
-  photoSets,
-  photoSetsLoading,
-  draft,
+  initialValues,
+  onDraftChange,
   disabled,
   onStarted,
 }: FunnelFormProps) => {
@@ -50,7 +42,8 @@ export const FunnelForm = ({
       layout="vertical"
       requiredMark={false}
       disabled={disabled}
-      initialValues={draftValues(draft)}
+      initialValues={initialValues}
+      onValuesChange={() => onDraftChange(form.getFieldsValue(true))}
       onFinish={run}
     >
       <WorkflowModelField workflow={'nbp-funnel'} />
@@ -70,14 +63,7 @@ export const FunnelForm = ({
         rules={promptRules('Введите промпты, разделённые пустой строкой')}
         extra={`Несколько промптов разделяйте пустой строкой. Промптов: ${promptsCount}`}
       >
-        <Input.TextArea autoSize={{ minRows: 5, maxRows: 16 }} />
-      </Form.Item>
-      <Form.Item
-        name="setId"
-        label="Набор для результатов"
-        rules={photoSetRules('Выберите набор для результатов')}
-      >
-        <PhotoSetSelect sets={photoSets} loading={photoSetsLoading} />
+        <Input.TextArea allowClear autoSize={{ minRows: 5, maxRows: 16 }} />
       </Form.Item>
       <StartButton loading={loading}>Сгенерировать</StartButton>
     </Form>

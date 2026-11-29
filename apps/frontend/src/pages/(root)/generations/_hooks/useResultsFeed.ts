@@ -1,4 +1,4 @@
-import { useInterval, useMemoizedFn, useRequest } from 'ahooks';
+import { useInterval, useLatest, useMemoizedFn, useRequest } from 'ahooks';
 import type { GenerationWorkflowName } from 'constants/generations';
 import type { GenerationJobType } from 'types/generations';
 import { useIsAdmin } from '~/hooks/useIsAdmin';
@@ -14,19 +14,20 @@ const POLLING_INTERVAL_MS = 3_000;
  * администратору — всех. Пока что-то идёт, лента сверяется сама; закончившиеся генерации при этом
  * не перечитываются — только новые и идущие.
  */
-export const useResultsFeed = (workflow: GenerationWorkflowName) => {
+export const useResultsFeed = (workflow: GenerationWorkflowName, page: number) => {
   const isAdmin = useIsAdmin();
+  const latestPage = useLatest(page);
 
   const load = async (known: readonly GenerationJobType[]) => {
-    const { items } = await getGenerationJobs({
-      page: 1,
+    const { items, total } = await getGenerationJobs({
+      page,
       pageSize: RECENT_JOBS_COUNT,
       workflow,
       ...(isAdmin ? {} : { mine: true }),
     });
     const byId = new Map(known.map((job) => [job.id, job]));
 
-    return Promise.all(
+    const jobs = await Promise.all(
       items.map((summary) => {
         const cached = byId.get(summary.id);
 
@@ -35,43 +36,49 @@ export const useResultsFeed = (workflow: GenerationWorkflowName) => {
           : getGenerationJob(summary.id);
       }),
     );
+    return { jobs, total };
   };
 
   const { data, loading, mutate, refresh } = useRequest(() => load([]), {
-    refreshDeps: [workflow, isAdmin],
+    refreshDeps: [workflow, isAdmin, page],
     refreshOnWindowFocus: true,
     // текст ошибки уже показан глобальным toast из apiInstance
     onError: () => undefined,
   });
-  const jobs = data ?? [];
+  const jobs = data?.jobs ?? [];
   const hasActive = jobs.some(({ status }) => isJobActive(status));
 
   const poll = useMemoizedFn(async () => {
     try {
-      mutate(await load(jobs));
+      const updated = await load(jobs);
+      if (latestPage.current === page) mutate(updated);
     } catch {
       // следующая сверка догонит
     }
   });
-  useInterval(poll, hasActive ? POLLING_INTERVAL_MS : undefined);
+  useInterval(poll, hasActive && !loading ? POLLING_INTERVAL_MS : undefined);
 
   /** Результаты удалены здесь же — в ленте они сразу «удалены», без перечитывания. */
   const markDeleted = useMemoizedFn((jobId: string, fileIds: ReadonlySet<string>) =>
-    mutate((current) =>
-      current?.map((job) =>
-        job.id === jobId
-          ? {
-              ...job,
-              items: job.items.map((item) =>
-                item.result?.fileId && fileIds.has(item.result.fileId)
-                  ? { ...item, result: { ...item.result, fileId: null, deleted: true } }
-                  : item,
-              ),
-            }
-          : job,
-      ),
+    mutate(
+      (current) =>
+        current && {
+          ...current,
+          jobs: current.jobs.map((job) =>
+            job.id === jobId
+              ? {
+                  ...job,
+                  items: job.items.map((item) =>
+                    item.result?.fileId && fileIds.has(item.result.fileId)
+                      ? { ...item, result: { ...item.result, fileId: null, deleted: true } }
+                      : item,
+                  ),
+                }
+              : job,
+          ),
+        },
     ),
   );
 
-  return { jobs, loading, reload: refresh, markDeleted };
+  return { jobs, total: data?.total ?? 0, loading, reload: refresh, markDeleted };
 };

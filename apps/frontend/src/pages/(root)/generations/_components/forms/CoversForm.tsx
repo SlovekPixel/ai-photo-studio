@@ -3,21 +3,19 @@ import { Form, Input } from 'antd';
 import type { CoversWorkflowName } from 'constants/generations';
 import type { PhotoSetType } from 'types/gallery';
 import type { GenerationJobType } from 'types/generations';
-import type { GenerationDraftType } from '~/helpers/generationDraft';
 import { type CoversFormValuesType, startCovers } from '../../_api';
 import { imageRules, promptRules } from '../../_constants';
-import { draftValues, resetPickedPhotos } from '../../_helpers/draftValues';
+import { resetPickedPhotos } from '../../_helpers/draftValues';
 import { GenerationPhotoSetField } from '../GenerationPhotoSetField';
 import { ImageField } from '../ImageField';
 import { WorkflowModelField } from '../WorkflowModel';
+import type { DraftFormProps } from '../WorkflowForm';
 import { StartButton } from './StartButton';
 
-interface CoversFormProps {
+interface CoversFormProps extends DraftFormProps {
   workflow: CoversWorkflowName;
   photoSets: PhotoSetType[];
   photoSetsLoading: boolean;
-  /** Фото, отправленные из галереи. */
-  draft: GenerationDraftType | null;
   disabled: boolean;
   onStarted: (job: GenerationJobType) => void;
 }
@@ -27,7 +25,8 @@ export const CoversForm = ({
   workflow,
   photoSets,
   photoSetsLoading,
-  draft,
+  initialValues,
+  onDraftChange,
   disabled,
   onStarted,
 }: CoversFormProps) => {
@@ -45,8 +44,11 @@ export const CoversForm = ({
       layout="vertical"
       requiredMark={false}
       disabled={disabled}
-      initialValues={draftValues(draft)}
-      onValuesChange={(changed) => resetPickedPhotos(form, changed)}
+      initialValues={initialValues}
+      onValuesChange={(changed) => {
+        resetPickedPhotos(form, changed);
+        onDraftChange(form.getFieldsValue(true));
+      }}
       onFinish={run}
     >
       <WorkflowModelField workflow={workflow} />
@@ -66,7 +68,7 @@ export const CoversForm = ({
         destination
       />
       <Form.Item name="prompt" label="Промпт" rules={promptRules('Введите промпт')}>
-        <Input.TextArea autoSize={{ minRows: 3, maxRows: 12 }} />
+        <Input.TextArea allowClear autoSize={{ minRows: 3, maxRows: 12 }} />
       </Form.Item>
       <StartButton loading={loading}>Сгенерировать</StartButton>
     </Form>

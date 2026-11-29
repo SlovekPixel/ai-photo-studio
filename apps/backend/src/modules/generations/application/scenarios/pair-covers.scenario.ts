@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { CoversWorkflowName } from 'constants/generations';
 import type {
+  GenerationPlanOptionsType,
   GenerationPlanType,
   IGenerationScenario,
 } from '~/modules/generations/application/scenarios/generation-scenario.type';
@@ -35,19 +36,23 @@ abstract class PairCoversScenario implements IGenerationScenario<
     private readonly pair: PairWorkflowType,
   ) {}
 
-  async prepare({
-    model,
-    setId,
-    photoIds,
-    sourcePhotoIds,
-    prompt,
-    baseImage,
-  }: StoredInputsType[PairCoversWorkflowName]): Promise<GenerationPlanType> {
+  async prepare(
+    {
+      model,
+      setId,
+      photoIds,
+      sourcePhotoIds,
+      prompt,
+      baseImage,
+    }: StoredInputsType[PairCoversWorkflowName],
+    options?: GenerationPlanOptionsType,
+  ): Promise<GenerationPlanType> {
     const set = await this.inputs.requirePhotoSet(
       setId,
       PHOTO_SET_MESSAGES,
       photoIds,
       sourcePhotoIds,
+      options,
     );
     const baseSource = this.cloud.storedImage(baseImage);
     const resultNames = toUniqueResultNames(set.photos.map(({ name }) => name));

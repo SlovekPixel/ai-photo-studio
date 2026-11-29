@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { PHOTO_UPLOAD_BATCH_MAX_FILES } from 'constants/gallery';
+import { CREATIVE_FUNNEL_RESULTS_SET_ID, PHOTO_UPLOAD_BATCH_MAX_FILES } from 'constants/gallery';
 import type {
   CategoryType,
   PhotoDeletionResultType,
@@ -19,6 +19,7 @@ import { type FakeS3Type, startFakeS3 } from '~/core/storage/specs/fake-s3-serve
 import { CreateResultRunUseCase } from '~/modules/gallery/application/use-cases/create-result-run.use-case';
 import { DeleteResultFileUseCase } from '~/modules/gallery/application/use-cases/delete-result-file.use-case';
 import { SaveResultFileUseCase } from '~/modules/gallery/application/use-cases/save-result-file.use-case';
+import { GenerationScenariosService } from '~/modules/generations/application/services/generation-scenarios.service';
 import {
   createClient,
   createTestApp,
@@ -690,6 +691,120 @@ describe('Gallery API (e2e)', () => {
       // оборванное скачивание не записывается как состоявшееся
       expect(await downloadLogComments('Битый')).toEqual([]);
     });
+  });
+  it('Должен сохранять результаты креативной воронки без набора в Библиотеке', async () => {
+    const library = (await as('maria').get('/api/photo-sets').expect(200))
+      .body as PhotoSetsListType;
+    expect(library.items.map(({ id }) => id)).not.toContain(CREATIVE_FUNNEL_RESULTS_SET_ID);
+    expect(library.categories.map(({ name }) => name)).not.toContain('Креативная воронка');
+    await as('admin').get(`/api/photo-sets/${CREATIVE_FUNNEL_RESULTS_SET_ID}`).expect(404);
+
+    const plan = await app.get(GenerationScenariosService).prepare('nbp-funnel', {
+      prompts: 'Новый кадр',
+      firstImage: {
+        key: 'generations/creative-funnel/input.png',
+        fileName: 'input.png',
+        originalName: 'photo.png',
+        mimeType: 'image/png',
+        size: PNG.length,
+      },
+      secondImage: null,
+    });
+    expect(plan.resultsSet.id).toBe(CREATIVE_FUNNEL_RESULTS_SET_ID);
+
+    const runId = randomUUID();
+    await app.get(CreateResultRunUseCase).execute({
+      runId,
+      name: 'Креативная воронка',
+      setId: plan.resultsSet.id,
+      workflow: 'nbp-funnel',
+      ownerId: await userIdOf('maria'),
+      ownerLogin: 'maria',
+      startedAt: new Date(),
+    });
+    const resultName = plan.items[0]!.resultName;
+    const fileId = await app.get(SaveResultFileUseCase).execute(runId, resultName, PNG);
+    const file = await download(
+      as('maria').get(`/api/photo-sets/${plan.resultsSet.id}/runs/${runId}/files/${fileId}`),
+    );
+
+    expect(file.status).toBe(200);
+    expect(file.body).toEqual(PNG);
+    await as('admin').delete(`/api/photo-sets/${plan.resultsSet.id}`).expect(404);
+  });
+
+  it('Должен принимать фото для апскейла от автора и скрывать их набор из библиотеки', async () => {
+    const uploads = '/api/generations/seedvr2-upscale/uploads';
+    await createClient(app).post(uploads).expect(401);
+    const set = (await as('maria').post(uploads).expect(201)).body as PhotoSetType;
+    const ordinarySet = await createSet('Обычный набор для проверки апскейла');
+    expect(set).toMatchObject({
+      ownerLogin: 'maria',
+      photosCount: 0,
+    });
+    const uploadUrl = `${uploads}/${set.id}/photos`;
+    await as('ivan').post(uploadUrl).attach('files', PNG, 'other.png').expect(404);
+    await as('admin')
+      .post(`${uploads}/${ordinarySet.id}/photos`)
+      .attach('files', PNG, 'a.png')
+      .expect(404);
+    await as('maria').post(uploadUrl).attach('files', PNG, 'a.png').expect(201);
+    const {
+      set: updated,
+      uploaded,
+      rejected,
+    } = (
+      await as('maria')
+        .post(uploadUrl)
+        .attach('files', JPEG, 'b.jpg')
+        .attach('files', Buffer.from('text'), 'fake.png')
+        .expect(201)
+    ).body as PhotosUploadResultType;
+    expect(updated.photosCount).toBe(2);
+    expect(uploaded.map(({ name }) => name)).toEqual(['b.jpg']);
+    expect(rejected.map(({ name }) => name)).toEqual(['fake.png']);
+    expect([...s3.objects.keys()]).toContainEqual(
+      expect.stringMatching(/^upscale-uploads\/[^/]+\/b\.jpg$/),
+    );
+    const library = (await as('maria').get('/api/photo-sets').expect(200))
+      .body as PhotoSetsListType;
+    expect(library.items.map(({ id }) => id)).not.toContain(set.id);
+    expect(library.categories.map(({ name }) => name)).not.toContain('Апскейл');
+    await as('maria').get(`/api/photo-sets/${set.id}`).expect(404);
+
+    const plan = await app.get(GenerationScenariosService).prepare('seedvr2-upscale', {
+      setId: set.id,
+      width: 3000,
+    });
+    expect(plan.resultsSet.id).toBe(set.id);
+    expect(plan.items.map(({ label }) => label)).toEqual(['a.png', 'b.jpg']);
+
+    const saveUpscaleResult = async (setId: string) => {
+      const runId = randomUUID();
+      await app.get(CreateResultRunUseCase).execute({
+        runId,
+        name: 'Апскейл',
+        setId,
+        workflow: 'seedvr2-upscale',
+        ownerId: await userIdOf('maria'),
+        ownerLogin: 'maria',
+        startedAt: new Date(),
+      });
+      const fileId = await app.get(SaveResultFileUseCase).execute(runId, 'a.png', PNG);
+      return { runId, fileId };
+    };
+    const { runId, fileId } = await saveUpscaleResult(set.id);
+    const file = await download(
+      as('maria').get(`/api/photo-sets/${set.id}/runs/${runId}/files/${fileId}`),
+    );
+    expect(file.status).toBe(200);
+    expect(file.body).toEqual(PNG);
+
+    await saveUpscaleResult(ordinarySet.id);
+    const { body: ordinary } = await as('maria')
+      .get(`/api/photo-sets/${ordinarySet.id}`)
+      .expect(200);
+    expect(ordinary).toMatchObject({ runsCount: 0, runs: [] });
   });
 });
 

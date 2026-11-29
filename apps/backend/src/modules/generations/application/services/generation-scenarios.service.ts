@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { GenerationWorkflowType } from 'types/generations';
 import type {
+  GenerationPlanOptionsType,
   GenerationPlanType,
   IGenerationScenario,
 } from '~/modules/generations/application/scenarios/generation-scenario.type';
@@ -61,12 +62,13 @@ export class GenerationScenariosService {
   prepare(
     workflow: GenerationWorkflowType,
     input: StoredGenerationInputType,
+    options?: GenerationPlanOptionsType,
   ): Promise<GenerationPlanType> {
     if (isRerunInput(input)) return this.rerun.prepare(workflow, input);
 
     // вход и сценарий записаны в генерацию вместе — форма входа соответствует сценарию
     const scenario = this.scenarios[workflow] as IGenerationScenario<StoredGenerationInputType>;
 
-    return scenario.prepare(input);
+    return scenario.prepare(input, options);
   }
 }

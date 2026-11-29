@@ -11,6 +11,7 @@ export interface PhotoSetLocationType {
 /** Набор фото — артикул или папка контента WB: опись — в БД, файлы — в хранилище под storagePrefix. */
 export interface PhotoSetRecordType extends PhotoSetLocationType {
   id: string;
+  isUpscaleUpload?: true;
   name: string;
   /** Название подкатегории сейчас — для пути в галерее. */
   categoryName: string;
@@ -30,7 +31,7 @@ export interface PhotoSetRecordType extends PhotoSetLocationType {
 }
 
 export type NewPhotoSetType = PhotoSetLocationType &
-  Pick<PhotoSetRecordType, 'name' | 'ownerId' | 'ownerLogin' | 'storagePrefix'>;
+  Pick<PhotoSetRecordType, 'name' | 'ownerId' | 'ownerLogin' | 'storagePrefix' | 'isUpscaleUpload'>;
 
 /** Подкатегория галереи — общая для обоих разделов. */
 export interface CategoryRecordType {

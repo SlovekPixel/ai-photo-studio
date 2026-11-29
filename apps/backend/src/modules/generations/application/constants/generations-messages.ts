@@ -35,6 +35,7 @@ export const GENERATIONS_MESSAGES = {
   promptsNotFound: 'Не найдено ни одного промпта',
   pickedPhotosGone: 'Отобранных фото больше нет в наборе',
   mixedPhotosGone: 'Некоторые фото из подборки больше недоступны. Обновите выбор в библиотеке',
+  conflictingPhotoSections: 'Нельзя смешивать фото из разных разделов в одной подборке',
   conflictingPhotoFilters: 'Выберите один способ отбора исходных фото',
   galleryImageGone: 'Изображения из галереи больше нет',
   galleryImageGoneDetails: 'Его удалили — выберите другое',

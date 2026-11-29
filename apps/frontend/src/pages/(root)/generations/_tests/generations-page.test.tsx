@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { clearCache } from 'ahooks';
 import type { GenerationWorkflowName } from 'constants/generations';
@@ -13,13 +13,14 @@ import type {
 } from 'types/generations';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '~/pages/(auth)/_store';
-import type { GenerationDraftStateType, GenerationDraftType } from '~/helpers/generationDraft';
+import type { GenerationDraftType } from '~/helpers/generationDraft';
 import { YANDEX_DISK_STATUS_CACHE_KEY } from '~/hooks/useYandexDiskStatus';
 import * as diskApi from '~/stores/diskUploadsApi';
 import { useDiskUploadsStore } from '~/stores/diskUploadsStore';
 import { diskUpload } from '~/test-utils/diskUpload';
 import { createSession, renderApp } from '~/test-utils/renderApp';
 import * as generationsApi from '../_api';
+import { applyGalleryPhotosToDraft } from '../_helpers/workflowDrafts';
 import { GENERATIONS_STATUS_CACHE_KEY } from '../_hooks/useGenerationsStatus';
 import { generationPageTitle } from '../_navigation';
 
@@ -28,16 +29,20 @@ vi.mock('../_api', () => ({
   getGenerationsStatus: vi.fn(),
   getGenerationJobs: vi.fn(),
   stopGenerationJob: vi.fn(),
+  deleteGenerationJob: vi.fn(),
   startCovers: vi.fn(),
   startFunnelAdaptive: vi.fn(),
   startFunnel: vi.fn(),
   startUpscale: vi.fn(),
+  createUpscaleUpload: vi.fn(),
+  uploadUpscalePhotos: vi.fn(),
   watchGenerationJob: vi.fn(),
   getFileBlob: vi.fn(),
   getGenerationJob: vi.fn(),
   rerunGenerationTasks: vi.fn(),
   deleteGenerationResult: vi.fn(),
   createResultsArchiveTicket: vi.fn(),
+  createRunArchiveTicket: vi.fn(),
 }));
 
 vi.mock('~/stores/diskUploadsApi', () => ({
@@ -143,11 +148,8 @@ const renderPage = async (workflow: GenerationWorkflowName = 'gpt-covers') => {
 
 /** Страница сценария с фото, отправленными из галереи. */
 const renderWithDraft = async (draft: GenerationDraftType) => {
-  const state: GenerationDraftStateType = { generationDraft: draft };
-  renderApp({ pathname: `/generations/${draft.workflow}`, state });
-  await screen.findByRole('heading', { name: generationPageTitle(draft.workflow) });
-
-  return userEvent.setup();
+  applyGalleryPhotosToDraft(draft);
+  return renderPage(draft.workflow);
 };
 
 const galleryPhoto = (name: string) => ({ id: `${name}-id`, name, setId: AUTUMN.id });
@@ -189,10 +191,13 @@ describe('Генерация изображений', () => {
     vi.mocked(generationsApi.startFunnelAdaptive).mockReset();
     vi.mocked(generationsApi.startFunnel).mockReset();
     vi.mocked(generationsApi.startUpscale).mockReset();
+    vi.mocked(generationsApi.createUpscaleUpload).mockReset().mockResolvedValue(AUTUMN);
+    vi.mocked(generationsApi.uploadUpscalePhotos).mockReset();
     vi.mocked(generationsApi.watchGenerationJob).mockReset().mockImplementation(streamOf());
     vi.mocked(generationsApi.getFileBlob)
       .mockReset()
       .mockResolvedValue(new Blob(['x']));
+    useAuthStore.getState().clearAuth();
     useAuthStore.getState().setSession(createSession());
   });
 
@@ -553,6 +558,29 @@ describe('Генерация изображений', () => {
       });
     });
 
+    it('Должен сохранять модель, промпт и загруженный файл при переходах и очищать их по кнопке', async () => {
+      const router = renderApp('/generations/gpt-covers');
+      const user = userEvent.setup();
+      const image = new File(['png'], 'my-base.png', { type: 'image/png' });
+      await user.upload(await screen.findByLabelText('Базовое изображение'), image);
+      await user.type(screen.getByLabelText('Промпт'), 'Новый промпт');
+      await user.click(screen.getByLabelText('Версия модели'));
+      await user.click(await screen.findByRole('option', { name: 'gpt-image-1.5' }));
+
+      await act(() => router.navigate('/generations/seedvr2-upscale'));
+      await act(() => router.navigate('/generations/gpt-covers'));
+      expect(await screen.findByText('my-base.png')).toBeInTheDocument();
+      expect(screen.getByLabelText('Промпт')).toHaveValue('Новый промпт');
+      expect(screen.getByText('gpt-image-1.5')).toBeVisible();
+
+      await user.click(screen.getByRole('button', { name: 'Очистить настройки' }));
+      await act(() => router.navigate('/generations/seedvr2-upscale'));
+      await act(() => router.navigate('/generations/gpt-covers'));
+      expect(screen.queryByText('my-base.png')).not.toBeInTheDocument();
+      expect(await screen.findByLabelText('Промпт')).toHaveValue('');
+      expect(screen.getByText('gpt-image-2')).toBeVisible();
+    });
+
     it('Должен брать базовое изображение из галереи', async () => {
       vi.mocked(generationsApi.startCovers).mockResolvedValue(job());
       const user = await renderWithDraft({
@@ -576,11 +604,9 @@ describe('Генерация изображений', () => {
     });
 
     it('Должен снимать отбор фото крестиком — генерация возьмёт весь набор', async () => {
-      vi.mocked(generationsApi.startUpscale).mockResolvedValue(
-        job({ workflow: 'seedvr2-upscale' }),
-      );
+      vi.mocked(generationsApi.startCovers).mockResolvedValue(job());
       const user = await renderWithDraft({
-        workflow: 'seedvr2-upscale',
+        workflow: 'gpt-covers',
         slot: 'set',
         setId: AUTUMN.id,
         photos: [galleryPhoto('a.jpg')],
@@ -588,10 +614,15 @@ describe('Генерация изображений', () => {
 
       await user.click(await screen.findByRole('button', { name: 'Взять весь набор' }));
       expect(screen.queryByText(/Отобрано фото/)).not.toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: /Увеличить/ }));
+      await user.upload(
+        screen.getByLabelText('Базовое изображение'),
+        new File(['png'], 'base.png', { type: 'image/png' }),
+      );
+      await user.type(screen.getByLabelText('Промпт'), 'Готовая обложка');
+      await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
 
-      await waitFor(() => expect(generationsApi.startUpscale).toHaveBeenCalled());
-      expect(vi.mocked(generationsApi.startUpscale).mock.calls[0]![0]).not.toHaveProperty(
+      await waitFor(() => expect(generationsApi.startCovers).toHaveBeenCalled());
+      expect(vi.mocked(generationsApi.startCovers).mock.calls[0]![1]).not.toHaveProperty(
         'photoIds',
         expect.anything(),
       );
@@ -634,26 +665,49 @@ describe('Генерация изображений', () => {
       expect(generationsApi.stopGenerationJob).toHaveBeenCalledWith('job-1');
     });
 
-    it('Должен считать промпты воронки так же, как бэкенд', async () => {
+    it('Должен считать промпты воронки и запускать её без выбора набора для результатов', async () => {
+      vi.mocked(generationsApi.startFunnel).mockResolvedValue(job({ workflow: 'nbp-funnel' }));
       const user = await renderPage('nbp-funnel');
+      const image = new File(['png'], 'source.png', { type: 'image/png' });
 
+      await user.upload(screen.getByLabelText('Изображение 1'), image);
       await user.type(
         screen.getByLabelText('Промпты'),
         'Первый{Enter}{Enter}Второй,{Enter}в две строки',
       );
 
       expect(screen.getByText(/Промптов: 2/)).toBeInTheDocument();
+      expect(screen.queryByLabelText('Набор для результатов')).not.toBeInTheDocument();
+      expect(generationsApi.getPhotoSets).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
+
+      await waitFor(() => expect(generationsApi.startFunnel).toHaveBeenCalledOnce());
+      const [input] = vi.mocked(generationsApi.startFunnel).mock.calls[0]!;
+      expect(input).toMatchObject({ image1: image, prompts: 'Первый\n\nВторой,\nв две строки' });
+      expect(input).not.toHaveProperty('setId');
     });
 
-    it('Должен запускать апскейл по набору с шириной 3000 по умолчанию', async () => {
+    const uploadResult = (photosCount: number) => ({
+      set: { ...AUTUMN, photosCount },
+      uploaded: [],
+      rejected: [],
+      usage: { usedBytes: 1000, limitBytes: 100000 },
+    });
+
+    it('Должен запускать апскейл по отдельному фото с шириной 3000 по умолчанию', async () => {
       vi.mocked(generationsApi.startUpscale).mockResolvedValue(
         job({ workflow: 'seedvr2-upscale' }),
       );
+      vi.mocked(generationsApi.uploadUpscalePhotos).mockResolvedValue(uploadResult(1));
       const user = await renderPage('seedvr2-upscale');
+      const selected = new File(['png'], 'my-photo.png', { type: 'image/png' });
 
-      // одновременных задач больше не выбирают: у всех сценариев по 5
-      expect(screen.queryByText('Одновременных генераций')).not.toBeInTheDocument();
-      await chooseSet(user, 'Набор с исходными изображениями', 'Джинсы / Осень');
+      expect(screen.queryByLabelText('Набор с исходными изображениями')).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /Увеличить/ }));
+      expect(await screen.findByText('Выберите хотя бы одно подходящее фото')).toBeInTheDocument();
+      expect(generationsApi.createUpscaleUpload).not.toHaveBeenCalled();
+      await user.upload(screen.getByLabelText('Фото для обработки'), selected);
+      expect(screen.getByText('Выбрано фото: 1')).toBeVisible();
       await user.click(screen.getByRole('button', { name: /Увеличить/ }));
 
       await waitFor(() =>
@@ -662,6 +716,54 @@ describe('Генерация изображений', () => {
           width: 3000,
         }),
       );
+      expect(generationsApi.uploadUpscalePhotos).toHaveBeenCalledWith(
+        AUTUMN.id,
+        [selected],
+        expect.any(AbortSignal),
+      );
+      expect(generationsApi.getPhotoSets).not.toHaveBeenCalled();
+    });
+
+    it('Должен загружать папку частями и продолжать загрузку после сбоя', async () => {
+      vi.mocked(generationsApi.startUpscale).mockResolvedValue(
+        job({ workflow: 'seedvr2-upscale' }),
+      );
+      vi.mocked(generationsApi.uploadUpscalePhotos)
+        .mockResolvedValueOnce(uploadResult(20))
+        .mockRejectedValueOnce(new Error('Сбой сети'))
+        .mockResolvedValueOnce(uploadResult(21));
+      const router = renderApp('/generations/seedvr2-upscale');
+      const user = userEvent.setup();
+      const files = Array.from({ length: 21 }, (_, index) => {
+        const name = index < 2 ? 'cover.png' : `photo-${index}.png`;
+        const file = new File(['png'], name, { type: 'image/png' });
+        Object.defineProperty(file, 'webkitRelativePath', {
+          value: `folder/${String(index).padStart(2, '0')}/${name}`,
+        });
+        return file;
+      });
+      const picker = await screen.findByLabelText('Папка с фото');
+      expect(picker).toHaveProperty('webkitdirectory', true);
+      await user.upload(picker, files);
+      expect(screen.getByText('Выбрано фото: 21')).toBeVisible();
+
+      await user.click(screen.getByRole('button', { name: /Увеличить/ }));
+      await waitFor(() => expect(generationsApi.uploadUpscalePhotos).toHaveBeenCalledTimes(2));
+      expect(generationsApi.startUpscale).not.toHaveBeenCalled();
+
+      await act(() => router.navigate('/generations/gpt-covers'));
+      await act(() => router.navigate('/generations/seedvr2-upscale'));
+      expect(await screen.findByText('Выбрано фото: 21')).toBeVisible();
+      await user.click(screen.getByRole('button', { name: /Увеличить/ }));
+      await waitFor(() => expect(generationsApi.startUpscale).toHaveBeenCalledOnce());
+
+      const batches = vi
+        .mocked(generationsApi.uploadUpscalePhotos)
+        .mock.calls.map(([, batch]) => batch);
+      expect(batches.map((batch) => batch.length)).toEqual([20, 1, 1]);
+      expect(batches[0]?.slice(0, 2).map(({ name }) => name)).toEqual(['cover.png', 'cover_2.png']);
+      expect(batches[2]?.[0]).toBe(files[20]);
+      expect(generationsApi.createUpscaleUpload).toHaveBeenCalledOnce();
     });
   });
 
@@ -755,6 +857,47 @@ describe('Генерация изображений', () => {
     const pack = (name: string) => within(feed().getByRole('group', { name }));
     const toolbar = () => within(screen.getByRole('toolbar', { name: 'Выбранные результаты' }));
 
+    it('Должен листать старые результаты апскейла и открывать их на той же вкладке', async () => {
+      const newest = job({
+        id: 'upscale-newest',
+        workflow: 'seedvr2-upscale',
+        name: 'Свежий апскейл',
+        status: 'completed',
+        items: [done('new.png')],
+      });
+      const older = job({
+        id: 'upscale-older',
+        workflow: 'seedvr2-upscale',
+        name: 'Прошлый апскейл',
+        status: 'completed',
+        items: [done('older.png')],
+      });
+      vi.mocked(generationsApi.getGenerationJobs).mockImplementation(async (query) =>
+        query.workflow === 'seedvr2-upscale'
+          ? { ...page([query.page === 1 ? newest : older]), total: 11, page: query.page }
+          : page([]),
+      );
+      vi.mocked(generationsApi.getGenerationJob).mockImplementation(async (id) =>
+        id === newest.id ? newest : older,
+      );
+      vi.mocked(generationsApi.watchGenerationJob).mockImplementation(
+        streamOf({ type: 'snapshot', job: older }),
+      );
+      const router = renderApp('/generations/seedvr2-upscale');
+      const user = userEvent.setup();
+      const results = within(await screen.findByRole('region', { name: 'Результаты' }));
+      expect(await results.findByRole('link', { name: 'Свежий апскейл' })).toBeInTheDocument();
+      expect(results.queryByRole('link', { name: 'Вся история' })).not.toBeInTheDocument();
+
+      await user.click(results.getByTitle('2'));
+      await user.click(await results.findByRole('link', { name: 'Прошлый апскейл' }));
+      expect(await screen.findByRole('heading', { name: 'Прошлый апскейл' })).toBeInTheDocument();
+      expect(router.state.location).toMatchObject({
+        pathname: '/generations/seedvr2-upscale',
+        search: '?result=upscale-older',
+      });
+    });
+
     const givenFeed = (...jobs: GenerationJobType[]) => {
       vi.mocked(generationsApi.getGenerationJobs).mockImplementation(async (query) =>
         page(query.workflow ? jobs.filter(({ workflow }) => workflow === query.workflow) : []),
@@ -823,7 +966,7 @@ describe('Генерация изображений', () => {
       const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
         this: HTMLAnchorElement,
       ) {
-        clicked.push(this.getAttribute('href')!);
+        clicked.push(this.download);
       });
       vi.mocked(diskApi.startDiskUpload).mockResolvedValue(diskUpload());
 
@@ -837,13 +980,10 @@ describe('Генерация изображений', () => {
           toolbar().getByRole('button', { name: /Отправить на перегенерацию/ }),
         ).toBeDisabled();
 
-        // одним архивом из обеих генераций
+        // отдельными файлами из обеих генераций
         await user.click(toolbar().getByRole('button', { name: /Скачать/ }));
-        expect(generationsApi.createResultsArchiveTicket).toHaveBeenCalledWith([
-          'job-2-a',
-          'job-1-a',
-        ]);
-        await waitFor(() => expect(clicked).toEqual(['/api/results/archive?ticket=ticket-1']));
+        await waitFor(() => expect(clicked).toEqual(['a.png', 'a.png']));
+        expect(generationsApi.createResultsArchiveTicket).not.toHaveBeenCalled();
 
         // одной выгрузкой — без набора и генерации
         await user.click(toolbar().getByRole('button', { name: /Отправить на Яндекс Диск/ }));

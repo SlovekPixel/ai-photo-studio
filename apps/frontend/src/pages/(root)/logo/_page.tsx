@@ -4,6 +4,10 @@ import { useState } from 'react';
 import { Outlet, useMatch } from 'react-router';
 import type { RejectedPhotoType } from 'types/gallery';
 import type { LogoRunKindType, LogoRunType } from 'types/logo-overlay';
+import {
+  type DownloadablePhotoType,
+  downloadSelectedPhotos,
+} from '~/helpers/downloadSelectedPhotos';
 import { startDownload } from '~/helpers/startDownload';
 import { useIsAdmin } from '~/hooks/useIsAdmin';
 import { useStorageUsageStore } from '~/stores/storageUsageStore';
@@ -11,6 +15,7 @@ import {
   createLogoArchiveTicket,
   deleteLogoFiles,
   deleteLogoRun,
+  getLogoFileBlob,
   type SvgRunInputType,
   toLogoArchiveUrl,
 } from './_api';
@@ -68,10 +73,16 @@ export const LogoPage = () => {
   });
 
   const archive = useRequest(
-    async (runId: string, fileIds?: string[]) =>
-      startDownload(
-        toLogoArchiveUrl(runId, (await createLogoArchiveTicket(runId, fileIds)).ticket),
-      ),
+    async (runId: string, photos?: DownloadablePhotoType[]) => {
+      const downloadArchive = async (fileIds?: string[]) => {
+        startDownload(
+          toLogoArchiveUrl(runId, (await createLogoArchiveTicket(runId, fileIds)).ticket),
+        );
+      };
+
+      if (photos) await downloadSelectedPhotos(photos, getLogoFileBlob, downloadArchive);
+      else await downloadArchive();
+    },
     // текст ошибки уже показан глобальным toast из apiInstance
     { manual: true, onError: () => undefined },
   );
@@ -141,7 +152,7 @@ export const LogoPage = () => {
                 run={opened.run}
                 loading={opened.loading}
                 downloading={archive.loading}
-                onDownload={(fileIds) => archive.run(run.id, fileIds)}
+                onDownload={(photos) => archive.run(run.id, photos)}
                 onDelete={handleDeleteFiles}
               />
             )}

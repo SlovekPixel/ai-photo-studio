@@ -21,7 +21,10 @@ import {
 } from '~/modules/gallery/application/ports/photo-sets-repository.port';
 import { PhotoSetWriterService } from '~/modules/gallery/application/services/photo-set-writer.service';
 import { checkPhotoFile } from '~/modules/gallery/domain/rules/photo-file.rule';
-import { canManageGallery } from '~/modules/gallery/domain/rules/photo-set-access.rule';
+import {
+  canManageGallery,
+  isLibraryPhotoSet,
+} from '~/modules/gallery/domain/rules/photo-set-access.rule';
 import { toNameKey, toPhotoKey } from '~/modules/gallery/domain/rules/photo-set-storage.rule';
 import type {
   IncomingPhotoType,
@@ -54,8 +57,27 @@ export class UploadPhotosUseCase {
     user: AuthUserType,
   ): Promise<PhotosUploadResultType> {
     const set = await this.photoSets.findById(setId);
-    if (!set) throw new NotFoundException(GALLERY_MESSAGES.setNotFound);
+    if (!set || !isLibraryPhotoSet(set)) throw new NotFoundException(GALLERY_MESSAGES.setNotFound);
     if (!canManageGallery(user)) throw new ForbiddenException(GALLERY_MESSAGES.notManager);
+    return this.upload(set, files, user);
+  }
+
+  async uploadForUpscale(
+    setId: string,
+    files: IncomingPhotoType[],
+    user: AuthUserType,
+  ): Promise<PhotosUploadResultType> {
+    const set = await this.photoSets.findById(setId);
+    if (!set?.isUpscaleUpload || set.ownerId !== user.id)
+      throw new NotFoundException(GALLERY_MESSAGES.setNotFound);
+    return this.upload(set, files, user);
+  }
+
+  private async upload(
+    set: PhotoSetRecordType,
+    files: IncomingPhotoType[],
+    user: AuthUserType,
+  ): Promise<PhotosUploadResultType> {
     if (files.length === 0) throw new BadRequestException(GALLERY_MESSAGES.noFiles);
 
     const rejected: RejectedPhotoType[] = [];

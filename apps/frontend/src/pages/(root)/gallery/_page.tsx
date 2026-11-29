@@ -21,7 +21,12 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { type GallerySectionName, PHOTO_DELETE_BATCH_MAX_FILES } from 'constants/gallery';
+import {
+  GALLERY_SECTIONS,
+  GALLERY_SECTION_TITLES,
+  type GallerySectionName,
+  PHOTO_DELETE_BATCH_MAX_FILES,
+} from 'constants/gallery';
 import { MIXED_SOURCE_MAX_PHOTOS } from 'constants/generations';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -123,6 +128,7 @@ export const GalleryPage = ({ userId }: { userId: string }) => {
   const isAdmin = useIsAdmin();
   const photoSets = usePhotoSets();
   const { categories, sets } = photoSets;
+  const setsById = useMemo(() => new Map(sets.map((set) => [set.id, set])), [sets]);
   // открытая папка и генерация — в адресе: «назад» в браузере ведёт в прежнюю папку,
   // а ссылка из хода генерации открывает её результаты
   const [searchParams, setSearchParams] = useSearchParams();
@@ -134,7 +140,7 @@ export const GalleryPage = ({ userId }: { userId: string }) => {
   const selectedRun =
     details.photoSet?.runs.find(({ id }) => id === searchParams.get('run')) ?? null;
   const resultRun = useResultRun(openSet?.id ?? null, selectedRun?.id ?? null);
-  const archive = useRunArchiveDownload(createRunArchiveTicket);
+  const archive = useRunArchiveDownload(createRunArchiveTicket, getFileBlob);
   const shownPhotos = selectedRun
     ? (resultRun.run?.files ?? NO_PHOTOS)
     : (details.photoSet?.photos ?? NO_PHOTOS);
@@ -145,30 +151,49 @@ export const GalleryPage = ({ userId }: { userId: string }) => {
   );
   const gallerySelection = useGallerySelection(
     userId,
-    openSet?.id ?? null,
+    openSet,
     details.photoSet?.photos,
+    setsById,
+    (section) => {
+      void message.warning({
+        key: 'library-selection-section-conflict',
+        content: `Нельзя смешивать фото из разных разделов. Снимите галочки в разделе «${GALLERY_SECTION_TITLES[section]}» или очистите подборку.`,
+      });
+    },
   );
   const selection = selectedRun ? resultSelection : gallerySelection;
-  const picked = useMemo(() => {
-    const bySet = new Map(sets.map((set) => [set.id, set]));
-    const counts = new Map<string, number>();
-    const photos = gallerySelection.all.filter(({ setId }) => {
-      const set = bySet.get(setId);
-      if (!set) return false;
-      counts.set(set.categoryId, (counts.get(set.categoryId) ?? 0) + 1);
-      return true;
-    });
+  const pickedBySection = useMemo(() => {
+    const sections = { product: [] as GalleryPhotoRefType[], wb: [] as GalleryPhotoRefType[] };
+    for (const photo of gallerySelection.all) {
+      const section = setsById.get(photo.setId)?.section ?? photo.section;
+      if (section) sections[section].push(photo);
+    }
 
-    return {
-      photos,
-      categories: categories.flatMap(({ id, name }) => {
-        const count = counts.get(id);
-        return count ? [{ id, name, count }] : [];
-      }),
-      mixed: new Set(photos.map(({ setId }) => setId)).size > 1,
-    };
-  }, [sets, categories, gallerySelection.all]);
-  const overMixedLimit = picked.mixed && picked.photos.length > MIXED_SOURCE_MAX_PHOTOS;
+    return GALLERY_SECTIONS.map((section) => {
+      const photos = sections[section];
+      const counts = new Map<string, number>();
+      for (const photo of photos) {
+        const categoryId = setsById.get(photo.setId)?.categoryId;
+        if (!categoryId) continue;
+        counts.set(categoryId, (counts.get(categoryId) ?? 0) + 1);
+      }
+      return {
+        section,
+        photos,
+        categories: categories.flatMap(({ id, name }) => {
+          const count = counts.get(id);
+          return count ? [{ id, name, count }] : [];
+        }),
+      };
+    });
+  }, [setsById, categories, gallerySelection.all]);
+  const activePicks = pickedBySection.filter(({ photos }) => photos.length > 0);
+  const picked =
+    activePicks.length === 1
+      ? activePicks[0]!.photos.filter(({ setId }) => setsById.has(setId))
+      : [];
+  const overMixedLimit =
+    picked.length > MIXED_SOURCE_MAX_PHOTOS && new Set(picked.map(({ setId }) => setId)).size > 1;
   const upload = usePhotoSetUpload({
     onSetChanged: photoSets.upsert,
     onSetDeleted: photoSets.forget,
@@ -382,6 +407,7 @@ export const GalleryPage = ({ userId }: { userId: string }) => {
     if (!details.photoSet) return <Loading />;
 
     const { photos, runs } = details.photoSet;
+    const pathOf = ({ id }: PhotoType) => `${toFilesPath(set.id, selectedRun?.id ?? null)}/${id}`;
     const runLoading = selectedRun !== null && !resultRun.run;
     const deleteSelected = selectedRun
       ? selectedRun.canDelete
@@ -416,14 +442,17 @@ export const GalleryPage = ({ userId }: { userId: string }) => {
                 selectedCount={selection.selected.length}
                 onSelectAll={selection.selectAll}
                 onClear={selection.clear}
-                // выбранные результаты — одним архивом
                 onDownload={
                   selectedRun
                     ? () =>
                         archive.download(
                           set.id,
                           selectedRun.id,
-                          selection.selected.map(({ id }) => id),
+                          selection.selected.map((photo) => ({
+                            id: photo.id,
+                            name: photo.name,
+                            path: pathOf(photo),
+                          })),
                         )
                     : undefined
                 }
@@ -444,7 +473,7 @@ export const GalleryPage = ({ userId }: { userId: string }) => {
             <PhotoGrid
               key={viewScope}
               photos={shownPhotos}
-              pathOf={(photo) => `${toFilesPath(set.id, selectedRun?.id ?? null)}/${photo.id}`}
+              pathOf={pathOf}
               loadFile={getFileBlob}
               selection={selection}
             />
@@ -483,7 +512,7 @@ export const GalleryPage = ({ userId }: { userId: string }) => {
     <>
       <Typography.Title level={2}>Библиотека</Typography.Title>
 
-      {picked.photos.length ? (
+      {activePicks.length > 0 ? (
         <Card
           size="small"
           role="region"
@@ -491,12 +520,22 @@ export const GalleryPage = ({ userId }: { userId: string }) => {
           style={{ marginBottom: 24 }}
         >
           <Flex align="center" justify="space-between" gap="small" wrap>
-            <Flex align="center" gap="small" wrap role="status">
-              <Typography.Text strong>Выбрано фото: {picked.photos.length}</Typography.Text>
-              {picked.categories.map(({ id, name, count }) => (
-                <Tag key={id} color="blue">
-                  {name}: {count} фото
-                </Tag>
+            <Flex vertical gap="small" role="status">
+              {pickedBySection.map(({ section, photos, categories }) => (
+                <Flex key={section} align="center" gap="small" wrap>
+                  <Typography.Text strong>{GALLERY_SECTION_TITLES[section]}</Typography.Text>
+                  <Typography.Text>Выбрано фото: {photos.length}</Typography.Text>
+                  {categories.map(({ id, name, count }) => (
+                    <Tag key={id} color="blue">
+                      {name}: {count} фото
+                    </Tag>
+                  ))}
+                  {activePicks.length > 1 ? (
+                    <Button size="small" onClick={() => gallerySelection.clearSection(section)}>
+                      Очистить раздел
+                    </Button>
+                  ) : null}
+                </Flex>
               ))}
             </Flex>
             <Flex gap="small" wrap>
@@ -504,13 +543,18 @@ export const GalleryPage = ({ userId }: { userId: string }) => {
               <Button
                 type="primary"
                 icon={<SendOutlined aria-hidden />}
-                disabled={overMixedLimit}
-                onClick={() => setDialog({ kind: 'send', photos: picked.photos })}
+                disabled={overMixedLimit || picked.length === 0}
+                onClick={() => setDialog({ kind: 'send', photos: picked })}
               >
                 Отправить в генерацию
               </Button>
             </Flex>
           </Flex>
+          {activePicks.length > 1 ? (
+            <Typography.Text type="warning">
+              Нельзя смешивать фото из разных разделов. Очистите один из разделов.
+            </Typography.Text>
+          ) : null}
           {overMixedLimit ? (
             <Typography.Text type="danger">
               В подборку из разных папок можно отправить до {MIXED_SOURCE_MAX_PHOTOS} фото за раз

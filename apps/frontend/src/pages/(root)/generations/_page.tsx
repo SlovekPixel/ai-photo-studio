@@ -1,17 +1,32 @@
 import ReloadOutlined from '@ant-design/icons/es/icons/ReloadOutlined';
-import { Alert, App, Breadcrumb, Button, Card, Col, Flex, Row, Tag, Typography } from 'antd';
+import {
+  Alert,
+  App,
+  Breadcrumb,
+  Button,
+  Card,
+  Col,
+  Flex,
+  Pagination,
+  Row,
+  Tag,
+  Typography,
+} from 'antd';
 import type { GenerationWorkflowName } from 'constants/generations';
 import { useMemo, useState } from 'react';
-import { useLocation } from 'react-router';
 import type { GenerationJobType } from 'types/generations';
-import { readGenerationDraft } from '~/helpers/generationDraft';
 import { useIsAdmin } from '~/hooks/useIsAdmin';
 import { usePhotoSelection } from '~/hooks/usePhotoSelection';
 import { useResultsArchiveDownload } from '~/hooks/useRunArchiveDownload';
 import { useAuthStore } from '~/pages/(auth)/_store';
 import { Link } from '~/router/router';
 import { useStorageUsageStore } from '~/stores/storageUsageStore';
-import { createResultsArchiveTicket, deleteGenerationResult, rerunGenerationTasks } from './_api';
+import {
+  createResultsArchiveTicket,
+  deleteGenerationResult,
+  getFileBlob,
+  rerunGenerationTasks,
+} from './_api';
 import { JobProgress } from './_components/JobProgress';
 import { ResultDetailsModal } from './_components/ResultDetailsModal';
 import { ResultsStrip } from './_components/ResultsStrip';
@@ -19,6 +34,7 @@ import { ResultsToolbar } from './_components/ResultsToolbar';
 import { ServiceStatus } from './_components/ServiceStatus';
 import { WorkflowForm } from './_components/WorkflowForm';
 import { WorkflowModel } from './_components/WorkflowModel';
+import { RECENT_JOBS_COUNT } from './_constants';
 import { isJobActive } from './_helpers/applyJobEvent';
 import { type FeedTileType, isTileSelectable, toFeedTiles } from './_helpers/resultsFeed';
 import { useGenerationJobs } from './_hooks/useGenerationJobs';
@@ -41,15 +57,15 @@ const queuedMessage = (job: GenerationJobType, started: string) =>
 export const GenerationPage = ({ workflow }: { workflow: GenerationWorkflowName }) => {
   const { message } = App.useApp();
   const login = useAuthStore((state) => state.user?.login);
+  const userId = useAuthStore((state) => state.user?.id);
   const isAdmin = useIsAdmin();
   const setUsage = useStorageUsageStore((state) => state.setUsage);
   const status = useGenerationsStatus();
   const { jobs, upsert } = useGenerationJobs();
-  const feed = useResultsFeed(workflow);
-  const photoSets = usePhotoSetOptions();
-  // фото, отправленные из галереи, — в state навигации
-  const location = useLocation();
-  const draft = readGenerationDraft(location.state, workflow);
+  const upscale = workflow === 'seedvr2-upscale';
+  const [resultsPage, setResultsPage] = useState(1);
+  const feed = useResultsFeed(workflow, resultsPage);
+  const photoSets = usePhotoSetOptions(!upscale && workflow !== 'nbp-funnel');
   const section = generationSectionOf(workflow);
   const title = generationPageTitle(workflow);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -58,8 +74,8 @@ export const GenerationPage = ({ workflow }: { workflow: GenerationWorkflowName 
 
   const tiles = useMemo(() => toFeedTiles(feed.jobs), [feed.jobs]);
   const selectable = useMemo(() => tiles.filter(isTileSelectable), [tiles]);
-  const selection = usePhotoSelection(workflow, selectable);
-  const archive = useResultsArchiveDownload(createResultsArchiveTicket);
+  const selection = usePhotoSelection(`${workflow}:${resultsPage}`, selectable);
+  const archive = useResultsArchiveDownload(createResultsArchiveTicket, getFileBlob);
   const openedTile = tiles.find(({ id }) => id === openedTileId) ?? null;
 
   // у пользователя одна генерация в очереди или в работе — как и проверяет бэкенд
@@ -74,7 +90,8 @@ export const GenerationPage = ({ workflow }: { workflow: GenerationWorkflowName 
   const follow = (job: GenerationJobType) => {
     upsert(job);
     setSelectedId(job.id);
-    feed.reload();
+    if (resultsPage === 1) feed.reload();
+    else setResultsPage(1);
   };
 
   const handleStarted = (job: GenerationJobType) => {
@@ -109,7 +126,11 @@ export const GenerationPage = ({ workflow }: { workflow: GenerationWorkflowName 
   };
 
   // пользователю — свои генерации, администратору — всех
-  const feedTitle = isAdmin ? 'Последние генерации' : 'Мои последние генерации';
+  const feedTitle = upscale
+    ? 'Результаты'
+    : isAdmin
+      ? 'Последние генерации'
+      : 'Мои последние генерации';
 
   return (
     <>
@@ -128,7 +149,6 @@ export const GenerationPage = ({ workflow }: { workflow: GenerationWorkflowName 
               key={variant}
               to={generationPath(variant)}
               aria-current={variant === workflow ? 'page' : undefined}
-              state={draft ? { generationDraft: { ...draft, workflow: variant } } : undefined}
             >
               <Tag
                 color={variant === workflow ? 'purple' : undefined}
@@ -140,7 +160,7 @@ export const GenerationPage = ({ workflow }: { workflow: GenerationWorkflowName 
           ))}
         </Flex>
       ) : null}
-      {workflow === 'seedvr2-upscale' ? <WorkflowModel workflow={workflow} /> : null}
+      {upscale ? <WorkflowModel workflow={workflow} /> : null}
 
       <Flex vertical gap="large">
         <ServiceStatus status={status.status} loading={status.loading} onRefresh={status.refresh} />
@@ -158,12 +178,11 @@ export const GenerationPage = ({ workflow }: { workflow: GenerationWorkflowName 
                 />
               ) : null}
               <WorkflowForm
-                // новые фото из галереи — форма заново, с ними
-                key={location.key}
+                key={`${userId}:${workflow}`}
+                userId={userId}
                 workflow={workflow}
                 photoSets={photoSets.sets}
                 photoSetsLoading={photoSets.loading}
-                draft={draft}
                 disabled={apiKeyMissing || queueUnavailable || Boolean(ownActiveJob)}
                 onStarted={handleStarted}
               />
@@ -181,7 +200,7 @@ export const GenerationPage = ({ workflow }: { workflow: GenerationWorkflowName 
                 aria-label={feedTitle}
                 extra={
                   <Flex align="center" gap="small">
-                    <Link to="/generations/history">Вся история</Link>
+                    {upscale ? null : <Link to="/generations/history">Вся история</Link>}
                     <Button
                       type="text"
                       icon={<ReloadOutlined />}
@@ -203,12 +222,23 @@ export const GenerationPage = ({ workflow }: { workflow: GenerationWorkflowName 
                   />
                 ) : null}
                 <ResultsStrip
+                  key={resultsPage}
                   jobs={feed.jobs}
                   tiles={tiles}
                   loading={feed.loading}
                   selection={selection}
                   onOpen={(tile) => setOpenedTileId(tile.id)}
                 />
+                {upscale && feed.total > RECENT_JOBS_COUNT ? (
+                  <Pagination
+                    current={resultsPage}
+                    pageSize={RECENT_JOBS_COUNT}
+                    total={feed.total}
+                    onChange={setResultsPage}
+                    showSizeChanger={false}
+                    style={{ marginTop: 16 }}
+                  />
+                ) : null}
               </Card>
             </Flex>
           </Col>

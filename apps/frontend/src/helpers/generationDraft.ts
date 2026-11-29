@@ -37,7 +37,7 @@ export const GENERATION_SLOTS: Record<GenerationWorkflowName, GenerationSlotType
     { slot: 'secondSet', label: 'Набор 2' },
   ],
   'nbp-funnel': [{ slot: 'images', label: 'Изображения', maxPhotos: 2 }],
-  'seedvr2-upscale': [{ slot: 'set', label: 'Набор' }],
+  'seedvr2-upscale': [],
 };
 
 export interface GalleryPhotoRefType {
@@ -54,18 +54,3 @@ export interface GenerationDraftType {
   setId: string;
   photos: GalleryPhotoRefType[];
 }
-
-/** Черновик едет на страницу генерации в state навигации: в адресе тысяча ID не поместится. */
-export interface GenerationDraftStateType {
-  generationDraft: GenerationDraftType;
-}
-
-/** Черновик из state навигации — если он для этого сценария. */
-export const readGenerationDraft = (
-  state: unknown,
-  workflow: GenerationWorkflowName,
-): GenerationDraftType | null => {
-  const draft = (state as Partial<GenerationDraftStateType> | null)?.generationDraft;
-
-  return draft?.workflow === workflow ? draft : null;
-};

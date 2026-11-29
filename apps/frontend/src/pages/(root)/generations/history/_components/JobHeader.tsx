@@ -2,6 +2,7 @@ import DeleteOutlined from '@ant-design/icons/es/icons/DeleteOutlined';
 import StopOutlined from '@ant-design/icons/es/icons/StopOutlined';
 import { useRequest } from 'ahooks';
 import { Alert, App, Button, Flex, Tag, Typography } from 'antd';
+import { CREATIVE_FUNNEL_RESULTS_SET_ID } from 'constants/gallery';
 import { getGenerationModel } from 'constants/generations';
 import type { GenerationJobType } from 'types/generations';
 import { Link } from '~/router/router';
@@ -40,7 +41,10 @@ export const JobHeader = ({ job, onDeleted }: JobHeaderProps) => {
   const confirmDelete = () =>
     modal.confirm({
       title: 'Удалить генерацию?',
-      content: `Удалятся запись в истории, ${counts.done > 0 ? `результаты (${counts.done}) в папке results/ набора «${job.results.setName}»` : 'её папка в наборе'} и изображения из формы. Вернуть не получится.`,
+      content:
+        job.workflow === 'seedvr2-upscale' || job.results.setId === CREATIVE_FUNNEL_RESULTS_SET_ID
+          ? 'Запуск и его результаты будут удалены. Вернуть их не получится.'
+          : `Удалятся запись в истории, ${counts.done > 0 ? `результаты (${counts.done}) в папке results/ набора «${job.results.setName}»` : 'её папка в наборе'} и изображения из формы. Вернуть не получится.`,
       okText: 'Удалить',
       okButtonProps: { danger: true },
       cancelText: 'Отмена',

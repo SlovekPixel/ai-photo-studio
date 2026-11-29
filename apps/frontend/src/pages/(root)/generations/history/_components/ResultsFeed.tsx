@@ -10,7 +10,7 @@ import { ShowMore } from '~/components/photos/ShowMore';
 import { usePhotoSelection } from '~/hooks/usePhotoSelection';
 import { useRunArchiveDownload } from '~/hooks/useRunArchiveDownload';
 import { useShownCount } from '~/hooks/useShownCount';
-import { createRunArchiveTicket } from '../../_api';
+import { createRunArchiveTicket, getFileBlob } from '../../_api';
 import { ITEM_STATUS_META } from '../../_constants';
 import { jobTitleOf, toResultPath, toSourcePath } from '../../_helpers/jobResults';
 import { loadFileQuietly } from '../../_helpers/loadFileQuietly';
@@ -90,11 +90,14 @@ const toSelectable = (item: NumberedItemType) => ({
 export const ResultsFeed = ({ job, onDeleteResults, onRerun }: ResultsFeedProps) => {
   const tasks = useMemo(() => numberItems(job.items).map(toSelectable), [job.items]);
   const selection = usePhotoSelection(job.id, tasks);
-  const archive = useRunArchiveDownload(createRunArchiveTicket);
+  const archive = useRunArchiveDownload(createRunArchiveTicket, getFileBlob);
   const { shown, showMore } = useShownCount(ROWS_PAGE_SIZE);
-  const selectedFileIds = selection.selected.flatMap(({ item }) =>
-    item.result?.fileId ? [item.result.fileId] : [],
+  const selectedResults = selection.selected.flatMap(({ item: { result } }) =>
+    result?.fileId && !result.deleted
+      ? [{ id: result.fileId, name: result.name, path: toResultPath(job, result.fileId) }]
+      : [],
   );
+  const selectedFileIds = selectedResults.map(({ id }) => id);
   const selectedIndexes = selection.selected.map(({ item }) => item.number - 1);
   // промпт, с которого начнётся правка: общий у генерации или свой у первой выбранной задачи воронки
   const rerunPrompt = job.prompt ?? selection.selected[0]?.item.prompt ?? '';
@@ -134,7 +137,7 @@ export const ResultsFeed = ({ job, onDeleteResults, onRerun }: ResultsFeedProps)
             />
           ) : null
         }
-        onDownload={() => archive.download(job.results.setId, job.results.runId, selectedFileIds)}
+        onDownload={() => archive.download(job.results.setId, job.results.runId, selectedResults)}
         downloadDisabled={selectedFileIds.length === 0}
         downloading={archive.downloading}
         diskUpload={{

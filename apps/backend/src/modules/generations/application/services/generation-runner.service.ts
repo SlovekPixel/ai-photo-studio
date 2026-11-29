@@ -138,7 +138,9 @@ export class GenerationRunnerService implements OnModuleInit, OnModuleDestroy {
     let resultsFolder: string;
 
     try {
-      plan = await this.scenarios.prepare(job.workflow, job.input);
+      plan = await this.scenarios.prepare(job.workflow, job.input, {
+        validatePhotoSections: false,
+      });
       if (plan.items.length > MAX_GENERATION_ITEMS)
         throw createTooManyItemsError(plan.items.length);
 

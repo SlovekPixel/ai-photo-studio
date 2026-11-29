@@ -27,7 +27,6 @@ export const WorkflowModelField = ({ workflow }: { workflow: GenerationWorkflowN
     <Form.Item
       name="model"
       label="Версия модели"
-      initialValue={GENERATION_WORKFLOW_MODELS[workflow].nodeModel}
       extra={resolution ? `Разрешение: ${resolution}` : undefined}
     >
       <Select

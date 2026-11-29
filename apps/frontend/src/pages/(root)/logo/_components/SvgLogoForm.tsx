@@ -15,7 +15,7 @@ import {
   toLogoSelection,
 } from '../_helpers/logoSelection';
 import { prepareSvgLogo, type PreparedSvgLogoType } from '../_helpers/prepareSvgLogo';
-import { PhotoPicker } from './PhotoPicker';
+import { PhotoPicker } from '~/components/photos/PhotoPicker';
 import { type ImageSizeType, SvgPhotoPreview } from './SvgPhotoPreview';
 
 export interface SvgLogoFormProps {

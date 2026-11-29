@@ -7,6 +7,7 @@ import {
 import { GetPhotoSetSourcesUseCase } from '~/modules/gallery/application/use-cases/get-photo-set-sources.use-case';
 import type { GalleryPhotoSourceType } from '~/modules/gallery/domain/types/result-run.type';
 import { GENERATIONS_MESSAGES } from '~/modules/generations/application/constants/generations-messages';
+import type { GenerationPlanOptionsType } from '~/modules/generations/application/scenarios/generation-scenario.type';
 import { buildInputImageName } from '~/modules/generations/domain/rules/image-file.rule';
 import type { ComfyImageUploadType } from '~/modules/generations/domain/types/comfy.type';
 import type { UploadedImageType } from '~/modules/generations/domain/types/generation-input.type';
@@ -64,6 +65,7 @@ export class GenerationInputsService {
     messages: PhotoSetMessagesType,
     photoIds?: readonly string[],
     sourcePhotoIds?: readonly string[],
+    { validatePhotoSections = true }: GenerationPlanOptionsType = {},
   ): Promise<SourceSetType> {
     if (sourcePhotoIds) {
       if (photoIds) throw new BadRequestException(GENERATIONS_MESSAGES.conflictingPhotoFilters);
@@ -76,6 +78,8 @@ export class GenerationInputsService {
       if (!set) throw new BadRequestException(messages.notFound);
       if (ids.length === 0 || photos.length !== ids.length)
         throw new BadRequestException(GENERATIONS_MESSAGES.mixedPhotosGone);
+      if (validatePhotoSections && photos.some(({ section }) => section !== photos[0]!.section))
+        throw new BadRequestException(GENERATIONS_MESSAGES.conflictingPhotoSections);
 
       const byId = new Map(photos.map((photo) => [photo.id, photo]));
       return { ...set, photos: ids.map((id) => withStem(byId.get(id)!)) };

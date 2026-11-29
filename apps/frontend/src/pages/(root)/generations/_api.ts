@@ -1,6 +1,8 @@
 import type { CoversWorkflowName, FunnelAdaptiveWorkflowName } from 'constants/generations';
 import type {
   PhotoSetsListType,
+  PhotoSetType,
+  PhotosUploadResultType,
   ResultFileDeletionResultType,
   ResultRunArchiveTicketType,
 } from 'types/gallery';
@@ -119,23 +121,42 @@ export const startFunnelAdaptive = async (
   values: FunnelAdaptiveGenerationType,
 ) => api.post(`generations/${workflow}`, { json: values }).json<GenerationJobType>();
 
-export type FunnelFormValuesType = Omit<FunnelGenerationType, 'image1PhotoId' | 'image2PhotoId'> & {
+export type FunnelFormValuesType = Pick<FunnelGenerationType, 'model' | 'prompts'> & {
   image1: FormImageType;
   image2?: FormImageType;
 };
 
-export const startFunnel = async ({ image1, image2, ...fields }: FunnelFormValuesType) =>
+export const startFunnel = async ({ image1, image2, model, prompts }: FunnelFormValuesType) =>
   api
     .post('generations/nbp-funnel', {
-      body: toFormData(fields, {
-        image1: { photoIdField: 'image1PhotoId', image: image1 },
-        image2: { photoIdField: 'image2PhotoId', image: image2 },
-      }),
+      body: toFormData(
+        { model, prompts },
+        {
+          image1: { photoIdField: 'image1PhotoId', image: image1 },
+          image2: { photoIdField: 'image2PhotoId', image: image2 },
+        },
+      ),
     })
     .json<GenerationJobType>();
 
 export const startUpscale = async (values: UpscaleGenerationType) =>
   api.post('generations/seedvr2-upscale', { json: values }).json<GenerationJobType>();
+
+export const createUpscaleUpload = async (signal: AbortSignal) =>
+  api.post('generations/seedvr2-upscale/uploads', { signal }).json<PhotoSetType>();
+
+export const uploadUpscalePhotos = async (id: string, files: File[], signal: AbortSignal) => {
+  const body = new FormData();
+  for (const file of files) body.append('files', file);
+
+  return api
+    .post(`generations/seedvr2-upscale/uploads/${id}/photos`, {
+      body,
+      signal,
+      timeout: 10 * 60_000,
+    })
+    .json<PhotosUploadResultType>();
+};
 
 /** Ход генерации: снимок, затем изменения. Поток закрывает сервер — по окончании или по сроку токена. */
 export async function* watchGenerationJob(

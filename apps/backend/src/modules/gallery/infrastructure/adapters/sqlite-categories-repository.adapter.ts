@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { StatementSync } from 'node:sqlite';
 import { Injectable } from '@nestjs/common';
+import { CREATIVE_FUNNEL_RESULTS_CATEGORY_ID, UPSCALE_UPLOAD_CATEGORY_ID } from 'constants/gallery';
 import { z } from 'zod';
 import { SqliteDatabase } from '~/core/database/infrastructure/sqlite-database';
 import type {
@@ -34,6 +35,7 @@ const toCategory = (row: unknown): CategoryRecordType => {
 const SELECT_CATEGORIES = `
   SELECT c.*, (SELECT count(*) FROM photo_sets s WHERE s.category_id = c.id) AS sets_count
   FROM gallery_categories c
+  WHERE c.id NOT IN ('${UPSCALE_UPLOAD_CATEGORY_ID}', '${CREATIVE_FUNNEL_RESULTS_CATEGORY_ID}')
 `;
 
 /** Таблица gallery_categories: название уникально по ключу в нижнем регистре — COLLATE NOCASE не знает кириллицы. */
@@ -48,7 +50,7 @@ export class SqliteCategoriesRepositoryAdapter implements ICategoriesRepositoryP
 
   constructor(private readonly database: SqliteDatabase) {
     this.selectAllStatement = database.prepare(`${SELECT_CATEGORIES} ORDER BY c.name_key`);
-    this.selectByIdStatement = database.prepare(`${SELECT_CATEGORIES} WHERE c.id = :id`);
+    this.selectByIdStatement = database.prepare(`${SELECT_CATEGORIES} AND c.id = :id`);
     this.selectIdByNameStatement = database.prepare(
       'SELECT id FROM gallery_categories WHERE name_key = :nameKey',
     );

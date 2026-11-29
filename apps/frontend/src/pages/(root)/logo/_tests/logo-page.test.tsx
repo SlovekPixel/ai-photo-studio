@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { PhotoType } from 'types/gallery';
 import type { LogoRunDetailsType, LogoRunType } from 'types/logo-overlay';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { saveBlob } from '~/helpers/saveBlob';
 import { startDownload } from '~/helpers/startDownload';
 import { useAuthStore } from '~/pages/(auth)/_store';
 import { useStorageUsageStore } from '~/stores/storageUsageStore';
@@ -28,6 +29,7 @@ vi.mock('../_api', async (importOriginal) => ({
 vi.mock('../_helpers/prepareSvgLogo', () => ({ prepareSvgLogo: vi.fn() }));
 
 vi.mock('~/helpers/startDownload', () => ({ startDownload: vi.fn() }));
+vi.mock('~/helpers/saveBlob', () => ({ saveBlob: vi.fn() }));
 
 // своя сверка шкалы в шапке не отвечает: её число приходит из ответов страницы
 vi.mock('~/stores/storageUsageApi', () => ({
@@ -451,7 +453,8 @@ describe('Добавление логотипа', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Выбрать «a.jpg»' }));
     const toolbar = within(screen.getByRole('toolbar', { name: 'Выбранные фото' }));
     await user.click(toolbar.getByRole('button', { name: /Скачать/ }));
-    expect(logoApi.createLogoArchiveTicket).toHaveBeenCalledWith(run.id, ['a.jpg-id']);
+    await waitFor(() => expect(saveBlob).toHaveBeenCalledWith(expect.any(Blob), 'a.jpg'));
+    expect(logoApi.createLogoArchiveTicket).not.toHaveBeenCalled();
 
     await user.click(toolbar.getByRole('button', { name: /Удалить/ }));
     await confirmDelete(user);

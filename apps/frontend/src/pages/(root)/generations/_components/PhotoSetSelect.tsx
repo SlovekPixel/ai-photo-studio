@@ -9,7 +9,7 @@ interface PhotoSetSelectProps {
   /** id от Form.Item: подпись поля ведёт на поле. */
   id?: string;
   value?: string;
-  onChange?: (setId: string) => void;
+  onChange?: (setId: string | undefined) => void;
   sets: PhotoSetType[];
   loading: boolean;
   disabled?: boolean;
@@ -60,6 +60,7 @@ export const PhotoSetSelect = ({
       options={options}
       loading={loading}
       disabled={disabled}
+      allowClear
       placeholder="Выберите набор"
       showSearch={{ optionFilterProp: 'label' }}
       notFoundContent={NOT_FOUND}

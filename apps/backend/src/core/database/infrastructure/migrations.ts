@@ -1,4 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
+import {
+  CREATIVE_FUNNEL_RESULTS_CATEGORY_ID,
+  CREATIVE_FUNNEL_RESULTS_SET_ID,
+  UPSCALE_UPLOAD_CATEGORY_ID,
+} from 'constants/gallery';
 
 /**
  * Миграции по порядку: номер версии = индекс + 1, текущая версия хранится в PRAGMA user_version.
@@ -275,6 +280,34 @@ const MIGRATIONS: readonly string[] = [
   `,
   `
   ALTER TABLE logo_runs ADD COLUMN kind TEXT NOT NULL DEFAULT 'logo' CHECK (kind IN ('logo', 'svg'));
+  `,
+  `
+  ALTER TABLE photo_sets ADD COLUMN is_upscale_upload INTEGER NOT NULL DEFAULT 0
+    CHECK (is_upscale_upload IN (0, 1));
+  `,
+  `
+  INSERT INTO gallery_categories (id, name, name_key, created_at)
+    VALUES ('${UPSCALE_UPLOAD_CATEGORY_ID}', 'Апскейл', '.upscale-uploads', unixepoch() * 1000);
+
+  UPDATE gallery_categories SET name_key = '.legacy-upscale-uploads'
+    WHERE name_key = 'апскейл'
+      AND EXISTS (SELECT 1 FROM photo_sets WHERE category_id = gallery_categories.id AND is_upscale_upload = 1)
+      AND NOT EXISTS (SELECT 1 FROM photo_sets WHERE category_id = gallery_categories.id AND is_upscale_upload = 0);
+
+  UPDATE photo_sets SET category_id = '${UPSCALE_UPLOAD_CATEGORY_ID}' WHERE is_upscale_upload = 1;
+  DELETE FROM gallery_categories WHERE name_key = '.legacy-upscale-uploads';
+  `,
+  `
+  INSERT INTO gallery_categories (id, name, name_key, created_at)
+    VALUES ('${CREATIVE_FUNNEL_RESULTS_CATEGORY_ID}', 'Креативная воронка', '.creative-funnel', unixepoch() * 1000);
+
+  INSERT INTO photo_sets (
+    id, section, category_id, wb_folder, name, name_key, owner_id, owner_login,
+    storage_prefix, storage_prefix_key, created_at
+  ) VALUES (
+    '${CREATIVE_FUNNEL_RESULTS_SET_ID}', 'product', '${CREATIVE_FUNNEL_RESULTS_CATEGORY_ID}', '',
+    'Результаты', 'результаты', 'system', 'system', 'creative-funnel', 'creative-funnel', unixepoch() * 1000
+  );
   `,
 ];
 

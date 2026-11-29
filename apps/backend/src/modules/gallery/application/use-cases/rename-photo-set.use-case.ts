@@ -8,7 +8,10 @@ import {
   PHOTO_SETS_REPOSITORY_PORT,
   type IPhotoSetsRepositoryPort,
 } from '~/modules/gallery/application/ports/photo-sets-repository.port';
-import { canManageGallery } from '~/modules/gallery/domain/rules/photo-set-access.rule';
+import {
+  canManageGallery,
+  isLibraryPhotoSet,
+} from '~/modules/gallery/domain/rules/photo-set-access.rule';
 
 export interface RenamedPhotoSetType {
   /** Прежнее название — для журнала. */
@@ -36,7 +39,7 @@ export class RenamePhotoSetUseCase {
     user: AuthUserType,
   ): Promise<RenamedPhotoSetType> {
     const set = await this.photoSets.findById(id);
-    if (!set) throw new NotFoundException(GALLERY_MESSAGES.setNotFound);
+    if (!set || !isLibraryPhotoSet(set)) throw new NotFoundException(GALLERY_MESSAGES.setNotFound);
     if (!canManageGallery(user)) throw new ForbiddenException(GALLERY_MESSAGES.notManager);
 
     const renamed = await this.photoSets.rename(id, name);

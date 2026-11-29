@@ -97,8 +97,9 @@ export const funnelGenerationSchema = z.object({
     .min(1, 'Введите промпты, разделённые пустой строкой')
     .max(PROMPT_MAX_LENGTH, `Промпты — не длиннее ${PROMPT_MAX_LENGTH} символов`)
     .meta({ title: 'Промпты, разделённые пустой строкой' }),
-  setId: photoSetIdSchema('Выберите набор для результатов').meta({
-    title: 'Набор, в results/ которого лягут результаты',
+  setId: photoSetIdSchema('Некорректный ID набора').optional().meta({
+    title: 'Набор для результатов (для совместимости)',
+    description: 'При отсутствии ID результаты доступны в ленте и истории креативной воронки',
   }),
   image1PhotoId: galleryImageSchema('Изображение 1 из галереи'),
   image2PhotoId: galleryImageSchema('Изображение 2 из галереи'),
@@ -312,6 +313,7 @@ export const generationJobSchema = generationJobSummarySchema.extend({
 
 export const generationJobsQuerySchema = paginationQuerySchema.extend({
   workflow: generationWorkflowSchema.optional().meta({ title: 'Только этот сценарий' }),
+  excludeWorkflow: generationWorkflowSchema.optional().meta({ title: 'Исключить сценарий' }),
   status: generationJobStatusSchema.optional().meta({ title: 'Только с этим статусом' }),
   mine: z.stringbool().optional().meta({ title: 'Только свои' }),
 });

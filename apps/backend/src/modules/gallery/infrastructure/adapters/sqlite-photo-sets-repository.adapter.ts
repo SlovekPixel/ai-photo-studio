@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { StatementSync } from 'node:sqlite';
 import { Injectable } from '@nestjs/common';
-import { GALLERY_SECTIONS, WB_FOLDERS } from 'constants/gallery';
+import { CREATIVE_FUNNEL_RESULTS_SET_ID, GALLERY_SECTIONS, WB_FOLDERS } from 'constants/gallery';
 import { IMAGE_MIME_TYPES } from 'constants/images';
 import { z } from 'zod';
 import { SqliteDatabase } from '~/core/database/infrastructure/sqlite-database';
@@ -20,10 +20,11 @@ import type {
   PhotoRecordType,
   PhotoSetRecordType,
 } from '~/modules/gallery/domain/types/photo-set.type';
-import type { GalleryPhotoSourceType } from '~/modules/gallery/domain/types/result-run.type';
+import type { PickedGalleryPhotoSourceType } from '~/modules/gallery/domain/types/result-run.type';
 
 const photoSetRowSchema = z.object({
   id: z.string(),
+  is_upscale_upload: z.union([z.literal(0), z.literal(1)]),
   section: z.enum(GALLERY_SECTIONS),
   category_id: z.string(),
   category_name: z.string(),
@@ -61,6 +62,7 @@ const toPhotoSet = (row: unknown): PhotoSetRecordType => {
 
   return {
     id: set.id,
+    ...(set.is_upscale_upload ? { isUpscaleUpload: true } : {}),
     section: set.section,
     categoryId: set.category_id,
     categoryName: set.category_name,
@@ -98,6 +100,7 @@ const SELECT_SETS_WITH_TOTALS = `
   SELECT s.*, c.name AS category_name, count(p.id) AS photos_count,
     coalesce(sum(p.size), 0) AS total_bytes,
     (SELECT count(*) FROM result_runs r WHERE r.set_id = s.id
+       AND r.workflow <> 'seedvr2-upscale'
        AND EXISTS (SELECT 1 FROM result_files f WHERE f.run_id = r.id AND f.kind = 'result')) AS runs_count
   FROM photo_sets s
   JOIN gallery_categories c ON c.id = s.category_id
@@ -131,7 +134,9 @@ export class SqlitePhotoSetsRepositoryAdapter implements IPhotoSetsRepositoryPor
 
   constructor(private readonly database: SqliteDatabase) {
     this.selectAllStatement = database.prepare(
-      `${SELECT_SETS_WITH_TOTALS} GROUP BY s.id ORDER BY s.name_key`,
+      `${SELECT_SETS_WITH_TOTALS}
+        WHERE s.is_upscale_upload = 0 AND s.id <> '${CREATIVE_FUNNEL_RESULTS_SET_ID}'
+        GROUP BY s.id ORDER BY s.name_key`,
     );
     this.selectByIdStatement = database.prepare(
       `${SELECT_SETS_WITH_TOTALS} WHERE s.id = :id GROUP BY s.id`,
@@ -150,9 +155,9 @@ export class SqlitePhotoSetsRepositoryAdapter implements IPhotoSetsRepositoryPor
     // занятые название и папка проверяются в той же транзакции: решение принимает use-case
     this.insertSetStatement = database.prepare(`
       INSERT INTO photo_sets (id, section, category_id, wb_folder, name, name_key,
-        owner_id, owner_login, storage_prefix, storage_prefix_key, created_at)
+        owner_id, owner_login, storage_prefix, storage_prefix_key, created_at, is_upscale_upload)
       VALUES (:id, :section, :categoryId, :wbFolder, :name, :nameKey,
-        :ownerId, :ownerLogin, :storagePrefix, :prefixKey, :createdAt)
+        :ownerId, :ownerLogin, :storagePrefix, :prefixKey, :createdAt, :isUpscaleUpload)
     `);
     this.renameSetStatement = database.prepare(
       'UPDATE photo_sets SET name = :name, name_key = :nameKey WHERE id = :id',
@@ -205,6 +210,7 @@ export class SqlitePhotoSetsRepositoryAdapter implements IPhotoSetsRepositoryPor
     ownerId,
     ownerLogin,
     storagePrefix,
+    isUpscaleUpload,
   }: NewPhotoSetType): Promise<CreatePhotoSetResultType> {
     return this.database.transaction((): CreatePhotoSetResultType => {
       const location = { section, categoryId, wbFolder: wbFolder ?? '' };
@@ -227,6 +233,7 @@ export class SqlitePhotoSetsRepositoryAdapter implements IPhotoSetsRepositoryPor
         ownerLogin,
         storagePrefix,
         prefixKey,
+        isUpscaleUpload: isUpscaleUpload ? 1 : 0,
         createdAt: Date.now(),
       });
 
@@ -272,7 +279,9 @@ export class SqlitePhotoSetsRepositoryAdapter implements IPhotoSetsRepositoryPor
     return toPhotoOrNull(this.selectPhotoByIdStatement.get({ id: photoId }));
   }
 
-  async findPhotoSourcesByIds(photoIds: readonly string[]): Promise<GalleryPhotoSourceType[]> {
+  async findPhotoSourcesByIds(
+    photoIds: readonly string[],
+  ): Promise<PickedGalleryPhotoSourceType[]> {
     return this.selectPhotoSourcesByIdsStatement
       .all({ ids: JSON.stringify(photoIds) })
       .map((row) => {
@@ -284,6 +293,7 @@ export class SqlitePhotoSetsRepositoryAdapter implements IPhotoSetsRepositoryPor
           storageKey: photo.storage_key,
           mimeType: photo.mime_type,
           setId: photo.set_id,
+          section: photo.section,
           setName: toPhotoSetLabel({
             section: photo.section,
             wbFolder: photo.wb_folder || null,

@@ -2,24 +2,28 @@ import type { FormInstance } from 'antd';
 import type { GenerationDraftType } from '~/helpers/generationDraft';
 
 /** Фото, отправленные из галереи, → начальные значения полей формы сценария. */
-export const draftValues = (draft: GenerationDraftType | null): Record<string, unknown> => {
-  if (!draft) return {};
-
+export const draftValues = (draft: GenerationDraftType): Record<string, unknown> => {
   const photoIds = draft.photos.map(({ id }) => id);
   const mixed = draft.photos.some(({ setId }) => setId !== draft.setId);
 
   switch (draft.slot) {
     case 'set':
-      return { setId: draft.setId, [mixed ? 'sourcePhotoIds' : 'photoIds']: photoIds };
+      return {
+        setId: draft.setId,
+        photoIds: mixed ? undefined : photoIds,
+        sourcePhotoIds: mixed ? photoIds : undefined,
+      };
     case 'firstSet':
       return {
         firstSetId: draft.setId,
-        [mixed ? 'firstSourcePhotoIds' : 'firstPhotoIds']: photoIds,
+        firstPhotoIds: mixed ? undefined : photoIds,
+        firstSourcePhotoIds: mixed ? photoIds : undefined,
       };
     case 'secondSet':
       return {
         secondSetId: draft.setId,
-        [mixed ? 'secondSourcePhotoIds' : 'secondPhotoIds']: photoIds,
+        secondPhotoIds: mixed ? undefined : photoIds,
+        secondSourcePhotoIds: mixed ? photoIds : undefined,
       };
     case 'baseImage':
       return { baseImage: draft.photos[0] };
@@ -34,8 +38,12 @@ export const PICKED_PHOTOS_FIELDS = {
   secondSetId: { scoped: 'secondPhotoIds', mixed: 'secondSourcePhotoIds' },
 } as const;
 
-/** Сменили набор — отбор фото прежнего к нему не относится: генерация возьмёт весь новый набор. */
 export const resetPickedPhotos = (form: FormInstance, changed: Record<string, unknown>) => {
-  for (const [setField, { scoped }] of Object.entries(PICKED_PHOTOS_FIELDS))
-    if (setField in changed) form.setFieldValue(scoped, undefined);
+  for (const [setField, { scoped, mixed }] of Object.entries(PICKED_PHOTOS_FIELDS)) {
+    if (setField in changed) {
+      form.setFieldValue(scoped, undefined);
+      if (!changed[setField]) form.setFieldValue(mixed, undefined);
+    }
+    if (mixed in changed && !changed[mixed]) form.setFieldValue(setField, undefined);
+  }
 };

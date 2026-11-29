@@ -106,6 +106,7 @@ const ACTIVE_STATUSES_SQL = "('queued', 'running', 'stopping')";
 // каждый фильтр отключается, если параметр NULL
 const WHERE_FILTERS = `
   WHERE (:workflow IS NULL OR workflow = :workflow)
+    AND (:excludeWorkflow IS NULL OR workflow <> :excludeWorkflow)
     AND (:status IS NULL OR status = :status)
     AND (:ownerId IS NULL OR owner_id = :ownerId)
 `;
@@ -273,11 +274,13 @@ export class SqliteGenerationJobsStoreAdapter implements IGenerationJobsStorePor
     page,
     pageSize,
     workflow,
+    excludeWorkflow,
     status,
     ownerId,
   }: GenerationJobsFilterType): Promise<GenerationJobsPageRecordType> {
     const filters = {
       workflow: workflow ?? null,
+      excludeWorkflow: excludeWorkflow ?? null,
       status: status ?? null,
       ownerId: ownerId ?? null,
     };

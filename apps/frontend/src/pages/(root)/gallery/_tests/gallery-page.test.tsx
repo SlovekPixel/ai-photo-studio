@@ -10,7 +10,6 @@ import type {
   ResultRunType,
 } from 'types/gallery';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GenerationDraftStateType } from '~/helpers/generationDraft';
 import { YANDEX_DISK_STATUS_CACHE_KEY } from '~/hooks/useYandexDiskStatus';
 import { useAuthStore } from '~/pages/(auth)/_store';
 import * as diskApi from '~/stores/diskUploadsApi';
@@ -18,6 +17,8 @@ import { useDiskUploadsStore } from '~/stores/diskUploadsStore';
 import { useStorageUsageStore } from '~/stores/storageUsageStore';
 import { diskUpload } from '~/test-utils/diskUpload';
 import { createSession, renderApp } from '~/test-utils/renderApp';
+import * as generationsApi from '../../generations/_api';
+import { getWorkflowDraft } from '../../generations/_helpers/workflowDrafts';
 import * as galleryApi from '../_api';
 
 vi.mock('../_api', () => ({
@@ -39,12 +40,15 @@ vi.mock('../_api', () => ({
 }));
 
 // страница генерации, куда уходят выбранные фото, своих запросов не дождётся — тесту они не нужны
-vi.mock('../../generations/_api', () => ({
+vi.mock('../../generations/_api', async (importOriginal) => ({
+  ...(await importOriginal<typeof generationsApi>()),
   getPhotoSets: vi.fn(() => new Promise(() => {})),
   getGenerationsStatus: vi.fn(() => new Promise(() => {})),
   getGenerationJobs: vi.fn(() => new Promise(() => {})),
+  createResultsArchiveTicket: vi.fn(),
   getFileBlob: vi.fn(() => new Promise(() => {})),
   createRunArchiveTicket: vi.fn(),
+  startFunnelAdaptive: vi.fn(() => new Promise(() => {})),
 }));
 
 // своя сверка шкалы в шапке не отвечает: её число приходит из ответов галереи
@@ -581,18 +585,10 @@ describe('Библиотека', () => {
       await user.click(screen.getByRole('button', { name: 'Перейти' }));
 
       await waitFor(() => expect(router.state.location.pathname).toBe('/generations/nbp-funnel'));
-      expect(router.state.location.state).toEqual({
-        generationDraft: {
-          workflow: 'nbp-funnel',
-          slot: 'images',
-          setId: article.id,
-          // в порядке набора, а не выбора
-          photos: [
-            { id: '1.jpg-id', name: '1.jpg', setId: article.id },
-            { id: '3.jpg-id', name: '3.jpg', setId: article.id },
-          ],
-        },
-      } satisfies GenerationDraftStateType);
+      expect(getWorkflowDraft('nbp-funnel')).toMatchObject({
+        image1: { id: '1.jpg-id', name: '1.jpg', setId: article.id },
+        image2: { id: '3.jpg-id', name: '3.jpg', setId: article.id },
+      });
     });
 
     it('Должен собирать фото из нескольких папок и показывать количество по подкатегориям', async () => {
@@ -632,17 +628,74 @@ describe('Библиотека', () => {
       await user.click(await screen.findByRole('button', { name: 'Перейти' }));
 
       await waitFor(() => expect(router.state.location.pathname).toBe('/generations/nbp-covers'));
-      expect(router.state.location.state).toEqual({
-        generationDraft: {
-          workflow: 'nbp-covers',
-          slot: 'set',
-          setId: otherArticle.id,
-          photos: [
-            { id: files[1]!.id, name: files[1]!.name, setId: otherArticle.id },
-            { id: files[2]!.id, name: files[2]!.name, setId: polo.id },
-          ],
-        },
-      } satisfies GenerationDraftStateType);
+      expect(getWorkflowDraft('nbp-covers')).toMatchObject({
+        setId: otherArticle.id,
+        sourcePhotoIds: [files[1]!.id, files[2]!.id],
+      });
+    });
+
+    it('Должен разделять исходники и отправлять две независимые подборки в адаптив', async () => {
+      const secondArticle = photoSet('PK-020');
+      const secondFunnel = photoSet('Осень', { ...funnel, id: 'wb-autumn', name: 'Осень' });
+      const sets = [article, secondArticle, funnel, secondFunnel];
+      const files = ['product-1.jpg', 'product-2.jpg', 'wb-1.jpg', 'wb-2.jpg'].map(photo);
+      vi.mocked(galleryApi.getPhotoSets).mockResolvedValue(listOf(sets));
+      vi.mocked(galleryApi.getPhotoSet).mockImplementation(async (id) => {
+        const index = sets.findIndex((set) => set.id === id);
+        return details(sets[index]!, [files[index]!]);
+      });
+      const { router, user } = await renderGallery(`/gallery?set=${article.id}`);
+      const checkbox = (name: string) =>
+        folderView().findByRole('checkbox', { name: `Выбрать «${name}»` });
+      const summary = () => within(screen.getByRole('region', { name: 'Подборка для генерации' }));
+      const send = async (slot: 'Набор 1' | 'Набор 2') => {
+        await user.click(summary().getByRole('button', { name: 'Отправить в генерацию' }));
+        await user.click(screen.getByLabelText('Сценарий'));
+        await user.click(await screen.findByTitle('Адаптив воронки (GPT)'));
+        await user.click(await screen.findByRole('radio', { name: slot }));
+        await user.click(screen.getByRole('button', { name: 'Перейти' }));
+        await screen.findByRole('heading', { name: 'Адаптив воронки' });
+      };
+
+      await user.click(await checkbox('product-1.jpg'));
+      await act(() => router.navigate(`/gallery?set=${secondArticle.id}`));
+      await user.click(await checkbox('product-2.jpg'));
+      await send('Набор 1');
+      await user.type(screen.getByLabelText('Промпт'), 'Текст адаптива');
+
+      await act(() => router.navigate(`/gallery?set=${funnel.id}`));
+      const wbPhoto = await checkbox('wb-1.jpg');
+      await user.click(wbPhoto);
+      expect(wbPhoto).not.toBeChecked();
+      await user.click(folderView().getByRole('checkbox', { name: 'Выбрать все' }));
+      expect(wbPhoto).not.toBeChecked();
+      expect(await screen.findByText(/Нельзя смешивать фото из разных разделов/)).toBeVisible();
+      expect(summary().getByText('Выбрано фото: 2')).toBeVisible();
+      expect(summary().getByText('Выбрано фото: 0')).toBeVisible();
+
+      await user.click(summary().getByRole('button', { name: 'Очистить подборку' }));
+      await user.click(wbPhoto);
+      await act(() => router.navigate(`/gallery?set=${secondFunnel.id}`));
+      await user.click(await checkbox('wb-2.jpg'));
+      await send('Набор 2');
+
+      expect(await screen.findAllByText('Фото из разных папок: 2')).toHaveLength(2);
+      expect(screen.getByLabelText('Промпт')).toHaveValue('Текст адаптива');
+      expect(getWorkflowDraft('gpt-funnel-adaptive')).toMatchObject({
+        firstSourcePhotoIds: [files[0]!.id, files[1]!.id],
+        secondSourcePhotoIds: [files[2]!.id, files[3]!.id],
+      });
+      await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
+      await waitFor(() =>
+        expect(generationsApi.startFunnelAdaptive).toHaveBeenCalledWith(
+          'gpt-funnel-adaptive',
+          expect.objectContaining({
+            firstSourcePhotoIds: [files[0]!.id, files[1]!.id],
+            secondSourcePhotoIds: [files[2]!.id, files[3]!.id],
+            prompt: 'Текст адаптива',
+          }),
+        ),
+      );
     });
 
     it('Должен принимать общий выбор из другой вкладки, сохраняя его при локальном выборе', async () => {
@@ -779,33 +832,56 @@ describe('Библиотека', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('Должен скачивать выбранные результаты одним архивом', async () => {
+    it('Должен скачивать четыре результата отдельными файлами, а пять архивом', async () => {
       const run = resultRun('run-id');
       vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(
         details(article, [photo('1.jpg')], [run]),
       );
       vi.mocked(galleryApi.getResultRun).mockResolvedValue({
         ...run,
-        files: [photo('a.png'), photo('b.png')],
+        files: ['a.png', 'b.png', 'c.png', 'd.png', 'e.png'].map(photo),
       });
       vi.mocked(galleryApi.createRunArchiveTicket).mockResolvedValue({
         ticket: 'ticket-1',
         expiresAt: '2026-11-01T14:06:07.000Z',
       });
-      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      const clicked: string[] = [];
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+        this: HTMLAnchorElement,
+      ) {
+        clicked.push(this.download || this.getAttribute('href')!);
+      });
 
       try {
         const { user } = await renderGallery(`/gallery?set=${article.id}&run=${run.id}`);
 
-        await user.click(await folderView().findByRole('checkbox', { name: 'Выбрать «b.png»' }));
+        for (const name of ['a.png', 'b.png', 'c.png', 'd.png']) {
+          await user.click(
+            await folderView().findByRole('checkbox', { name: `Выбрать «${name}»` }),
+          );
+        }
+        await user.click(folderView().getByRole('button', { name: /^download Скачать$/ }));
+
+        await waitFor(() => expect(clicked).toEqual(['a.png', 'b.png', 'c.png', 'd.png']));
+        expect(galleryApi.createRunArchiveTicket).not.toHaveBeenCalled();
+
+        await user.click(folderView().getByRole('checkbox', { name: 'Выбрать «e.png»' }));
         await user.click(folderView().getByRole('button', { name: /^download Скачать$/ }));
 
         await waitFor(() =>
           expect(galleryApi.createRunArchiveTicket).toHaveBeenCalledWith(article.id, run.id, [
+            'a.png-id',
             'b.png-id',
+            'c.png-id',
+            'd.png-id',
+            'e.png-id',
           ]),
         );
-        await waitFor(() => expect(click).toHaveBeenCalledOnce());
+        await waitFor(() =>
+          expect(clicked.at(-1)).toBe(
+            `/api/photo-sets/${article.id}/runs/${run.id}/archive?ticket=ticket-1`,
+          ),
+        );
       } finally {
         click.mockRestore();
       }

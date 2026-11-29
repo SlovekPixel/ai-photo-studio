@@ -5,7 +5,8 @@ import { Button, Flex, Popconfirm, theme, Tooltip, Typography } from 'antd';
 import { GENERATION_WORKFLOW_TITLES } from 'constants/generations';
 import styled from 'styled-components';
 import { DiskUploadButton } from '~/components/yandex-disk/DiskUploadButton';
-import { jobTitleOf } from '../_helpers/jobResults';
+import type { DownloadablePhotoType } from '~/helpers/downloadSelectedPhotos';
+import { jobTitleOf, toResultPath } from '../_helpers/jobResults';
 import { type FeedTileType, promptOf, rerunBlockOf } from '../_helpers/resultsFeed';
 import { RerunTasksButton } from './RerunTasksButton';
 
@@ -15,7 +16,7 @@ interface ResultsToolbarProps {
   onClear: () => void;
   /** Перегенерировать выбранные задачи одной генерации с новым промптом. */
   onRerun: (tiles: FeedTileType[], prompt: string) => Promise<void>;
-  onDownload: (fileIds: string[]) => void;
+  onDownload: (photos: DownloadablePhotoType[]) => void;
   /** Удалить готовые результаты выбранных. Ошибка — исключением: выбор остаётся. */
   onDelete: (tiles: FeedTileType[]) => Promise<void>;
 }
@@ -80,7 +81,15 @@ export const ResultsToolbar = ({
         icon={<DownloadOutlined />}
         disabled={fileIds.length === 0}
         loading={downloading}
-        onClick={() => onDownload(fileIds)}
+        onClick={() =>
+          onDownload(
+            withFiles.map(({ fileId, item, job }) => ({
+              id: fileId!,
+              name: item.result!.name,
+              path: toResultPath(job, fileId!),
+            })),
+          )
+        }
       >
         Скачать
       </Button>

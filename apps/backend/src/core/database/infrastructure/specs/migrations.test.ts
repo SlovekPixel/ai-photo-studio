@@ -1,4 +1,9 @@
 import { DatabaseSync } from 'node:sqlite';
+import {
+  CREATIVE_FUNNEL_RESULTS_CATEGORY_ID,
+  CREATIVE_FUNNEL_RESULTS_SET_ID,
+  UPSCALE_UPLOAD_CATEGORY_ID,
+} from 'constants/gallery';
 import { describe, expect, it } from 'vitest';
 import { runMigrations } from '~/core/database/infrastructure/migrations';
 
@@ -8,6 +13,7 @@ const BEFORE_RUN_OWNER_ID = 5;
 const BEFORE_SET_RENAME = 7;
 /** Версия схемы до дерева галереи: наборы — плоским списком. */
 const BEFORE_GALLERY_TREE = 8;
+const BEFORE_HIDDEN_UPSCALE_UPLOADS = 17;
 
 describe('Миграции', () => {
   it('Должен заполнять автора у папок результатов, созданных до появления owner_id', () => {
@@ -76,12 +82,58 @@ describe('Миграции', () => {
 
     runMigrations(db);
 
-    for (const table of ['photo_sets', 'photos', 'result_runs', 'result_files'])
-      expect(db.prepare(`SELECT count(*) AS total FROM ${table}`).get()).toEqual({ total: 0 });
-    expect(db.prepare('SELECT name FROM gallery_categories ORDER BY name_key').all()).toEqual([
-      { name: 'Водолазки' },
-      { name: 'Джинсы' },
-      { name: 'Поло' },
+    expect(db.prepare('SELECT id FROM photo_sets').all()).toEqual([
+      { id: CREATIVE_FUNNEL_RESULTS_SET_ID },
     ]);
+    for (const table of ['photos', 'result_runs', 'result_files'])
+      expect(db.prepare(`SELECT count(*) AS total FROM ${table}`).get()).toEqual({ total: 0 });
+    expect(
+      db
+        .prepare('SELECT name FROM gallery_categories WHERE id NOT IN (?, ?) ORDER BY name_key')
+        .all(UPSCALE_UPLOAD_CATEGORY_ID, CREATIVE_FUNNEL_RESULTS_CATEGORY_ID),
+    ).toEqual([{ name: 'Водолазки' }, { name: 'Джинсы' }, { name: 'Поло' }]);
+  });
+
+  it('Должен скрывать старую папку апскейла и сохранять ссылки на исходники и результаты', () => {
+    const db = new DatabaseSync(':memory:');
+    runMigrations(db, BEFORE_HIDDEN_UPSCALE_UPLOADS);
+    db.exec(`
+      INSERT INTO gallery_categories (id, name, name_key, created_at)
+      VALUES ('old-upscale', 'Апскейл', 'апскейл', 0);
+      INSERT INTO photo_sets (
+        id, name, name_key, section, category_id, wb_folder, owner_id, owner_login,
+        storage_prefix, storage_prefix_key, created_at, is_upscale_upload
+      ) VALUES (
+        'upload', 'Фото', 'фото', 'product', 'old-upscale', '', 'owner', 'maria',
+        'previous/Фото', 'previous/фото', 0, 1
+      );
+      INSERT INTO photos (id, set_id, name, name_key, storage_key, mime_type, size, created_at)
+      VALUES ('photo', 'upload', 'a.png', 'a.png', 'previous/Фото/a.png', 'image/png', 1, 0);
+      INSERT INTO result_runs (
+        id, set_id, folder, storage_prefix, workflow, owner_id, owner_login, created_at
+      ) VALUES (
+        'run', 'upload', 'run', 'previous/Фото/results/run', 'seedvr2-upscale', 'owner', 'maria', 0
+      );
+    `);
+
+    runMigrations(db);
+
+    expect(
+      db.prepare("SELECT id FROM gallery_categories WHERE id = 'old-upscale'").get(),
+    ).toBeUndefined();
+    expect(
+      db.prepare("SELECT category_id, storage_prefix FROM photo_sets WHERE id = 'upload'").get(),
+    ).toEqual({
+      category_id: UPSCALE_UPLOAD_CATEGORY_ID,
+      storage_prefix: 'previous/Фото',
+    });
+    expect(db.prepare('SELECT storage_key FROM photos').get()).toEqual({
+      storage_key: 'previous/Фото/a.png',
+    });
+    expect(db.prepare('SELECT set_id, storage_prefix FROM result_runs').get()).toEqual({
+      set_id: 'upload',
+      storage_prefix: 'previous/Фото/results/run',
+    });
+    db.close();
   });
 });

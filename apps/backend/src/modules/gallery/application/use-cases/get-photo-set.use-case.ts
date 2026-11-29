@@ -16,6 +16,8 @@ import {
   RESULT_RUNS_REPOSITORY_PORT,
 } from '~/modules/gallery/application/ports/result-runs-repository.port';
 
+import { isLibraryPhotoSet } from '~/modules/gallery/domain/rules/photo-set-access.rule';
+
 /** Набор со списком фото и генераций с результатами — для просмотра. Файлы отдаются отдельно. */
 @Injectable()
 export class GetPhotoSetUseCase {
@@ -33,12 +35,14 @@ export class GetPhotoSetUseCase {
       this.resultRuns.findBySet(id),
     ]);
 
-    if (!set) throw new NotFoundException(GALLERY_MESSAGES.setNotFound);
+    if (!set || !isLibraryPhotoSet(set)) throw new NotFoundException(GALLERY_MESSAGES.setNotFound);
 
     return {
       ...toPhotoSet(set, user),
       photos: photos.map(toPhoto),
-      runs: runs.map((run) => toResultRun(run, user)),
+      runs: runs
+        .filter(({ workflow }) => workflow !== 'seedvr2-upscale')
+        .map((run) => toResultRun(run, user)),
     };
   }
 }

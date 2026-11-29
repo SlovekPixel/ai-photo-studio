@@ -9,6 +9,7 @@ export type HistoryFiltersType = Pick<GenerationJobsQueryType, 'workflow' | 'sta
 const INITIAL_QUERY: GenerationJobsQueryType = {
   page: 1,
   pageSize: HISTORY_PAGE_SIZE_OPTIONS[0]!,
+  excludeWorkflow: 'seedvr2-upscale',
 };
 
 /** История генераций постранично: состояние запроса (страница, фильтры) и загрузка. */

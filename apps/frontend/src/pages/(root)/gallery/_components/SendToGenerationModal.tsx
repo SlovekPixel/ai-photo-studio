@@ -7,11 +7,11 @@ import {
 import {
   GENERATION_SLOTS,
   type GalleryPhotoRefType,
-  type GenerationDraftStateType,
   type GenerationSlotName,
   type GenerationSlotType,
 } from '~/helpers/generationDraft';
 import { useNavigate } from '~/router/router';
+import { applyGalleryPhotosToDraft } from '../../generations/_helpers/workflowDrafts';
 
 interface SendToGenerationModalProps {
   open: boolean;
@@ -40,7 +40,9 @@ export const SendToGenerationModal = ({ open, photos, onClose }: SendToGeneratio
   const workflow = Form.useWatch('workflow', form);
   const count = photos.length;
 
-  const workflowOptions = GENERATION_WORKFLOWS.map((value) => ({
+  const workflowOptions = GENERATION_WORKFLOWS.filter(
+    (value) => GENERATION_SLOTS[value].length > 0,
+  ).map((value) => ({
     value,
     label: GENERATION_WORKFLOW_TITLES[value],
     // столько фото не принимает ни одно поле сценария
@@ -59,16 +61,8 @@ export const SendToGenerationModal = ({ open, photos, onClose }: SendToGeneratio
     if (!first || !GENERATION_SLOTS[target].some((item) => item.slot === slot && fits(item, count)))
       return;
 
-    const state: GenerationDraftStateType = {
-      generationDraft: {
-        workflow: target,
-        slot,
-        setId: first.setId,
-        photos,
-      },
-    };
-
-    navigate(`/generations/${target}`, { state });
+    applyGalleryPhotosToDraft({ workflow: target, slot, setId: first.setId, photos });
+    navigate(`/generations/${target}`);
   };
 
   return (

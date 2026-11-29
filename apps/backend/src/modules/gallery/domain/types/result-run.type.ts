@@ -68,3 +68,8 @@ export type GalleryPhotoSourceType = PhotoSetSourcesType['photos'][number] & {
   setId: string;
   setName: string;
 };
+import type { GallerySectionName } from 'constants/gallery';
+
+export type PickedGalleryPhotoSourceType = GalleryPhotoSourceType & {
+  section: GallerySectionName;
+};

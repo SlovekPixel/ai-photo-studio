@@ -1,3 +1,4 @@
+import { CREATIVE_FUNNEL_RESULTS_SET_ID } from 'constants/gallery';
 import { describe, expect, it, vi } from 'vitest';
 import { createComfyError } from '~/modules/generations/application/errors/generations-errors';
 import type {
@@ -110,13 +111,12 @@ describe('Сценарии генерации', () => {
       expect(job.status).toBe('completed');
     });
 
-    it('Воронка: промпт на задачу, без второго изображения — первое напрямую, файлы funnel_NNNNN_', async () => {
+    it('Воронка: промпт на задачу, первое фото напрямую, результаты в автоматическом наборе', async () => {
       const kit = await createGenerationsKit();
-      kit.addSet(SET_IDS.photos, 'Воронки');
+      kit.addSet(CREATIVE_FUNNEL_RESULTS_SET_ID, 'Креативная воронка / Результаты');
 
       const job = await kit.run(MARIA, 'nbp-funnel', {
         prompts: 'один\n\nдва\n\nтри\n\nчетыре\n\nпять',
-        setId: SET_IDS.photos,
         firstImage: uploadedPng(),
       });
 
@@ -130,7 +130,10 @@ describe('Сценарии генерации', () => {
       expect(workflows.some((workflow) => workflow['794']?.inputs.prompt === 'четыре')).toBe(true);
       expect(job.items.map(({ label }) => label)).toEqual(['один', 'два', 'три', 'четыре', 'пять']);
       expect(savedNames(kit)).toEqual([1, 2, 3, 4, 5].map((n) => `funnel_0000${n}_.png`));
-      expect(job.resultsSet).toEqual({ id: SET_IDS.photos, name: 'Воронки' });
+      expect(job.resultsSet).toEqual({
+        id: CREATIVE_FUNNEL_RESULTS_SET_ID,
+        name: 'Креативная воронка / Результаты',
+      });
     });
 
     it('Кончились кредиты — генерация сразу останавливается, остальное не запускается', async () => {

@@ -1,6 +1,11 @@
 import { useRequest } from 'ahooks';
 import type { ResultRunArchiveTicketType } from 'types/gallery';
 import { PREFIX_URL } from '~/apiInstance';
+import {
+  type DownloadablePhotoType,
+  downloadSelectedPhotos,
+  type LoadDownloadPhotoType,
+} from '~/helpers/downloadSelectedPhotos';
 import { startDownload } from '~/helpers/startDownload';
 
 /** Пропуск на архив: fileIds — только эти результаты, без них — все. */
@@ -21,13 +26,16 @@ export const toRunArchiveUrl = (setId: string, runId: string, ticket: string): s
 export const toResultsArchiveUrl = (ticket: string): string =>
   `${PREFIX_URL}/results/archive?ticket=${encodeURIComponent(ticket)}`;
 
-/** Выбранные результаты любых генераций одним ZIP: у каждой генерации своя папка, из одной — как её архив. */
+/** Выбранные результаты из одной или нескольких генераций. */
 export const useResultsArchiveDownload = (
   createTicket: (fileIds: string[]) => Promise<ResultRunArchiveTicketType>,
+  loadFile: LoadDownloadPhotoType,
 ) => {
   const { run, loading } = useRequest(
-    async (fileIds: string[]) =>
-      startDownload(toResultsArchiveUrl((await createTicket(fileIds)).ticket)),
+    (photos: DownloadablePhotoType[]) =>
+      downloadSelectedPhotos(photos, loadFile, async (fileIds) => {
+        startDownload(toResultsArchiveUrl((await createTicket(fileIds)).ticket));
+      }),
     // текст ошибки уже показан глобальным toast из apiInstance
     { manual: true, onError: () => undefined },
   );
@@ -39,12 +47,19 @@ export const useResultsArchiveDownload = (
  * ZIP с результатами генерации — всеми или выбранными. Пропуск берётся обычным запросом — с access-токеном
  * и его обновлением, а сам архив браузер качает по ссылке: на гигабайтах он не копится в памяти страницы.
  */
-export const useRunArchiveDownload = (createTicket: CreateArchiveTicketType) => {
+export const useRunArchiveDownload = (
+  createTicket: CreateArchiveTicketType,
+  loadFile: LoadDownloadPhotoType,
+) => {
   const { run, loading } = useRequest(
-    async (setId: string, runId: string, fileIds?: string[]) => {
-      const { ticket } = await createTicket(setId, runId, fileIds);
+    async (setId: string, runId: string, photos?: DownloadablePhotoType[]) => {
+      const downloadArchive = async (fileIds?: string[]) => {
+        const { ticket } = await createTicket(setId, runId, fileIds);
+        startDownload(toRunArchiveUrl(setId, runId, ticket));
+      };
 
-      startDownload(toRunArchiveUrl(setId, runId, ticket));
+      if (photos) await downloadSelectedPhotos(photos, loadFile, downloadArchive);
+      else await downloadArchive();
     },
     {
       manual: true,

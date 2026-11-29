@@ -16,13 +16,14 @@ export class GetGenerationJobsUseCase {
   ) {}
 
   async execute(
-    { page, pageSize, workflow, status, mine }: GenerationJobsQueryType,
+    { page, pageSize, workflow, excludeWorkflow, status, mine }: GenerationJobsQueryType,
     user: AuthUserType,
   ): Promise<GenerationJobsPageType> {
     const { items, total } = await this.jobs.findPage({
       page,
       pageSize,
       workflow,
+      excludeWorkflow,
       status,
       ownerId: mine ? user.id : undefined,
     });

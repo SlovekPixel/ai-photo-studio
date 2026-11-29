@@ -11,6 +11,7 @@ import { ZIP_ARCHIVE_PORT } from '~/modules/gallery/application/ports/zip-archiv
 import { PhotoSetWriterService } from '~/modules/gallery/application/services/photo-set-writer.service';
 import { AttachRunInputsUseCase } from '~/modules/gallery/application/use-cases/attach-run-inputs.use-case';
 import { CreatePhotoSetUseCase } from '~/modules/gallery/application/use-cases/create-photo-set.use-case';
+import { CreateUpscaleUploadUseCase } from '~/modules/gallery/application/use-cases/create-upscale-upload.use-case';
 import { CreateResultRunArchiveTicketUseCase } from '~/modules/gallery/application/use-cases/create-result-run-archive-ticket.use-case';
 import { CreateResultRunUseCase } from '~/modules/gallery/application/use-cases/create-result-run.use-case';
 import { DeletePhotoSetUseCase } from '~/modules/gallery/application/use-cases/delete-photo-set.use-case';
@@ -60,6 +61,7 @@ import { ResultsArchiveController } from '~/modules/gallery/presentation/http/re
     GetPhotoSetsUseCase,
     GetStorageUsageUseCase,
     CreatePhotoSetUseCase,
+    CreateUpscaleUploadUseCase,
     GetPhotoSetUseCase,
     RenamePhotoSetUseCase,
     UploadPhotosUseCase,
@@ -97,6 +99,8 @@ import { ResultsArchiveController } from '~/modules/gallery/presentation/http/re
     GetPhotoSetSourcesUseCase,
     // изображение формы генерации можно взять из галереи вместо файла
     GetGalleryPhotoUseCase,
+    CreateUpscaleUploadUseCase,
+    UploadPhotosUseCase,
     CreateResultRunUseCase,
     AttachRunInputsUseCase,
     SaveResultFileUseCase,

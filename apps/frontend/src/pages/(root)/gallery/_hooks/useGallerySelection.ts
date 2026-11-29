@@ -1,11 +1,17 @@
 import { useMemoizedFn } from 'ahooks';
+import type { GallerySectionName } from 'constants/gallery';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { PhotoType } from 'types/gallery';
+import type { PhotoSetType, PhotoType } from 'types/gallery';
 import type { GalleryPhotoRefType } from '~/helpers/generationDraft';
 
-const EMPTY: readonly GalleryPhotoRefType[] = [];
+interface LibraryPhotoRefType extends GalleryPhotoRefType {
+  // У записей прежних версий раздел можно определить по папке.
+  section?: GallerySectionName;
+}
 
-const isPhotoRef = (value: unknown): value is GalleryPhotoRefType =>
+const EMPTY: readonly LibraryPhotoRefType[] = [];
+
+const isPhotoRef = (value: unknown): value is LibraryPhotoRefType =>
   typeof value === 'object' &&
   value !== null &&
   'id' in value &&
@@ -13,9 +19,10 @@ const isPhotoRef = (value: unknown): value is GalleryPhotoRefType =>
   'name' in value &&
   typeof value.name === 'string' &&
   'setId' in value &&
-  typeof value.setId === 'string';
+  typeof value.setId === 'string' &&
+  (!('section' in value) || value.section === 'product' || value.section === 'wb');
 
-const readSelection = (key: string): readonly GalleryPhotoRefType[] | undefined => {
+const readSelection = (key: string): readonly LibraryPhotoRefType[] | undefined => {
   try {
     const raw = localStorage.getItem(key);
     const value: unknown = raw ? JSON.parse(raw) : EMPTY;
@@ -27,9 +34,12 @@ const readSelection = (key: string): readonly GalleryPhotoRefType[] | undefined 
 
 export const useGallerySelection = (
   userId: string,
-  setId: string | null,
+  set: PhotoSetType | null,
   photos: readonly PhotoType[] | undefined,
+  setsById: ReadonlyMap<string, PhotoSetType>,
+  onSectionConflict: (section: GallerySectionName) => void,
 ) => {
+  const setId = set?.id ?? null;
   const key = `ai-photo-studio:library-selection:v1:${userId}`;
   const [all, setAll] = useState(() => readSelection(key) ?? EMPTY);
   const latest = useRef(all);
@@ -53,7 +63,7 @@ export const useGallerySelection = (
   }, [key]);
 
   const update = useMemoizedFn(
-    (change: (previous: readonly GalleryPhotoRefType[]) => readonly GalleryPhotoRefType[]) => {
+    (change: (previous: readonly LibraryPhotoRefType[]) => readonly LibraryPhotoRefType[]) => {
       const commit = () => {
         const previous =
           (storageWritable.current ? readSelection(key) : undefined) ?? latest.current;
@@ -82,18 +92,35 @@ export const useGallerySelection = (
   );
   const selected = useMemo(() => photos?.filter(({ id }) => ids.has(id)) ?? [], [photos, ids]);
 
+  const sectionOf = (photo: LibraryPhotoRefType) =>
+    setsById.get(photo.setId)?.section ?? photo.section;
+
   const updateFolder = (change: (selectedIds: Set<string>) => void) => {
-    if (!setId || !photos) return;
+    if (!set || !photos) return;
+    const { id: folderId, section } = set;
 
     update((previous) => {
-      const previousFolder = previous.filter((photo) => photo.setId === setId);
+      const previousFolder = previous.filter((photo) => photo.setId === folderId);
       const ids = new Set(previousFolder.map(({ id }) => id));
+      const previousCount = ids.size;
       change(ids);
-      const next = photos.flatMap(({ id, name }) => (ids.delete(id) ? [{ id, name, setId }] : []));
+      if (ids.size > previousCount) {
+        const conflictingSection = previous
+          .map(sectionOf)
+          .find((pickedSection) => pickedSection && pickedSection !== section);
+        if (conflictingSection) {
+          onSectionConflict(conflictingSection);
+          return previous;
+        }
+      }
+
+      const next: LibraryPhotoRefType[] = photos.flatMap(({ id, name }) =>
+        ids.delete(id) ? [{ id, name, setId: folderId, section }] : [],
+      );
       // Другая вкладка могла выбрать фото, которых ещё нет в списке открытой папки.
       for (const photo of previousFolder) if (ids.has(photo.id)) next.push(photo);
-      const index = previous.findIndex((photo) => photo.setId === setId);
-      const otherFolders = previous.filter((photo) => photo.setId !== setId);
+      const index = previous.findIndex((photo) => photo.setId === folderId);
+      const otherFolders = previous.filter((photo) => photo.setId !== folderId);
       return otherFolders.toSpliced(index === -1 ? otherFolders.length : index, 0, ...next);
     });
   };
@@ -134,6 +161,8 @@ export const useGallerySelection = (
     selectAll: () => updateFolder((picked) => photos?.forEach(({ id }) => picked.add(id))),
     clear: () => updateFolder((picked) => picked.clear()),
     clearAll: () => update(() => EMPTY),
+    clearSection: (section: GallerySectionName) =>
+      update((previous) => previous.filter((photo) => sectionOf(photo) !== section)),
     forgetPhotos,
     forgetSet: (folderId: string) =>
       update((previous) => previous.filter((photo) => photo.setId !== folderId)),
