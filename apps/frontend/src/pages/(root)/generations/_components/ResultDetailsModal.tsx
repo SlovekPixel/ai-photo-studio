@@ -3,7 +3,9 @@ import DownloadOutlined from '@ant-design/icons/es/icons/DownloadOutlined';
 import EyeInvisibleOutlined from '@ant-design/icons/es/icons/EyeInvisibleOutlined';
 import EyeOutlined from '@ant-design/icons/es/icons/EyeOutlined';
 import ExportOutlined from '@ant-design/icons/es/icons/ExportOutlined';
+import LeftOutlined from '@ant-design/icons/es/icons/LeftOutlined';
 import RedoOutlined from '@ant-design/icons/es/icons/RedoOutlined';
+import RightOutlined from '@ant-design/icons/es/icons/RightOutlined';
 import { useRequest } from 'ahooks';
 import { App, Button, Flex, Input, Modal, Spin, Tooltip, Typography } from 'antd';
 import {
@@ -12,22 +14,30 @@ import {
   GENERATION_WORKFLOW_TITLES,
   PROMPT_MAX_LENGTH,
 } from 'constants/generations';
-import { type ReactNode, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useCallback, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { LazyPhoto } from '~/components/photos/LazyPhoto';
 import { saveBlob } from '~/helpers/saveBlob';
 import { Link } from '~/router/router';
 import { getFileBlob } from '../_api';
-import { jobTitleOf, toResultPath, toSourcePath } from '../_helpers/jobResults';
+import {
+  jobTitleOf,
+  toResultPath,
+  toSourcePath,
+  upscaleResultLocation,
+} from '../_helpers/jobResults';
 import { loadFileQuietly } from '../_helpers/loadFileQuietly';
 import { type FeedTileType, promptOf, rerunBlockOf } from '../_helpers/resultsFeed';
 
 interface ResultDetailsModalProps {
   /** Чья задача открыта; null — окно закрыто. */
   tile: FeedTileType | null;
+  tiles: readonly FeedTileType[];
+  onNavigate: (tile: FeedTileType) => void;
   onClose: () => void;
   /** Перегенерировать эту задачу с промптом из окна. Ошибка — исключением: окно остаётся. */
-  onRerun: (tile: FeedTileType, prompt: string) => Promise<void>;
+  onRerun?: (tile: FeedTileType, prompt: string) => Promise<void>;
+  showJobLink?: boolean;
 }
 
 // вход и результат одной строкой — каждое фото целиком, вместе с промптом и кнопками окно влезает в экран
@@ -85,19 +95,25 @@ const NoResult = ({ tile }: { tile: FeedTileType }) => {
 const Details = ({
   tile,
   onRerun,
+  showJobLink,
 }: {
   tile: FeedTileType;
   onRerun: ResultDetailsModalProps['onRerun'];
+  showJobLink: boolean;
 }) => {
   const { message } = App.useApp();
   const { job, item, index, fileId } = tile;
+  const jobLink =
+    job.workflow === 'seedvr2-upscale'
+      ? { to: upscaleResultLocation(job.id) }
+      : { to: '/generations/history/:id' as const, params: { id: job.id } };
   const hasPrompt = GENERATION_PROMPT_WORKFLOWS.includes(job.workflow);
   const [prompt, setPrompt] = useState(promptOf(tile));
   // промпт длинный — по умолчанию скрыт, чтобы окно было про фото; скопировать можно и скрытый
   const [promptHidden, setPromptHidden] = useState(true);
   const block = rerunBlockOf([tile]) ?? (prompt.trim() ? null : 'Введите промпт');
 
-  const rerun = useRequest(() => onRerun(tile, prompt.trim()), {
+  const rerun = useRequest(async () => onRerun?.(tile, prompt.trim()), {
     manual: true,
     // текст ошибки уже показан глобальным toast из apiInstance
     onError: () => undefined,
@@ -117,7 +133,7 @@ const Details = ({
 
   return (
     <Flex vertical gap="middle">
-      <Typography.Text type="secondary">
+      <Typography.Text type="secondary" aria-live="polite">
         {GENERATION_WORKFLOW_TITLES[job.workflow]} · задача {index + 1}: {item.label}
       </Typography.Text>
 
@@ -189,7 +205,7 @@ const Details = ({
       ) : null}
 
       <Flex vertical gap="small">
-        {hasPrompt ? (
+        {hasPrompt && onRerun ? (
           <Tooltip title={block}>
             <Button
               type="primary"
@@ -213,11 +229,13 @@ const Details = ({
           >
             Скачать фото
           </Button>
-          <Link to="/generations/history/:id" params={{ id: job.id }} style={{ flex: 1 }}>
-            <Button block icon={<ExportOutlined />}>
-              Открыть генерацию
-            </Button>
-          </Link>
+          {showJobLink ? (
+            <Link {...jobLink} style={{ flex: 1 }}>
+              <Button block icon={<ExportOutlined />}>
+                Открыть генерацию
+              </Button>
+            </Link>
+          ) : null}
         </Flex>
       </Flex>
     </Flex>
@@ -228,15 +246,89 @@ const Details = ({
  * Одна задача ленты поверх страницы: вход, промпт и результат. Промпт можно скопировать, скрыть или
  * поправить и отправить задачу на перегенерацию; результат — скачать; генерацию — открыть в истории.
  */
-export const ResultDetailsModal = ({ tile, onClose, onRerun }: ResultDetailsModalProps) => (
-  <Modal
-    title={tile ? jobTitleOf(tile.job) : null}
-    open={tile !== null}
-    footer={null}
-    width="min(1100px, 96vw)"
-    onCancel={onClose}
-    destroyOnHidden
-  >
-    {tile ? <Details key={tile.id} tile={tile} onRerun={onRerun} /> : null}
-  </Modal>
-);
+export const ResultDetailsModal = ({
+  tile,
+  tiles,
+  onNavigate,
+  onClose,
+  onRerun,
+  showJobLink = true,
+}: ResultDetailsModalProps) => {
+  const navigationRef = useRef<HTMLDivElement>(null);
+  const setNavigationRef = useCallback((element: HTMLDivElement | null) => {
+    navigationRef.current = element;
+    element?.focus({ preventScroll: true });
+  }, []);
+  const index = tile ? tiles.findIndex(({ id }) => id === tile.id) : -1;
+  const previous =
+    index < 0
+      ? undefined
+      : tiles.findLast((candidate, position) => position < index && candidate.kind === 'result');
+  const next =
+    index < 0
+      ? undefined
+      : tiles.find((candidate, position) => position > index && candidate.kind === 'result');
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const target = event.target as HTMLElement;
+    if (
+      !event.currentTarget.contains(target) ||
+      target.closest('input, textarea, select, [contenteditable]')
+    )
+      return;
+    const destination =
+      event.key === 'ArrowLeft' ? previous : event.key === 'ArrowRight' ? next : undefined;
+    if (!destination) return;
+    event.preventDefault();
+    onNavigate(destination);
+  };
+
+  return (
+    <Modal
+      title={tile ? jobTitleOf(tile.job) : null}
+      open={tile !== null}
+      footer={null}
+      width="min(1100px, 96vw)"
+      onCancel={onClose}
+      wrapProps={{ onKeyDown: handleKeyDown }}
+      destroyOnHidden
+    >
+      {tile ? (
+        <Flex vertical gap="middle">
+          {previous || next ? (
+            <Flex
+              ref={setNavigationRef}
+              tabIndex={-1}
+              gap="small"
+              role="group"
+              aria-label="Навигация по фото"
+            >
+              <Button
+                icon={<LeftOutlined aria-hidden />}
+                aria-label="Предыдущее фото"
+                disabled={!previous}
+                onClick={() => {
+                  if (!previous) return;
+                  navigationRef.current?.focus();
+                  onNavigate(previous);
+                }}
+              />
+              <Button
+                icon={<RightOutlined aria-hidden />}
+                aria-label="Следующее фото"
+                disabled={!next}
+                onClick={() => {
+                  if (!next) return;
+                  navigationRef.current?.focus();
+                  onNavigate(next);
+                }}
+              />
+            </Flex>
+          ) : null}
+          <Details key={tile.id} tile={tile} onRerun={onRerun} showJobLink={showJobLink} />
+        </Flex>
+      ) : null}
+    </Modal>
+  );
+};

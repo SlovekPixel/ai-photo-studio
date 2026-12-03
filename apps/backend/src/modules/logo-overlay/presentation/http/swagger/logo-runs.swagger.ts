@@ -8,7 +8,11 @@ import {
   ApiOperation,
   ApiProduces,
 } from '@nestjs/swagger';
-import { LOGO_PHOTO_MAX_SIZE_MB, LOGO_RUN_MAX_PHOTOS } from 'constants/logo-overlay';
+import {
+  LOGO_PHOTO_MAX_SIZE_MB,
+  LOGO_PHOTO_MIN_RESOLUTION,
+  LOGO_RUN_MAX_PHOTOS,
+} from 'constants/logo-overlay';
 import { ZIP_MIME_TYPE } from '~/modules/gallery/application/constants/result-archive';
 import {
   LOGO_PHOTOS_FIELD,
@@ -87,6 +91,7 @@ export const AddLogoPhotosSwagger = () =>
       summary: 'Часть фото — сразу под логотип',
       description:
         `До 20 файлов по ${LOGO_PHOTO_MAX_SIZE_MB} МБ и 64 МБ за запрос, в запуске — до ${LOGO_RUN_MAX_PHOTOS} фото. ` +
+        `Минимальное разрешение фото — ${LOGO_PHOTO_MIN_RESOLUTION}. ` +
         'Каждое фото получает логотип и ложится в logo-overlays/<запуск>/ уже с ним; исходник не хранится ' +
         'нигде. Формат — как у исходника. Повтор имени — с номером: a_2.png.',
     }),

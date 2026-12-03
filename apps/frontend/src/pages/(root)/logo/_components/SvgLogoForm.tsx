@@ -9,13 +9,11 @@ import { type ChangeEvent, useRef, useState } from 'react';
 import type { RejectedPhotoType } from 'types/gallery';
 import { useBlobUrl } from '~/hooks/useBlobUrl';
 import type { SvgRunInputType } from '../_api';
-import {
-  describeLogoSelection,
-  logoSelectionError,
-  toLogoSelection,
-} from '../_helpers/logoSelection';
+import { logoSelectionError } from '../_helpers/logoSelection';
 import { prepareSvgLogo, type PreparedSvgLogoType } from '../_helpers/prepareSvgLogo';
 import { PhotoPicker } from '~/components/photos/PhotoPicker';
+import { useLogoPhotoSelection } from '../_hooks/useLogoPhotoSelection';
+import { LogoPhotoSelectionInfo } from './LogoPhotoSelectionInfo';
 import { type ImageSizeType, SvgPhotoPreview } from './SvgPhotoPreview';
 
 export interface SvgLogoFormProps {
@@ -31,8 +29,7 @@ export const SvgLogoForm = ({ generating, onGenerate }: SvgLogoFormProps) => {
   const svgInput = useRef<HTMLInputElement>(null);
   const [logo, setLogo] = useState<PreparedSvgLogoType | null>(null);
   const [logoError, setLogoError] = useState<string | null>(null);
-  const [selection, setSelection] = useState<ReturnType<typeof toLogoSelection> | null>(null);
-  const [selectionVersion, setSelectionVersion] = useState(0);
+  const { selection, checking, choose, clear } = useLogoPhotoSelection();
   const [index, setIndex] = useState(0);
   const [position, setPosition] = useState<SvgPlacementType | null>(null);
   const [reference, setReference] = useState<ImageSizeType | null>(null);
@@ -46,10 +43,7 @@ export const SvgLogoForm = ({ generating, onGenerate }: SvgLogoFormProps) => {
     onError: (error) => setLogoError(error.message || 'Не удалось прочитать SVG'),
   });
   const photo = selection?.files[index];
-  const { url: photoUrl } = useBlobUrl(
-    photo ? `${selectionVersion}:${index}` : null,
-    async () => photo!,
-  );
+  const { url: photoUrl } = useBlobUrl(photo, async () => photo!);
   const { url: overlayUrl } = useBlobUrl(logo?.raster, async () => logo!.raster);
 
   const currentPhoto = photoState?.url === photoUrl ? photoState : null;
@@ -80,22 +74,26 @@ export const SvgLogoForm = ({ generating, onGenerate }: SvgLogoFormProps) => {
   };
 
   const choosePhotos = (files: File[]) => {
-    setSelection(toLogoSelection(files));
-    setSelectionVersion((version) => version + 1);
+    choose(files);
     setIndex(0);
     setReference(null);
     setPosition(null);
   };
 
   const handleGenerate = async () => {
-    if (generating || selectionError || !logo || !placement || !selection?.files.length) return;
+    if (generating || checking || selectionError || !logo || !placement || !selection?.files.length)
+      return;
 
-    const completed = await onGenerate(selection.files, selection.skipped, {
-      raster: logo.raster,
-      placement,
-    });
+    const completed = await onGenerate(
+      selection.files,
+      [...selection.skipped, ...selection.invalidPhotos],
+      {
+        raster: logo.raster,
+        placement,
+      },
+    );
     if (completed) {
-      setSelection(null);
+      clear();
       setIndex(0);
       setReference(null);
       setPosition(null);
@@ -131,9 +129,7 @@ export const SvgLogoForm = ({ generating, onGenerate }: SvgLogoFormProps) => {
       </Flex>
       <Flex vertical gap="small" align="start">
         <PhotoPicker disabled={generating} onChange={choosePhotos} />
-        <Typography.Text type={selectionError ? 'danger' : 'secondary'}>
-          {selection ? (selectionError ?? describeLogoSelection(selection)) : 'Фото не выбраны'}
-        </Typography.Text>
+        <LogoPhotoSelectionInfo selection={selection} checking={checking} />
       </Flex>
       {photo && selection ? (
         <Flex vertical gap="small" align="start" style={{ alignSelf: 'stretch' }}>
@@ -201,7 +197,13 @@ export const SvgLogoForm = ({ generating, onGenerate }: SvgLogoFormProps) => {
       <Button
         type="primary"
         icon={<ThunderboltOutlined aria-hidden />}
-        disabled={generating || Boolean(selectionError) || !placement || !selection?.files.length}
+        disabled={
+          generating ||
+          checking ||
+          Boolean(selectionError) ||
+          !placement ||
+          !selection?.files.length
+        }
         onClick={() => void handleGenerate()}
       >
         Сгенерировать

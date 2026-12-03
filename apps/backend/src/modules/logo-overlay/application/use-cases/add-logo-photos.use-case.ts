@@ -28,6 +28,7 @@ import {
 } from '~/modules/logo-overlay/application/ports/logo-runs-repository.port';
 import { LogoRunLocksService } from '~/modules/logo-overlay/application/services/logo-run-locks.service';
 import { VisibleLogoRunService } from '~/modules/logo-overlay/application/services/visible-logo-run.service';
+import { LogoPhotoResolutionError } from '~/modules/logo-overlay/domain/errors/logo-photo-resolution.error';
 import {
   toLogoFileKey,
   toLogoOutputMimeType,
@@ -113,6 +114,10 @@ export class AddLogoPhotosUseCase {
           ? await this.overlay.apply(data, mimeType, svg)
           : await this.overlay.apply(data, mimeType);
       } catch (error) {
+        if (error instanceof LogoPhotoResolutionError) {
+          rejected.push({ name: originalName, reason: error.message });
+          continue;
+        }
         this.logger.warn(`Логотип не наложился на «${originalName}»: ${describeError(error)}`);
         rejected.push({ name: originalName, reason: LOGO_MESSAGES.overlayFailed });
         continue;

@@ -246,6 +246,15 @@ describe('История генераций', () => {
       );
     });
 
+    it('Должен листать фото, открытые из результатов генерации', async () => {
+      const { user } = await openJob();
+      await user.click(task(1).getByRole('button', { name: 'Открыть «Результат 1»' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'тест гипотезы 1' }));
+      await user.click(dialog.getByRole('button', { name: 'Следующее фото' }));
+      expect(await dialog.findByRole('img', { name: 'Результат: c.png' })).toBeInTheDocument();
+      expect(dialog.getByRole('button', { name: 'Следующее фото' })).toBeDisabled();
+    });
+
     it('Должен показывать все задачи сразу, строка за строкой: вход → результат, без имён файлов', async () => {
       await openJob();
 

@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import type { ImageMimeType } from 'constants/images';
 import {
+  isLogoPhotoResolutionSupported,
   LOGO_REF,
   roundLikePython,
   SVG_LOGO_RASTER_MAX_EDGE,
@@ -14,6 +15,7 @@ import type {
   ILogoOverlayPort,
   SvgOverlayType,
 } from '~/modules/logo-overlay/application/ports/logo-overlay.port';
+import { LogoPhotoResolutionError } from '~/modules/logo-overlay/domain/errors/logo-photo-resolution.error';
 import { detectImageMimeType } from '~/shared/utils/detect-image-mime-type';
 import { createLimiter } from '~/shared/utils/limiter';
 
@@ -100,8 +102,8 @@ const encode = (image: Sharp, mimeType: ImageMimeType): Sharp => {
 
 /**
  * Логотип на фото через sharp (libvips) — перенос overlay_logo из app/images.py: размер и место — от высоты
- * фото (toLogoPlacement), часть логотипа за краем фото обрезается. Ориентацию из EXIF, как и там,
- * не применяет: логотип ложится на пиксели как они есть.
+ * фото (toLogoPlacement), часть логотипа за краем фото обрезается. Размеры и положение
+ * считаем по фото с учётом EXIF, как в браузере.
  */
 @Injectable()
 export class SharpLogoOverlayAdapter implements ILogoOverlayPort {
@@ -136,12 +138,14 @@ export class SharpLogoOverlayAdapter implements ILogoOverlayPort {
   apply(photo: Buffer, mimeType: ImageMimeType, svg?: SvgOverlayType): Promise<Buffer> {
     return this.limit(async () => {
       let image = sharp(photo);
-      const metadata = await image.metadata();
-      // В браузере превью SVG видит фото с учётом его ориентации EXIF.
-      const { width, height } = svg ? metadata.autoOrient : metadata;
+      const {
+        autoOrient: { width, height },
+      } = await image.metadata();
       if (!width || !height) throw new Error('Не удалось прочитать размеры фото');
+      if (!isLogoPhotoResolutionSupported(width, height))
+        throw new LogoPhotoResolutionError(width, height);
 
-      if (svg) image = image.autoOrient();
+      image = image.autoOrient();
       const placement = svg
         ? toSvgPlacement(width, height, svg.aspectRatio, svg.placement)
         : toLogoPlacement(height);

@@ -1,7 +1,11 @@
 import UploadOutlined from '@ant-design/icons/es/icons/UploadOutlined';
 import { Button, Checkbox, Flex, theme, Typography } from 'antd';
 import { IMAGE_EXTENSIONS } from 'constants/images';
-import { toLogoPlacement } from 'constants/logo-overlay';
+import {
+  isLogoPhotoResolutionSupported,
+  logoPhotoResolutionError,
+  toLogoPlacement,
+} from 'constants/logo-overlay';
 import { LOGO_OVERLAY_SVG } from 'constants/logo-overlay-svg';
 import { type ChangeEvent, useEffect, useRef, useState } from 'react';
 import styled from 'styled-components';
@@ -58,7 +62,7 @@ export const SamplePreview = () => {
   const inputRef = useRef<HTMLInputElement>(null);
   const [sample, setSample] = useState<SampleType | null>(null);
   const [size, setSize] = useState<SizeType | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   // своё фото сменилось или ушли со страницы — object URL больше не нужен
   useEffect(
@@ -70,7 +74,7 @@ export const SamplePreview = () => {
 
   const show = (next: SampleType | null) => {
     setSize(null);
-    setFailed(false);
+    setError(null);
     setSample(next);
   };
 
@@ -105,15 +109,11 @@ export const SamplePreview = () => {
       <Button icon={<UploadOutlined />} onClick={() => inputRef.current?.click()}>
         Пример фото для превью
       </Button>
-      <Typography.Text type={failed ? 'danger' : 'secondary'}>
-        {failed
-          ? 'Не удалось загрузить пример фото'
-          : size
-            ? `Пример: ${size.width}×${size.height} px`
-            : 'Пример не загружен'}
+      <Typography.Text type={error ? 'danger' : 'secondary'} role={error ? 'alert' : undefined}>
+        {error ?? (size ? `Пример: ${size.width}×${size.height} px` : 'Пример не загружен')}
       </Typography.Text>
 
-      {sample && !failed ? (
+      {sample && !error ? (
         <Stage aria-label="Превью на примере фото" style={{ background: token.colorFillTertiary }}>
           <img
             src={sample.url}
@@ -126,13 +126,14 @@ export const SamplePreview = () => {
               maxWidth: '100%',
               maxHeight: PREVIEW_MAX_HEIGHT,
             }}
-            onLoad={(event) =>
-              setSize({
-                width: event.currentTarget.naturalWidth,
-                height: event.currentTarget.naturalHeight,
-              })
-            }
-            onError={() => setFailed(true)}
+            onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) => {
+              if (sample.own && !isLogoPhotoResolutionSupported(width, height)) {
+                setError(logoPhotoResolutionError(width, height));
+                return;
+              }
+              setSize({ width, height });
+            }}
+            onError={() => setError('Не удалось загрузить пример фото')}
           />
           {placement && size ? (
             <img

@@ -19,6 +19,15 @@ export const LOGO_REF = {
 export const LOGO_RUN_MAX_PHOTOS = 200;
 export const LOGO_PHOTO_MAX_SIZE_MB = 10;
 export const LOGO_PHOTO_MAX_SIZE_BYTES = LOGO_PHOTO_MAX_SIZE_MB * 1024 * 1024;
+export const LOGO_PHOTO_MIN_WIDTH = 1800;
+export const LOGO_PHOTO_MIN_HEIGHT = 2400;
+export const LOGO_PHOTO_MIN_RESOLUTION = `${LOGO_PHOTO_MIN_WIDTH}×${LOGO_PHOTO_MIN_HEIGHT} px`;
+
+export const isLogoPhotoResolutionSupported = (width: number, height: number) =>
+  width >= LOGO_PHOTO_MIN_WIDTH && height >= LOGO_PHOTO_MIN_HEIGHT;
+
+export const logoPhotoResolutionError = (width: number, height: number) =>
+  `Фото ${width}×${height} px слишком маленькое. Минимум — ${LOGO_PHOTO_MIN_RESOLUTION}.`;
 export const SVG_LOGO_MAX_FILE_BYTES = 2 * 1024 * 1024;
 export const SVG_LOGO_RASTER_MAX_BYTES = 8 * 1024 * 1024;
 export const SVG_LOGO_RASTER_MAX_EDGE = 3072;

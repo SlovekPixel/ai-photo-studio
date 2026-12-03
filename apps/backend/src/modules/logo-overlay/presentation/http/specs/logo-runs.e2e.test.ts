@@ -27,6 +27,7 @@ describe('Logo overlay (e2e)', () => {
   let s3: FakeS3Type;
   let png: Buffer;
   let jpeg: Buffer;
+  let small: Buffer;
   const tokens: Record<UserType, string> = { admin: '', maria: '', ivan: '' };
   const ips: Record<UserType, string> = {
     admin: '10.15.0.1',
@@ -97,9 +98,12 @@ describe('Logo overlay (e2e)', () => {
     tokens.maria = await register('maria');
     tokens.ivan = await register('ivan');
 
-    const white = { width: 90, height: 120, channels: 3, background: '#ffffff' } as const;
+    const white = { width: 1800, height: 2400, channels: 3, background: '#ffffff' } as const;
     png = await sharp({ create: white }).png().toBuffer();
     jpeg = await sharp({ create: white }).jpeg().toBuffer();
+    small = await sharp({ create: { ...white, width: 1799 } })
+      .png()
+      .toBuffer();
   });
 
   afterEach(async () => {
@@ -154,13 +158,21 @@ describe('Logo overlay (e2e)', () => {
     created.push(['maria', run.id]);
     await as('maria').post('/api/logo-runs').expect(409);
 
-    for (const side of [80, 160]) {
+    const tooSmall = (await upload('maria', run.id, [[small, 'small.png']]).expect(201))
+      .body as LogoPhotosResultType;
+    expect(tooSmall.processed).toEqual([]);
+    expect(tooSmall.rejected).toEqual([
+      { name: 'small.png', reason: expect.stringContaining('1800×2400 px') },
+    ]);
+
+    for (const height of [2400, 2800]) {
+      const width = (height * 3) / 4;
       const input = await sharp({
-        create: { width: side, height: side, channels: 3, background: '#ffffff' },
+        create: { width, height, channels: 3, background: '#ffffff' },
       })
         .png()
         .toBuffer();
-      const result = (await upload('maria', run.id, [[input, `${side}.png`]]).expect(201))
+      const result = (await upload('maria', run.id, [[input, `${height}.png`]]).expect(201))
         .body as LogoPhotosResultType;
       const output = await download(
         as('maria').get(`/api/logo-runs/${run.id}/files/${result.processed[0]!.id}`),
@@ -169,8 +181,10 @@ describe('Logo overlay (e2e)', () => {
       const pixel = (left: number, top: number) =>
         image.clone().extract({ left, top, width: 1, height: 1 }).raw().toBuffer();
 
-      expect(await pixel(side / 2, (side * 3) / 4)).toEqual(Buffer.from([255, 0, 0]));
-      expect(await pixel(side / 2 - 1, (side * 3) / 4)).toEqual(Buffer.from([255, 255, 255]));
+      expect(await pixel(width - height / 2, (height * 3) / 4)).toEqual(Buffer.from([255, 0, 0]));
+      expect(await pixel(width - height / 2 - 1, (height * 3) / 4)).toEqual(
+        Buffer.from([255, 255, 255]),
+      );
     }
 
     await finish('maria', run.id).expect(204);
@@ -187,12 +201,14 @@ describe('Logo overlay (e2e)', () => {
       await upload('maria', run.id, [
         [png, 'a.png'],
         [jpeg, 'Фото 1.jpg'],
+        [small, 'small.png'],
         [Buffer.from('текст'), 'notes.txt'],
       ]).expect(201)
     ).body as LogoPhotosResultType;
 
     expect(result.processed.map(({ name }) => name)).toEqual(['a.png', 'Фото 1.jpg']);
     expect(result.rejected).toEqual([
+      { name: 'small.png', reason: expect.stringContaining('1800×2400 px') },
       { name: 'notes.txt', reason: 'Расширение не .png, .jpg, .jpeg или .webp' },
     ]);
     expect(result.run.filesCount).toBe(2);
@@ -254,7 +270,10 @@ describe('Logo overlay (e2e)', () => {
     );
     expect(photo.status).toBe(200);
     expect(photo.headers['content-type']).toBe('image/png');
-    expect(await sharp(photo.body as Buffer).metadata()).toMatchObject({ width: 90, height: 120 });
+    expect(await sharp(photo.body as Buffer).metadata()).toMatchObject({
+      width: 1800,
+      height: 2400,
+    });
     await as('ivan').get(`/api/logo-runs/${run.id}/files/${processed[0]!.id}`).expect(404);
 
     const ticketFor = async (body: object) =>

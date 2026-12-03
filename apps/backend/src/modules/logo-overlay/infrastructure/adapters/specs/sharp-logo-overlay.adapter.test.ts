@@ -1,5 +1,6 @@
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
+import { LogoPhotoResolutionError } from '~/modules/logo-overlay/domain/errors/logo-photo-resolution.error';
 import { SharpLogoOverlayAdapter } from '~/modules/logo-overlay/infrastructure/adapters/sharp-logo-overlay.adapter';
 
 /** Бежевая плашка логотипа — #F0EBDE. */
@@ -13,12 +14,13 @@ const photo = (width: number, height: number, format: 'jpeg' | 'png' | 'webp') =
 
 /** Цвет пикселя (RGB) результата. */
 const pixel = async (image: Buffer, x: number, y: number) => {
-  const { data, info } = await sharp(image)
+  const data = await sharp(image)
+    .extract({ left: x, top: y, width: 1, height: 1 })
     .removeAlpha()
     .raw()
-    .toBuffer({ resolveWithObject: true });
+    .toBuffer();
 
-  return [...data.subarray((y * info.width + x) * 3, (y * info.width + x) * 3 + 3)];
+  return [...data];
 };
 
 const close = (actual: number[], expected: number[], tolerance = 4) =>
@@ -27,54 +29,72 @@ const close = (actual: number[], expected: number[], tolerance = 4) =>
 describe('SharpLogoOverlayAdapter', () => {
   const adapter = new SharpLogoOverlayAdapter();
 
-  it('Должен класть логотип по макету: плашка в 650 px от края, сверху 24 px, на фото 900×1200', async () => {
-    const output = await adapter.apply(await photo(900, 1200, 'jpeg'), 'image/jpeg');
+  it('Должен класть логотип по макету на фото 1800×2400', async () => {
+    const output = await adapter.apply(await photo(1800, 2400, 'jpeg'), 'image/jpeg');
 
     expect(await sharp(output).metadata()).toMatchObject({
       format: 'jpeg',
-      width: 900,
-      height: 1200,
-    });
-    // левая часть плашки, до букв: artboard с 563 px, плашка в нём — с 87 px, по высоте — 138…267 px + 24
-    expect(close(await pixel(output, 670, 230), PILL)).toBe(true);
-    // левее плашки и ниже логотипа фото не тронуто
-    expect(close(await pixel(output, 640, 230), [255, 255, 255])).toBe(true);
-    expect(close(await pixel(output, 700, 600), [255, 255, 255])).toBe(true);
-  }, 30_000);
-
-  it('Должен масштабировать логотип от высоты фото', async () => {
-    const output = await adapter.apply(await photo(1800, 2400, 'png'), 'image/png');
-
-    expect(await sharp(output).metadata()).toMatchObject({
-      format: 'png',
       width: 1800,
       height: 2400,
     });
-    // всё вдвое: плашка с 1300 px по x, по y — 48 + 277…533
     expect(close(await pixel(output, 1340, 460), PILL)).toBe(true);
+    // левее плашки и ниже логотипа фото не тронуто
     expect(close(await pixel(output, 1280, 460), [255, 255, 255])).toBe(true);
+    expect(close(await pixel(output, 1400, 1200), [255, 255, 255])).toBe(true);
+  }, 30_000);
+
+  it('Должен масштабировать логотип от высоты фото', async () => {
+    const output = await adapter.apply(await photo(2250, 3000, 'png'), 'image/png');
+
+    expect(await sharp(output).metadata()).toMatchObject({
+      format: 'png',
+      width: 2250,
+      height: 3000,
+    });
+    expect(close(await pixel(output, 1675, 575), PILL)).toBe(true);
+    expect(close(await pixel(output, 1600, 575), [255, 255, 255])).toBe(true);
   }, 30_000);
 
   it('Должен обрезать логотип по краю фото и не трогать фото, на которое он не попал', async () => {
-    const wide = await adapter.apply(await photo(700, 1200, 'webp'), 'image/webp');
+    const wide = await adapter.apply(await photo(1800, 3000, 'webp'), 'image/webp');
     expect(await sharp(wide).metadata()).toMatchObject({
       format: 'webp',
-      width: 700,
-      height: 1200,
+      width: 1800,
+      height: 3000,
     });
-    expect(close(await pixel(wide, 670, 230), PILL, 8)).toBe(true);
-    expect(close(await pixel(wide, 699, 1000), [255, 255, 255], 8)).toBe(true);
+    expect(close(await pixel(wide, 1675, 575), PILL, 8)).toBe(true);
+    expect(close(await pixel(wide, 1799, 2500), [255, 255, 255], 8)).toBe(true);
 
     // логотип начинается правее фото — фото просто перекодировано
-    const narrow = await adapter.apply(await photo(300, 1200, 'png'), 'image/png');
-    expect(await sharp(narrow).metadata()).toMatchObject({ width: 300, height: 1200 });
-    expect(close(await pixel(narrow, 299, 230), [255, 255, 255])).toBe(true);
+    const narrow = await adapter.apply(await photo(1800, 3840, 'png'), 'image/png');
+    expect(await sharp(narrow).metadata()).toMatchObject({ width: 1800, height: 3840 });
+    expect(close(await pixel(narrow, 1799, 736), [255, 255, 255])).toBe(true);
   }, 30_000);
 
   it('Должен сохранять формат, заданный расширением, а не тот, что был внутри', async () => {
-    const output = await adapter.apply(await photo(90, 120, 'png'), 'image/jpeg');
+    const output = await adapter.apply(await photo(1800, 2400, 'png'), 'image/jpeg');
 
     expect((await sharp(output).metadata()).format).toBe('jpeg');
+  });
+
+  it.each([
+    [1799, 2400],
+    [1800, 2399],
+  ])('Должен отклонять фото %i×%i', async (width, height) => {
+    await expect(
+      adapter.apply(await photo(width, height, 'png'), 'image/png'),
+    ).rejects.toBeInstanceOf(LogoPhotoResolutionError);
+  });
+
+  it('Должен проверять и сохранять размер с учётом ориентации EXIF', async () => {
+    const rotated = await sharp({
+      create: { width: 2400, height: 1800, channels: 3, background: WHITE },
+    })
+      .jpeg()
+      .withMetadata({ orientation: 6 })
+      .toBuffer();
+    const output = await adapter.apply(rotated, 'image/jpeg');
+    expect(await sharp(output).metadata()).toMatchObject({ width: 1800, height: 2400 });
   });
 
   it('Должен отказывать, если это не изображение', async () => {

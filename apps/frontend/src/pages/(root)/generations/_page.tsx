@@ -247,6 +247,8 @@ export const GenerationPage = ({ workflow }: { workflow: GenerationWorkflowName 
 
       <ResultDetailsModal
         tile={openedTile}
+        tiles={tiles}
+        onNavigate={(tile) => setOpenedTileId(tile.id)}
         onClose={() => setOpenedTileId(null)}
         onRerun={(tile, prompt) => handleRerun([tile], prompt)}
       />

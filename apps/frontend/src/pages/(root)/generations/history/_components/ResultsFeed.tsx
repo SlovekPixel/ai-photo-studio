@@ -1,7 +1,7 @@
 import ArrowRightOutlined from '@ant-design/icons/es/icons/ArrowRightOutlined';
 import { Empty, Flex, Tag, Typography } from 'antd';
 import { GENERATION_INPUT_TITLES } from 'constants/generations';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import styled from 'styled-components';
 import type { GenerationJobType } from 'types/generations';
 import { LazyPhoto } from '~/components/photos/LazyPhoto';
@@ -11,9 +11,11 @@ import { usePhotoSelection } from '~/hooks/usePhotoSelection';
 import { useRunArchiveDownload } from '~/hooks/useRunArchiveDownload';
 import { useShownCount } from '~/hooks/useShownCount';
 import { createRunArchiveTicket, getFileBlob } from '../../_api';
+import { ResultDetailsModal } from '../../_components/ResultDetailsModal';
 import { ITEM_STATUS_META } from '../../_constants';
 import { jobTitleOf, toResultPath, toSourcePath } from '../../_helpers/jobResults';
 import { loadFileQuietly } from '../../_helpers/loadFileQuietly';
+import { toFeedTiles } from '../../_helpers/resultsFeed';
 import { type NumberedItemType, numberItems } from '../_helpers/historyItems';
 import { RerunTasksButton } from '../../_components/RerunTasksButton';
 
@@ -82,13 +84,15 @@ const toSelectable = (item: NumberedItemType) => ({
 });
 
 /**
- * Вход и результат всех задач сразу, строка за строкой: крупные фото, без стрелок листания и имён файлов.
+ * Вход и результат всех задач сразу, строка за строкой. Клик по результату открывает просмотр.
  * Изображения формы, общие для всех задач, — один раз сверху. Задачи выбираются галочкой — любые, и без
  * результата: перезапустить с новым промптом можно все выбранные, а скачать, выгрузить на Яндекс Диск
  * и удалить — их готовые результаты.
  */
 export const ResultsFeed = ({ job, onDeleteResults, onRerun }: ResultsFeedProps) => {
   const tasks = useMemo(() => numberItems(job.items).map(toSelectable), [job.items]);
+  const tiles = useMemo(() => toFeedTiles([job]), [job]);
+  const [openedIndex, setOpenedIndex] = useState<number | null>(null);
   const selection = usePhotoSelection(job.id, tasks);
   const archive = useRunArchiveDownload(createRunArchiveTicket, getFileBlob);
   const { shown, showMore } = useShownCount(ROWS_PAGE_SIZE);
@@ -191,6 +195,9 @@ export const ResultsFeed = ({ job, onDeleteResults, onRerun }: ResultsFeedProps)
                 loadFile={loadFileQuietly}
                 maxHeight={PHOTO_MAX_HEIGHT}
                 placeholder={<NoResult item={item} />}
+                onOpen={
+                  fileId && !selection.active ? () => setOpenedIndex(item.number - 1) : undefined
+                }
                 selection={{
                   selected: selection.isSelected(task),
                   active: selection.active,
@@ -203,6 +210,14 @@ export const ResultsFeed = ({ job, onDeleteResults, onRerun }: ResultsFeedProps)
         );
       })}
       {shown < tasks.length ? <ShowMore key={shown} onShow={showMore} /> : null}
+      <ResultDetailsModal
+        tile={openedIndex === null ? null : (tiles[openedIndex] ?? null)}
+        tiles={tiles}
+        onNavigate={({ index }) => setOpenedIndex(index)}
+        onClose={() => setOpenedIndex(null)}
+        onRerun={onRerun ? (tile, prompt) => onRerun([tile.index], prompt) : undefined}
+        showJobLink={false}
+      />
     </Flex>
   );
 };

@@ -10,6 +10,7 @@ import { useStorageUsageStore } from '~/stores/storageUsageStore';
 import { createSession, renderApp } from '~/test-utils/renderApp';
 import * as logoApi from '../_api';
 import { prepareSvgLogo } from '../_helpers/prepareSvgLogo';
+import { readLogoPhotoSize } from '../_helpers/readLogoPhotoSize';
 
 // ссылки и пути файлов — настоящие, запросы — подменённые
 vi.mock('../_api', async (importOriginal) => ({
@@ -27,6 +28,7 @@ vi.mock('../_api', async (importOriginal) => ({
 }));
 
 vi.mock('../_helpers/prepareSvgLogo', () => ({ prepareSvgLogo: vi.fn() }));
+vi.mock('../_helpers/readLogoPhotoSize', () => ({ readLogoPhotoSize: vi.fn() }));
 
 vi.mock('~/helpers/startDownload', () => ({ startDownload: vi.fn() }));
 vi.mock('~/helpers/saveBlob', () => ({ saveBlob: vi.fn() }));
@@ -118,6 +120,7 @@ describe('Добавление логотипа', () => {
       .mockReset()
       .mockResolvedValue(logoRun({ kind: 'svg' }));
     vi.mocked(prepareSvgLogo).mockReset();
+    vi.mocked(readLogoPhotoSize).mockReset().mockResolvedValue({ width: 1800, height: 2400 });
     vi.mocked(logoApi.getLogoRun).mockReset().mockResolvedValue(details(logoRun(), []));
     vi.mocked(logoApi.addLogoPhotos).mockReset();
     vi.mocked(logoApi.deleteLogoFiles).mockReset().mockResolvedValue({ usage: USAGE });
@@ -163,7 +166,7 @@ describe('Добавление логотипа', () => {
       name: 'watermark.svg',
       raster,
       aspectRatio: 2,
-      naturalHeight: 25,
+      naturalHeight: 600,
     });
     let finishUpload!: (result: Awaited<ReturnType<typeof logoApi.addLogoPhotos>>) => void;
     const finished = new Promise<Awaited<ReturnType<typeof logoApi.addLogoPhotos>>>((resolve) => {
@@ -181,7 +184,7 @@ describe('Добавление логотипа', () => {
       (name) => new File(['photo'], name, { type: 'image/jpeg' }),
     );
     await user.upload(screen.getByLabelText('Фото для обработки'), files);
-    loadImage(await screen.findByRole('img', { name: 'first.jpg' }), 100, 100);
+    loadImage(await screen.findByRole('img', { name: 'first.jpg' }), 2400, 2400);
 
     const overlay = await screen.findByRole('button', { name: 'Положение SVG на фото' });
     expect(overlay).toHaveStyle({ left: '45%', width: '50%', height: '25%' });
@@ -190,7 +193,7 @@ describe('Добавление логотипа', () => {
     expect(overlay).toHaveStyle({ left: '40%' });
 
     await user.click(screen.getByRole('button', { name: 'Следующее фото' }));
-    loadImage(await screen.findByRole('img', { name: 'second.jpg' }), 300, 200);
+    loadImage(await screen.findByRole('img', { name: 'second.jpg' }), 3600, 2400);
     expect(screen.getByRole('button', { name: 'Положение SVG на фото' })).toHaveStyle({
       left: `${(160 / 300) * 100}%`,
       height: '25%',
@@ -251,6 +254,12 @@ describe('Добавление логотипа', () => {
     ]);
     expect(screen.getByRole('checkbox', { name: 'Стандартный логотип' })).not.toBeChecked();
     loadImage(screen.getByRole('img', { name: 'Пример фото' }), 1500, 2400);
+    expect(await screen.findByText(/Фото 1500×2400 px слишком маленькое/)).toBeInTheDocument();
+
+    await user.upload(screen.getByLabelText('Пример фото для превью'), [
+      new File(['x'], 'valid.jpg', { type: 'image/jpeg' }),
+    ]);
+    loadImage(screen.getByRole('img', { name: 'Пример фото' }), 1800, 2400);
     expect(await screen.findByText('Пример фото установлен.')).toBeInTheDocument();
   });
 
@@ -280,7 +289,9 @@ describe('Добавление логотипа', () => {
 
     expect(screen.getByRole('button', { name: /Сгенерировать/ })).toBeDisabled();
     await user.upload(screen.getByLabelText('Папка с фото'), [...files, fileAt('Осень/notes.txt')]);
-    expect(screen.getByText('Выбрано фото: 6 (пропущено не-картинок: 1)')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Выбрано фото: 6 (пропущено не-картинок: 1)'),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
 
@@ -323,7 +334,7 @@ describe('Добавление логотипа', () => {
     expect(input).not.toHaveAttribute('webkitdirectory');
 
     await user.upload(input, files);
-    expect(screen.getByText(`Выбрано фото: ${count}`)).toBeInTheDocument();
+    expect(await screen.findByText(`Выбрано фото: ${count}`)).toBeInTheDocument();
     expect(logoApi.addLogoPhotos).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
@@ -346,6 +357,7 @@ describe('Добавление логотипа', () => {
     const { user } = await renderLogo();
 
     await user.upload(screen.getByLabelText('Папка с фото'), [fileAt('Осень/a.jpg')]);
+    await screen.findByText('Выбрано фото: 1');
     await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
 
     expect(await screen.findByText('Ни одно фото не обработано')).toBeInTheDocument();
@@ -361,6 +373,7 @@ describe('Добавление логотипа', () => {
     const { user } = await renderLogo();
 
     await user.upload(screen.getByLabelText('Папка с фото'), [fileAt('Осень/a.jpg')]);
+    await screen.findByText('Выбрано фото: 1');
     await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
 
     await waitFor(() => expect(logoApi.createLogoRun).toHaveBeenCalled());
@@ -391,6 +404,7 @@ describe('Добавление логотипа', () => {
       screen.getByLabelText('Папка с фото'),
       Array.from({ length: 7 }, (_, index) => fileAt(`Осень/${index}.jpg`)),
     );
+    await screen.findByText('Выбрано фото: 7');
     await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
     expect(await screen.findByText('Обработано 5 из 7 фото')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Отменить/ }));
@@ -412,8 +426,47 @@ describe('Добавление логотипа', () => {
       Array.from({ length: 201 }, (_, index) => fileAt(`Осень/${index}.jpg`)),
     );
 
-    expect(screen.getByText('За раз — не больше 200 фото. Выбрано: 201')).toBeInTheDocument();
+    expect(
+      await screen.findByText('За раз — не больше 200 фото. Выбрано: 201'),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Сгенерировать/ })).toBeDisabled();
+  });
+
+  it.each(['/logo', '/logo/svg'])('Должен сразу отклонять маленькое фото в %s', async (path) => {
+    vi.mocked(readLogoPhotoSize).mockResolvedValue({ width: 1800, height: 2399 });
+    renderApp(path);
+    const user = userEvent.setup();
+    await user.upload(await screen.findByLabelText('Фото для обработки'), fileAt('small.jpg'));
+
+    expect(await screen.findByText('Нельзя загрузить фото: 1')).toBeVisible();
+    expect(screen.getByText(/small\.jpg — Фото 1800×2399 px слишком маленькое/)).toBeVisible();
+    expect(screen.getByRole('button', { name: /Сгенерировать/ })).toBeDisabled();
+    expect(logoApi.addLogoPhotos).not.toHaveBeenCalled();
+  });
+
+  it('Должен отправлять только подходящие фото из смешанного выбора', async () => {
+    const small = fileAt('small.jpg');
+    const valid = fileAt('valid.jpg');
+    vi.mocked(readLogoPhotoSize).mockImplementation(async (file) =>
+      file === small ? { width: 1799, height: 2400 } : { width: 1800, height: 2400 },
+    );
+    vi.mocked(logoApi.addLogoPhotos).mockResolvedValue({
+      run: logoRun({ filesCount: 1 }),
+      processed: [photo(valid.name)],
+      rejected: [],
+      usage: USAGE,
+    });
+    const { user } = await renderLogo();
+    await user.upload(screen.getByLabelText('Фото для обработки'), [small, valid]);
+    expect(await screen.findByText('Нельзя загрузить фото: 1')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
+    await waitFor(() =>
+      expect(logoApi.addLogoPhotos).toHaveBeenCalledExactlyOnceWith(
+        'run-id',
+        [valid],
+        expect.any(AbortSignal),
+      ),
+    );
   });
 
   it('Должен скачивать запуск архивом и удалять его по кнопке', async () => {

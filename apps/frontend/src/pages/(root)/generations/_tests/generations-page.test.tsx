@@ -1107,6 +1107,27 @@ describe('Генерация изображений', () => {
       });
     });
 
+    it('Должен листать готовые фото в открытом окне и пропускать упавшие задачи', async () => {
+      givenFeed(RUNNING, {
+        ...FINISHED,
+        items: [...FINISHED.items, done('c.png', 'job-1-c')],
+      });
+      const user = await renderFeed();
+      await user.click(
+        await pack('Обложки весна').findByRole('button', { name: 'Открыть «a.png»' }),
+      );
+      const dialogElement = await screen.findByRole('dialog', { name: 'Обложки весна' });
+      const dialog = within(dialogElement);
+      await waitFor(() =>
+        expect(dialog.getByRole('group', { name: 'Навигация по фото' })).toHaveFocus(),
+      );
+      await user.keyboard('{ArrowRight}');
+      expect(await dialog.findByRole('img', { name: 'Результат: c.png' })).toBeInTheDocument();
+      expect(dialog.getByRole('button', { name: 'Следующее фото' })).toBeDisabled();
+      await user.click(dialog.getByRole('button', { name: 'Предыдущее фото' }));
+      expect(await dialog.findByRole('img', { name: 'Результат: a.png' })).toBeInTheDocument();
+    });
+
     it('Должен скачивать фото из окна под его именем', async () => {
       const saved: string[] = [];
       const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
