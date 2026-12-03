@@ -1,11 +1,11 @@
 import CloudUploadOutlined from '@ant-design/icons/es/icons/CloudUploadOutlined';
 import { useRequest } from 'ahooks';
 import { Button, Modal, Tooltip, Typography } from 'antd';
-import { YANDEX_DISK_ROOT_FOLDER } from 'constants/yandex-disk';
+import type { StartDiskUploadType } from 'types/yandex-disk';
 import { useState } from 'react';
 import { useIsAdmin } from '~/hooks/useIsAdmin';
 import { useYandexDiskStatus } from '~/hooks/useYandexDiskStatus';
-import { startDiskUpload } from '~/stores/diskUploadsApi';
+import { previewDiskUpload, startDiskUpload } from '~/stores/diskUploadsApi';
 import { selectHasActiveUpload, useDiskUploadsStore } from '~/stores/diskUploadsStore';
 
 interface DiskUploadButtonProps {
@@ -40,12 +40,13 @@ export const DiskUploadButton = ({
   const isAdmin = useIsAdmin();
   const track = useDiskUploadsStore((state) => state.track);
   const busy = useDiskUploadsStore(selectHasActiveUpload);
-  const [open, setOpen] = useState(false);
+  const [target, setTarget] = useState<StartDiskUploadType | null>(null);
+  const preview = useRequest(previewDiskUpload, { manual: true });
 
   const { run: upload, loading } = useRequest(
-    async () => {
-      track(await startDiskUpload({ setId, runId, fileIds }));
-      setOpen(false);
+    async (selection: StartDiskUploadType) => {
+      track(await startDiskUpload(selection));
+      setTarget(null);
     },
     // текст ошибки (Диск не принял токен, нет места) показан глобальным toast; окно остаётся открытым
     { manual: true, onError: () => undefined },
@@ -64,7 +65,11 @@ export const DiskUploadButton = ({
     <Button
       icon={<CloudUploadOutlined />}
       disabled={disabled || blocked !== null}
-      onClick={() => setOpen(true)}
+      onClick={() => {
+        const selection = { setId, runId, fileIds };
+        setTarget(selection);
+        preview.run(selection);
+      }}
     >
       {label}
     </Button>
@@ -80,20 +85,42 @@ export const DiskUploadButton = ({
 
       <Modal
         title="Выгрузить на Яндекс Диск"
-        open={open}
+        open={target !== null}
         okText="Выгрузить"
         cancelText="Отмена"
-        onOk={upload}
+        onOk={() => target && upload(target)}
+        okButtonProps={{
+          disabled: preview.loading || !preview.data || !!preview.error || blocked !== null,
+        }}
         confirmLoading={loading}
-        onCancel={() => setOpen(false)}
+        onCancel={() => {
+          preview.cancel();
+          setTarget(null);
+        }}
         destroyOnHidden
       >
-        <Typography.Paragraph type="secondary">Фото: {count}</Typography.Paragraph>
-        <Typography.Paragraph>
-          Фото из Библиотеки сохранятся в {YANDEX_DISK_ROOT_FOLDER} по папкам исходников. Для
-          загрузок с компьютера будет создана папка инструмента и запуска. При совпадении имён новый
-          файл получит номер.
+        <Typography.Paragraph type="secondary">
+          Фото: {preview.data && !preview.loading && !preview.error ? preview.data.count : count}
         </Typography.Paragraph>
+        {preview.loading ? (
+          <Typography.Text role="status">Загружаем список папок…</Typography.Text>
+        ) : preview.error ? (
+          <div role="alert">
+            <Typography.Paragraph>Не удалось загрузить список папок.</Typography.Paragraph>
+            <Button onClick={preview.refresh}>Повторить</Button>
+          </div>
+        ) : preview.data ? (
+          <>
+            <Typography.Text>
+              Выбранные фотографии будут сохранены в следующие папки:
+            </Typography.Text>
+            <ul style={{ maxHeight: '40vh', overflowY: 'auto', overflowWrap: 'anywhere' }}>
+              {preview.data.folders.map((folder) => (
+                <li key={folder}>{folder}/</li>
+              ))}
+            </ul>
+          </>
+        ) : null}
       </Modal>
     </>
   );

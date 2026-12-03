@@ -1,4 +1,5 @@
 import type {
+  DiskUploadPreviewType,
   DiskUploadsListType,
   DiskUploadType,
   StartDiskUploadType,
@@ -16,3 +17,6 @@ export const startDiskUpload = async (payload: StartDiskUploadType) =>
 /** Свои выгрузки за сутки. Опрос в фоне: сбой отдельного уведомления не стоит — следующий опрос догонит. */
 export const getDiskUploads = async () =>
   api.get('yandex-disk/uploads', { context: { skipErrorToast: true } }).json<DiskUploadsListType>();
+
+export const previewDiskUpload = (payload: StartDiskUploadType) =>
+  api.post('yandex-disk/uploads/preview', { json: payload }).json<DiskUploadPreviewType>();

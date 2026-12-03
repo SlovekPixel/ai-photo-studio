@@ -1,8 +1,7 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { YANDEX_DISK_ROOT_FOLDER } from 'constants/yandex-disk';
 import type { AuthUserType } from 'types/auth';
 import type { DiskUploadType, StartDiskUploadType } from 'types/yandex-disk';
-import { YANDEX_DISK_MESSAGES } from '~/modules/yandex-disk/application/constants/yandex-disk-messages';
 import {
   createDiskError,
   createOwnerBusyError,
@@ -48,11 +47,7 @@ export class StartDiskUploadUseCase {
     // заранее — чтобы не создавать папки на Диске зря; окончательно решает запись выгрузки
     if (await this.uploads.hasActive(owner.id)) throw createOwnerBusyError();
 
-    const picked = fileIds ? [...new Set(fileIds)] : null;
-    const target = { setId: setId ?? null, runId: runId ?? null, fileIds: picked };
-    const { files, missingIds } = await this.uploadFiles.pick(target);
-    // выбранный результат успели удалить — выгрузилось бы не то, что выбрали
-    if (missingIds.length > 0) throw new NotFoundException(YANDEX_DISK_MESSAGES.resultNotFound);
+    const files = await this.uploadFiles.requireFiles({ setId, runId, fileIds });
 
     try {
       await this.disk.createFolder(YANDEX_DISK_ROOT_FOLDER);
@@ -63,7 +58,8 @@ export class StartDiskUploadUseCase {
     const created = await this.uploads.create({
       ownerId: owner.id,
       ownerLogin: owner.login,
-      ...target,
+      setId: setId ?? null,
+      runId: runId ?? null,
       fileIds: files.map(({ id }) => id),
       bySource: true,
       folder: commonFolder(files.map(({ folder }) => folder)),

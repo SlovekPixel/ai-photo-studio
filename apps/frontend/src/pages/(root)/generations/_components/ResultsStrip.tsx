@@ -1,5 +1,5 @@
-import { Divider, Empty, Flex, Spin, Typography } from 'antd';
-import { Fragment, type ReactNode } from 'react';
+import { Checkbox, Divider, Empty, Flex, Space, Spin, Typography } from 'antd';
+import { Fragment, type ReactNode, useMemo } from 'react';
 import styled from 'styled-components';
 import type { GenerationJobType } from 'types/generations';
 import { LazyPhoto } from '~/components/photos/LazyPhoto';
@@ -15,7 +15,9 @@ interface ResultsStripProps {
   jobs: GenerationJobType[];
   tiles: FeedTileType[];
   loading: boolean;
-  selection: PhotoSelectionType<FeedTileType>;
+  selection: PhotoSelectionType<FeedTileType> & {
+    setGroupSelected: (tiles: readonly FeedTileType[], checked: boolean) => void;
+  };
   /** Клик по плитке — окно с входом, промптом и результатом задачи. */
   onOpen: (tile: FeedTileType) => void;
 }
@@ -65,6 +67,16 @@ const TilePlaceholder = ({ tile }: { tile: FeedTileType }) => {
 export const ResultsStrip = ({ jobs, tiles, loading, selection, onOpen }: ResultsStripProps) => {
   const { shown, showMore } = useShownCount(TILES_PAGE_SIZE);
   const visible = tiles.slice(0, shown);
+  const photosByJob = useMemo(() => {
+    const groups = new Map<string, FeedTileType[]>();
+    for (const tile of tiles) {
+      if (!tile.fileId) continue;
+      const group = groups.get(tile.job.id);
+      if (group) group.push(tile);
+      else groups.set(tile.job.id, [tile]);
+    }
+    return groups;
+  }, [tiles]);
 
   if (tiles.length === 0)
     return loading ? (
@@ -80,6 +92,11 @@ export const ResultsStrip = ({ jobs, tiles, loading, selection, onOpen }: Result
       {jobs.map((job, jobIndex) => {
         const jobTiles = visible.filter((tile) => tile.job.id === job.id);
         if (jobTiles.length === 0) return null;
+        const photos = photosByJob.get(job.id) ?? [];
+        const selectedCount = photos.reduce(
+          (count, photo) => count + Number(selection.isSelected(photo)),
+          0,
+        );
 
         return (
           <Fragment key={job.id}>
@@ -88,13 +105,22 @@ export const ResultsStrip = ({ jobs, tiles, loading, selection, onOpen }: Result
               titlePlacement="start"
               style={{ margin: jobIndex === 0 ? '0 0 8px' : '12px 0 8px', fontSize: 12 }}
             >
-              {job.workflow === 'seedvr2-upscale' ? (
-                <Link to={upscaleResultLocation(job.id)}>{jobTitleOf(job)}</Link>
-              ) : (
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  {jobTitleOf(job)}
-                </Typography.Text>
-              )}
+              <Space size="small">
+                <Checkbox
+                  aria-label={`Выбрать все фото генерации «${jobTitleOf(job)}»`}
+                  checked={photos.length > 0 && selectedCount === photos.length}
+                  indeterminate={selectedCount > 0 && selectedCount < photos.length}
+                  disabled={photos.length === 0}
+                  onChange={(event) => selection.setGroupSelected(photos, event.target.checked)}
+                />
+                {job.workflow === 'seedvr2-upscale' ? (
+                  <Link to={upscaleResultLocation(job.id)}>{jobTitleOf(job)}</Link>
+                ) : (
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {jobTitleOf(job)}
+                  </Typography.Text>
+                )}
+              </Space>
             </Divider>
             <Tiles role="group" aria-label={jobTitleOf(job)}>
               {jobTiles.map((tile) => (

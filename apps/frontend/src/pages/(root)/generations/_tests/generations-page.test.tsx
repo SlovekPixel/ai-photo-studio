@@ -47,6 +47,10 @@ vi.mock('../_api', () => ({
 
 vi.mock('~/stores/diskUploadsApi', () => ({
   getYandexDiskStatus: vi.fn(),
+  previewDiskUpload: vi.fn(async ({ fileIds }: { fileIds?: string[] }) => ({
+    folders: ['ai_photo_studio/Джинсы/PK-001'],
+    count: fileIds?.length ?? 2,
+  })),
   startDiskUpload: vi.fn(),
   getDiskUploads: vi.fn(),
 }));
@@ -990,7 +994,8 @@ describe('Генерация изображений', () => {
         const upload = within(
           (await screen.findByText('Фото: 2')).closest<HTMLElement>('.ant-modal')!,
         );
-        expect(upload.queryByRole('textbox')).not.toBeInTheDocument();
+        expect(await upload.findByText('ai_photo_studio/Джинсы/PK-001/')).toBeInTheDocument();
+        expect(diskApi.previewDiskUpload).toHaveBeenCalledWith({ fileIds: ['job-2-a', 'job-1-a'] });
         await user.click(upload.getByRole('button', { name: 'Выгрузить' }));
         expect(diskApi.startDiskUpload).toHaveBeenCalledWith({
           fileIds: ['job-2-a', 'job-1-a'],
@@ -1040,6 +1045,30 @@ describe('Генерация изображений', () => {
           screen.queryByRole('toolbar', { name: 'Выбранные результаты' }),
         ).not.toBeInTheDocument(),
       );
+    });
+
+    it('Выбирает все готовые фото генерации, включая скрытые, и сохраняет выбор другой генерации', async () => {
+      const photos = Array.from({ length: 65 }, (_, i) => done(`фото-${i}.png`));
+      givenFeed(RUNNING, { ...FINISHED, items: [...photos, item('ошибка.png', 'failed')] });
+      const user = await renderFeed();
+      const whole = feed().getByRole('checkbox', {
+        name: 'Выбрать все фото генерации «Обложки весна»',
+      });
+      await user.click(
+        pack('Обложки весна').getByRole('checkbox', { name: 'Выбрать «фото-0.png»' }),
+      );
+      expect(whole).toBePartiallyChecked();
+      await user.click(whole);
+      expect(whole).toBeChecked();
+      expect(toolbar().getByText('Выбрано: 65')).toBeInTheDocument();
+      expect(toolbar().getByRole('button', { name: /Отправить на перегенерацию/ })).toBeEnabled();
+      await user.click(
+        feed().getByRole('checkbox', { name: 'Выбрать все фото генерации «Обложки лето»' }),
+      );
+      expect(toolbar().getByText('Выбрано: 66')).toBeInTheDocument();
+      await user.click(whole);
+      expect(whole).not.toBeChecked();
+      expect(toolbar().getByText('Выбрано: 1')).toBeInTheDocument();
     });
 
     it('Должен снимать выбор кнопкой', async () => {

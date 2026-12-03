@@ -43,6 +43,11 @@ export const startDiskUploadSchema = z
     { message: 'Укажите генерацию (setId и runId) или выбранные результаты', path: ['fileIds'] },
   );
 
+export const diskUploadPreviewSchema = z.object({
+  folders: z.array(z.string()).meta({ title: 'Папки назначения от корня Диска' }),
+  count: z.number().int().nonnegative().meta({ title: 'Число выбранных фото' }),
+});
+
 export const diskUploadStatusSchema = z.enum(DISK_UPLOAD_STATUSES).meta({
   title: 'Состояние выгрузки',
   description:

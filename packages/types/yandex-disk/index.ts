@@ -3,6 +3,7 @@ import type {
   diskUploadErrorSchema,
   diskUploadFailureSchema,
   diskUploadSchema,
+  diskUploadPreviewSchema,
   diskUploadsListSchema,
   diskUploadStatusSchema,
   startDiskUploadSchema,
@@ -10,6 +11,7 @@ import type {
 } from './schemas';
 
 export type YandexDiskStatusType = z.infer<typeof yandexDiskStatusSchema>;
+export type DiskUploadPreviewType = z.infer<typeof diskUploadPreviewSchema>;
 export type StartDiskUploadType = z.infer<typeof startDiskUploadSchema>;
 export type DiskUploadStatusType = z.infer<typeof diskUploadStatusSchema>;
 export type DiskUploadFailureType = z.infer<typeof diskUploadFailureSchema>;

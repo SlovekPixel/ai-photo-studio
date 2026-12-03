@@ -58,6 +58,10 @@ vi.mock('~/stores/storageUsageApi', () => ({
 
 vi.mock('~/stores/diskUploadsApi', () => ({
   getYandexDiskStatus: vi.fn(),
+  previewDiskUpload: vi.fn(async ({ fileIds }: { fileIds?: string[] }) => ({
+    folders: ['ai_photo_studio/Джинсы/PK-001'],
+    count: fileIds?.length ?? 2,
+  })),
   startDiskUpload: vi.fn(),
   getDiskUploads: vi.fn(),
 }));

@@ -162,6 +162,21 @@ describe('Results of several generations (e2e)', () => {
     expect(anonymous.status).toBe(401);
   });
 
+  it('Предпросмотр возвращает уникальные папки смешанной выборки без запуска выгрузки', async () => {
+    const response = await as()
+      .post('/api/yandex-disk/uploads/preview')
+      .send({ fileIds: Object.values(fileIds) })
+      .expect(200);
+    expect(response.body).toEqual({
+      count: 3,
+      folders: [
+        'ai_photo_studio/Исходные фото товара/Джинсы/PK-001',
+        'ai_photo_studio/Исходный контент для WB/Поло/Обложки/Лето',
+      ],
+    });
+    expect((await as().get('/api/yandex-disk/uploads')).body.items).toEqual([]);
+  });
+
   it('Должен выгружать на Яндекс Диск выбранные результаты разных генераций одной выгрузкой', async () => {
     const started = (
       await as()

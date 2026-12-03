@@ -40,11 +40,29 @@ export const usePhotoSelection = <T extends SelectablePhotoType>(
 
     setState({ scope, ids: next });
   });
+  const setGroupSelected = useMemoizedFn((group: readonly T[], checked: boolean) => {
+    setState((previous) => {
+      const next = new Set(previous.scope === scope ? previous.ids : NOTHING);
+      for (const { id } of group) {
+        if (checked) next.add(id);
+        else next.delete(id);
+      }
+      return { scope, ids: next };
+    });
+  });
   const isSelected = useMemoizedFn((photo: T) => ids.has(photo.id));
   const selectAll = useMemoizedFn(() =>
     setState({ scope, ids: new Set(photos.map(({ id }) => id)) }),
   );
   const clear = useMemoizedFn(() => setState({ scope, ids: NOTHING }));
 
-  return { selected, active: selected.length > 0, isSelected, toggle, selectAll, clear };
+  return {
+    selected,
+    active: selected.length > 0,
+    isSelected,
+    toggle,
+    setGroupSelected,
+    selectAll,
+    clear,
+  };
 };
