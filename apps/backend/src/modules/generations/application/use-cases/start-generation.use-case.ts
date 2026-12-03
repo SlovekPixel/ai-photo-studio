@@ -206,6 +206,7 @@ export class StartGenerationUseCase {
             key,
             fileName,
             originalName: photo.name,
+            sourceFolder: photo.sourceFolder,
             mimeType: photo.mimeType,
             size: photo.size,
           },

@@ -1,5 +1,5 @@
 import type { IYandexDiskPort } from '~/modules/yandex-disk/application/ports/yandex-disk.port';
-import { toNameKey } from '~/modules/yandex-disk/domain/rules/disk-path.rule';
+import { createNameAllocator } from '~/modules/yandex-disk/domain/rules/disk-path.rule';
 
 /** Повтор действия с Диском после сбоя, который проходит сам. */
 export type DiskRetryType = <T>(action: () => Promise<T>) => Promise<T>;
@@ -16,7 +16,7 @@ const parentOf = (path: string): string | null => {
  */
 export class DiskFolders {
   private readonly created = new Map<string, Promise<void>>();
-  private readonly names = new Map<string, Promise<Set<string>>>();
+  private readonly names = new Map<string, Promise<ReturnType<typeof createNameAllocator>>>();
 
   constructor(
     private readonly disk: IYandexDiskPort,
@@ -24,8 +24,8 @@ export class DiskFolders {
     private readonly signal: AbortSignal,
   ) {}
 
-  /** Ключи имён (toNameKey), занятых в папке; папки нет — создаётся. */
-  takenNames(path: string): Promise<Set<string>> {
+  /** Создаёт папку и возвращает общую для её файлов функцию выбора свободного имени. */
+  nameAllocator(path: string) {
     let names = this.names.get(path);
     if (!names) {
       names = this.readNames(path);
@@ -52,10 +52,10 @@ export class DiskFolders {
     await this.retry(() => this.disk.createFolder(path, this.signal));
   }
 
-  private async readNames(path: string): Promise<Set<string>> {
+  private async readNames(path: string) {
     await this.ensure(path);
     const names = await this.retry(() => this.disk.listNames(path, this.signal));
 
-    return new Set((names ?? []).map(toNameKey));
+    return createNameAllocator(names ?? []);
   }
 }

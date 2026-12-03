@@ -98,7 +98,9 @@ export class GenerationInputsService {
     return {
       id: set.id,
       name: set.name,
-      photos: photos.map((photo) => withStem({ ...photo, setId: set.id, setName: set.name })),
+      photos: photos.map((photo) =>
+        withStem({ ...photo, setId: set.id, setName: set.name, sourceFolder: set.sourceFolder }),
+      ),
     };
   }
 
@@ -124,7 +126,7 @@ export class GenerationInputsService {
         GENERATIONS_MESSAGES.rerunPhotoGone(source.name, source.setName),
       );
 
-    return withStem({ ...photo, setId: set.id, setName: set.name });
+    return withStem({ ...photo, setId: set.id, setName: set.name, sourceFolder: set.sourceFolder });
   }
 
   /** Изображение формы, взятое из галереи вместо файла: фото ещё на месте. */

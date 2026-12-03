@@ -108,6 +108,56 @@ describe('DiskUploadRunnerService', () => {
     vi.useRealTimers();
   });
 
+  it('Раскладывает 120 результатов смешанного набора по исходным папкам и читает каждую папку один раз', async () => {
+    const paths = ['Исходные фото товара/Джинсы/PK-001', 'Исходные фото товара/Водолазки/SNK-001'];
+    const files = Array.from({ length: 120 }, (_, i) => ({
+      ...resultFile(`исходник-${i}/фото.png`),
+      sourceFolder: paths[i % paths.length]!,
+    }));
+    pickFiles.execute.mockResolvedValue({ run: RUN, files, missingIds: [] });
+    const listNames = vi.spyOn(disk, 'listNames');
+    for (const path of paths)
+      disk.files.set(`ai_photo_studio/${path}/фото.png`, Buffer.from('прежний'));
+    const upload = await uploads.create({
+      ownerId: 'maria',
+      ownerLogin: 'maria',
+      setId: RUN.setId,
+      runId: RUN.id,
+      fileIds: files.map((f) => f.id),
+      bySource: true,
+      folder: 'Исходные фото товара',
+      total: files.length,
+    });
+    if (upload === 'owner-busy') throw new Error('Выгрузка не создана');
+    runner.enqueue(upload.id);
+    await runner.waitFor(upload.id);
+    expect(await uploads.findById(upload.id)).toMatchObject({
+      status: 'done',
+      uploaded: 120,
+      failed: 0,
+    });
+    expect(listNames).toHaveBeenCalledTimes(2);
+    for (const path of paths) {
+      expect(disk.files.get(`ai_photo_studio/${path}/фото.png`)?.toString()).toBe('прежний');
+      expect(disk.files.has(`ai_photo_studio/${path}/фото (60).png`)).toBe(true);
+    }
+  });
+
+  it.each([
+    ['nbp-funnel', 'Креативная воронка'],
+    ['seedvr2-upscale', 'Апскейл'],
+  ] as const)('Сохраняет локальные исходники %s в папку запуска', async (workflow, tool) => {
+    const file = resultFile('a.png');
+    pickFiles.execute.mockResolvedValue({
+      run: { ...RUN, workflow },
+      files: [file],
+      missingIds: [],
+    });
+    const service = new DiskUploadFilesService(pickFiles, pickResultFiles);
+    const picked = await service.pick({ setId: RUN.setId, runId: RUN.id, fileIds: null });
+    expect(picked.files[0]?.folder).toBe(`${tool}/${RUN.name}`);
+  });
+
   it('Должен выгружать результаты с путями как в папке генерации', async () => {
     givenFiles('a.png', 'IMG_01/IMG_02_00001_.png', 'IMG_01/IMG_03_00001_.png');
 

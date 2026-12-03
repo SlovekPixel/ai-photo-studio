@@ -190,6 +190,8 @@ export class HttpYandexDiskAdapter implements IYandexDiskPort {
       signal,
     );
     if (response.ok) return 'uploaded';
+    if (response.status === 409 && errorNameOf(response.body) === 'DiskResourceAlreadyExistsError')
+      return 'exists';
 
     throw this.toError(response, `загрузка «${path}»`);
   }

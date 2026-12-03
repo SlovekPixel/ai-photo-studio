@@ -54,7 +54,11 @@ export class PickResultFilesUseCase {
     const files = await this.resultRuns.findFilesByIds(picked);
     const found = new Set(files.map(({ id }) => id));
     const byRun = new Map<string, ResultFileRecordType[]>();
-    for (const file of files) byRun.set(file.runId, [...(byRun.get(file.runId) ?? []), file]);
+    for (const file of files) {
+      const group = byRun.get(file.runId);
+      if (group) group.push(file);
+      else byRun.set(file.runId, [file]);
+    }
 
     const runs: PickedResultRunType[] = [];
     for (const [runId, runFiles] of byRun) {

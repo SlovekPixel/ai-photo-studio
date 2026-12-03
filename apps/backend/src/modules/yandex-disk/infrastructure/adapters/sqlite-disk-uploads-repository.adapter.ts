@@ -30,6 +30,8 @@ const jsonColumn = <T extends z.ZodType>(schema: T, fallback: z.infer<T>) =>
     }
   });
 
+const failuresColumn = jsonColumn(z.array(failureSchema), []);
+
 const uploadRowSchema = z.object({
   id: z.string(),
   owner_id: z.string(),
@@ -38,11 +40,12 @@ const uploadRowSchema = z.object({
   run_id: z.string().nullable(),
   file_ids: jsonColumn(z.array(z.string()).nullable(), null).nullable(),
   folder: z.string(),
+  by_source: z.number(),
   status: z.enum(DISK_UPLOAD_STATUSES),
   total: z.number(),
   uploaded: z.number(),
   failed: z.number(),
-  failures: jsonColumn(z.array(failureSchema), []),
+  failures: failuresColumn,
   error: jsonColumn(errorSchema.nullable(), null).nullable(),
   created_at: z.number(),
   finished_at: z.number().nullable(),
@@ -59,6 +62,7 @@ const toUpload = (row: unknown): DiskUploadRecordType => {
     runId: upload.run_id,
     fileIds: upload.file_ids ?? null,
     folder: upload.folder,
+    bySource: Boolean(upload.by_source),
     status: upload.status,
     total: upload.total,
     uploaded: upload.uploaded,
@@ -81,6 +85,7 @@ export class SqliteDiskUploadsRepositoryAdapter implements IDiskUploadsRepositor
   private readonly selectByOwnerStatement: StatementSync;
   private readonly selectActiveByOwnerStatement: StatementSync;
   private readonly startStatement: StatementSync;
+  private readonly failureListStatement: StatementSync;
   private readonly progressStatement: StatementSync;
   private readonly finishStatement: StatementSync;
   private readonly deleteFinishedStatement: StatementSync;
@@ -88,9 +93,9 @@ export class SqliteDiskUploadsRepositoryAdapter implements IDiskUploadsRepositor
   constructor(private readonly database: SqliteDatabase) {
     this.insertStatement = database.prepare(`
       INSERT INTO disk_uploads
-        (id, owner_id, owner_login, set_id, run_id, file_ids, folder, status, total, created_at)
+        (id, owner_id, owner_login, set_id, run_id, file_ids, folder, by_source, status, total, created_at)
       VALUES
-        (:id, :ownerId, :ownerLogin, :setId, :runId, :fileIds, :folder, 'queued', :total, :createdAt)
+        (:id, :ownerId, :ownerLogin, :setId, :runId, :fileIds, :folder, :bySource, 'queued', :total, :createdAt)
     `);
     this.selectByIdStatement = database.prepare('SELECT * FROM disk_uploads WHERE id = :id');
     this.selectByOwnerStatement = database.prepare(`
@@ -106,6 +111,9 @@ export class SqliteDiskUploadsRepositoryAdapter implements IDiskUploadsRepositor
     `);
     this.startStatement = database.prepare(
       "UPDATE disk_uploads SET status = 'running' WHERE id = :id AND status = 'queued'",
+    );
+    this.failureListStatement = database.prepare(
+      'SELECT failures FROM disk_uploads WHERE id = :id',
     );
     this.progressStatement = database.prepare(`
       UPDATE disk_uploads
@@ -136,6 +144,7 @@ export class SqliteDiskUploadsRepositoryAdapter implements IDiskUploadsRepositor
         runId: upload.runId,
         fileIds: upload.fileIds && JSON.stringify(upload.fileIds),
         folder: upload.folder,
+        bySource: upload.bySource ? 1 : 0,
         total: upload.total,
         createdAt: Date.now(),
       });
@@ -182,10 +191,10 @@ export class SqliteDiskUploadsRepositoryAdapter implements IDiskUploadsRepositor
     maxFailures: number,
   ): Promise<void> {
     this.database.transaction(() => {
-      const row = this.selectByIdStatement.get({ id });
+      const row = this.failureListStatement.get({ id });
       if (row === undefined) return;
 
-      const { failures } = toUpload(row);
+      const failures = failuresColumn.parse(row.failures);
       const failed = 'failed' in progress ? progress.failed : 0;
       if ('failure' in progress && failures.length < maxFailures) failures.push(progress.failure);
 

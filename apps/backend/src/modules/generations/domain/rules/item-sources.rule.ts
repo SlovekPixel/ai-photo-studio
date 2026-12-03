@@ -7,16 +7,22 @@ export const toPhotoSource = (photo: {
   name: string;
   setId: string;
   setName: string;
+  sourceFolder?: string;
 }): GenerationSourceType => ({
   kind: 'photo',
   setId: photo.setId,
   setName: photo.setName,
+  sourceFolder: photo.sourceFolder,
   photoId: photo.id,
   name: photo.name,
 });
 
 /** Изображение из формы запуска на входе задачи. */
-export const toInputSource = (field: GenerationInputFieldName): GenerationSourceType => ({
+export const toInputSource = (
+  field: GenerationInputFieldName,
+  sourceFolder?: string,
+): GenerationSourceType => ({
   kind: 'input',
+  sourceFolder,
   field,
 });

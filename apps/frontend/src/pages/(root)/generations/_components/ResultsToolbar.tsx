@@ -2,11 +2,10 @@ import DeleteOutlined from '@ant-design/icons/es/icons/DeleteOutlined';
 import DownloadOutlined from '@ant-design/icons/es/icons/DownloadOutlined';
 import { useRequest } from 'ahooks';
 import { Button, Flex, Popconfirm, theme, Tooltip, Typography } from 'antd';
-import { GENERATION_WORKFLOW_TITLES } from 'constants/generations';
 import styled from 'styled-components';
 import { DiskUploadButton } from '~/components/yandex-disk/DiskUploadButton';
 import type { DownloadablePhotoType } from '~/helpers/downloadSelectedPhotos';
-import { jobTitleOf, toResultPath } from '../_helpers/jobResults';
+import { toResultPath } from '../_helpers/jobResults';
 import { type FeedTileType, promptOf, rerunBlockOf } from '../_helpers/resultsFeed';
 import { RerunTasksButton } from './RerunTasksButton';
 
@@ -46,13 +45,6 @@ export const ResultsToolbar = ({
   const fileIds = withFiles.map(({ fileId }) => fileId!);
   const rerunBlock = rerunBlockOf(selected);
   const canDelete = withFiles.every(({ job }) => job.canManage);
-  const jobIds = new Set(selected.map(({ job }) => job.id));
-  // одна генерация — папка по её названию; несколько — по сценарию
-  const defaultFolder =
-    jobIds.size === 1
-      ? jobTitleOf(selected[0]!.job)
-      : GENERATION_WORKFLOW_TITLES[selected[0]!.job.workflow];
-
   const remove = useRequest(() => onDelete(withFiles), {
     manual: true,
     // текст ошибки уже показан глобальным toast из apiInstance
@@ -117,7 +109,6 @@ export const ResultsToolbar = ({
         label="Отправить на Яндекс Диск"
         fileIds={fileIds}
         count={fileIds.length}
-        defaultFolder={defaultFolder}
         disabled={fileIds.length === 0}
       />
       <Button onClick={onClear}>Снять выбор</Button>

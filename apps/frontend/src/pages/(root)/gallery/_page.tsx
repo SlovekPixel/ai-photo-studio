@@ -65,7 +65,6 @@ import { UploadProgress } from './_components/UploadProgress';
 import { UploadReport } from './_components/UploadReport';
 import { UploadSetModal } from './_components/UploadSetModal';
 import { ViewSourcePicker } from './_components/ViewSourcePicker';
-import { diskFolderOf } from './_helpers/diskFolder';
 import { toFilesPath } from './_helpers/filesPath';
 import {
   ancestorsOf,
@@ -422,7 +421,6 @@ export const GalleryPage = ({ userId }: { userId: string }) => {
         {runs.length > 0 ? (
           <ViewSourcePicker
             setId={set.id}
-            setName={set.name}
             photosCount={photos.length}
             runs={runs}
             runId={selectedRun?.id ?? null}
@@ -463,7 +461,6 @@ export const GalleryPage = ({ userId }: { userId: string }) => {
                         setId: set.id,
                         runId: selectedRun.id,
                         fileIds: selection.selected.map(({ id }) => id),
-                        defaultFolder: diskFolderOf(selectedRun, set.name),
                       }
                     : undefined
                 }

@@ -5,12 +5,11 @@ import type { ReactNode } from 'react';
 import styled from 'styled-components';
 import { DiskUploadButton } from '~/components/yandex-disk/DiskUploadButton';
 
-/** Что выгрузить на Яндекс Диск: выбранные результаты генерации и с какой папки начать. */
+/** Что выгрузить на Яндекс Диск: выбранные результаты генерации. */
 export interface SelectionDiskUploadType {
   setId: string;
   runId: string;
   fileIds: string[];
-  defaultFolder: string;
 }
 
 interface SelectionBarProps {
@@ -96,7 +95,6 @@ export const SelectionBar = ({
             runId={diskUpload.runId}
             fileIds={diskUpload.fileIds}
             count={diskUpload.fileIds.length}
-            defaultFolder={diskUpload.defaultFolder}
             disabled={diskUpload.fileIds.length === 0}
           />
         ) : null}

@@ -95,7 +95,10 @@ describe('Настройки', () => {
     expect(card('ComfyUI').queryByLabelText('Ключ ComfyUI')).not.toBeInTheDocument();
 
     await user.hover(card('Яндекс Диск').getByRole('img', { name: 'question-circle' }));
-    expect(await screen.findByText(/oauth\.yandex\.ru\/client\/new/)).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Создать приложение' })).toHaveAttribute(
+      'href',
+      'https://oauth.yandex.ru/client/new/',
+    );
     expect(screen.getByText(/«Запись в любом месте на Диске»/)).toBeInTheDocument();
 
     await user.click(card('ComfyUI').getByRole('button', { name: 'Отредактировать' }));

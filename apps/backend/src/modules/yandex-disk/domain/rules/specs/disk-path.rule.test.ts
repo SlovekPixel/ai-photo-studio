@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  pickFreeName,
+  commonFolder,
+  createNameAllocator,
   splitResultPath,
   toDiskFolderPath,
   toDiskFolderUrl,
-  toFolderChain,
-  toNameKey,
   toNumberedName,
 } from '~/modules/yandex-disk/domain/rules/disk-path.rule';
 
@@ -23,12 +22,9 @@ describe('disk-path.rule', () => {
     );
   });
 
-  it('Должен перечислять папки пути от верхней', () => {
-    expect(toFolderChain('ai_photo_studio/Обложки/IMG_01')).toEqual([
-      'ai_photo_studio',
-      'ai_photo_studio/Обложки',
-      'ai_photo_studio/Обложки/IMG_01',
-    ]);
+  it('Находит ближайшую общую папку по целым компонентам пути', () => {
+    expect(commonFolder(['Арт/SNK-1', 'Арт/SNK-10'])).toBe('Арт');
+    expect(toDiskFolderPath(commonFolder(['Арт/Лето', 'Апскейл/Запуск']))).toBe('ai_photo_studio');
   });
 
   it('Должен делить путь результата на подпапку и имя', () => {
@@ -47,11 +43,11 @@ describe('disk-path.rule', () => {
   });
 
   it('Должен брать первое свободное имя без учёта регистра', () => {
-    const taken = new Set(['A.PNG', 'a (1).png', 'b.png'].map(toNameKey));
+    const reserve = createNameAllocator(['A.PNG', 'a (1).png', 'b.png']);
 
-    expect(pickFreeName('c.png', taken)).toBe('c.png');
+    expect(reserve('c.png')).toBe('c.png');
     // на Windows «A.PNG» и «a.png» — один файл
-    expect(pickFreeName('a.png', taken)).toBe('a (2).png');
-    expect(pickFreeName('b.png', taken)).toBe('b (1).png');
+    expect(reserve('a.png')).toBe('a (2).png');
+    expect(reserve('b.png')).toBe('b (1).png');
   });
 });

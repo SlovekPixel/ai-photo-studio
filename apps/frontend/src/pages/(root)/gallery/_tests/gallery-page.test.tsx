@@ -963,13 +963,12 @@ describe('Библиотека', () => {
       const selected = within(
         (await screen.findByText('Фото: 1')).closest<HTMLElement>('.ant-modal')!,
       );
-      expect(selected.getByLabelText('Папка')).toHaveValue('тест гипотезы 1');
+      expect(selected.queryByRole('textbox')).not.toBeInTheDocument();
       await user.click(selected.getByRole('button', { name: 'Выгрузить' }));
       expect(diskApi.startDiskUpload).toHaveBeenLastCalledWith({
         setId: article.id,
         runId: run.id,
         fileIds: ['b.png-id'],
-        folder: 'тест гипотезы 1',
       });
 
       // вся генерация — рядом со «Скачать ZIP», без списка файлов
@@ -991,13 +990,12 @@ describe('Библиотека', () => {
       const dialog = within(
         (await screen.findByText('Фото: 2')).closest<HTMLElement>('.ant-modal')!,
       );
-      expect(dialog.getByLabelText('Папка')).toHaveValue('тест гипотезы 1');
+      expect(dialog.queryByRole('textbox')).not.toBeInTheDocument();
       await user.click(dialog.getByRole('button', { name: 'Выгрузить' }));
       expect(diskApi.startDiskUpload).toHaveBeenLastCalledWith({
         setId: article.id,
         runId: run.id,
         fileIds: undefined,
-        folder: 'тест гипотезы 1',
       });
     });
 

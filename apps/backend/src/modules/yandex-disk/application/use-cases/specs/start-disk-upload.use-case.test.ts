@@ -23,7 +23,12 @@ const SET_ID = '7d0a5c63-0a49-4a4c-9a77-3a1f9f6b5a10';
 const RUN_ID = '2b6f2a5e-5d3c-4b8e-8f1a-9c0d7e6b5a42';
 
 const RUN = { id: RUN_ID, setId: SET_ID, filesCount: 2 } as ResultRunRecordType;
-const file = (id: string) => ({ id, name: `${id}.png` }) as ResultFileRecordType;
+const file = (id: string) =>
+  ({
+    id,
+    name: `${id}.png`,
+    sourceFolder: 'Исходные фото товара/Поло/PK-010',
+  }) as ResultFileRecordType;
 
 const caught = (promise: Promise<unknown>) =>
   promise.then(
@@ -68,18 +73,16 @@ describe('StartDiskUploadUseCase', () => {
       setId: SET_ID,
       runId: RUN_ID,
       fileIds: ['a', 'b', 'a'],
-      folder: 'Обложки поло',
     });
 
     expect(upload).toMatchObject({
-      folder: 'Обложки поло',
-      path: 'ai_photo_studio/Обложки поло',
+      path: 'ai_photo_studio/Исходные фото товара/Поло/PK-010',
       url: expect.stringMatching(/^https:\/\/disk\.yandex\.ru\/client\/disk\/ai_photo_studio\//),
       status: 'queued',
       total: 2,
       uploaded: 0,
     });
-    expect([...disk.folders]).toEqual(['ai_photo_studio', 'ai_photo_studio/Обложки поло']);
+    expect([...disk.folders]).toEqual(['ai_photo_studio']);
     // повторы выбора не в счёт
     expect(pickFiles.execute).toHaveBeenCalledWith(SET_ID, RUN_ID, ['a', 'b']);
     expect(runner.enqueue).toHaveBeenCalledWith(upload.id);
@@ -90,12 +93,10 @@ describe('StartDiskUploadUseCase', () => {
   });
 
   it('Должен не начинать вторую выгрузку, пока идёт первая', async () => {
-    const start = () =>
-      startUpload.execute(MARIA, { setId: SET_ID, runId: RUN_ID, folder: 'Вторая' });
+    const start = () => startUpload.execute(MARIA, { setId: SET_ID, runId: RUN_ID });
     const first = await startUpload.execute(MARIA, {
       setId: SET_ID,
       runId: RUN_ID,
-      folder: 'Первая',
     });
     runner.enqueue.mockClear();
 
@@ -105,29 +106,28 @@ describe('StartDiskUploadUseCase', () => {
     expect(error?.message).toBe('У вас уже идёт выгрузка на Яндекс Диск');
     expect(error?.details).toBe('Дождитесь её окончания — ход виден в уведомлении в углу экрана');
     // папку на Диске зря не создаёт
-    expect(disk.folders.has('ai_photo_studio/Вторая')).toBe(false);
+    expect([...disk.folders]).toEqual(['ai_photo_studio']);
     expect(runner.enqueue).not.toHaveBeenCalled();
 
     // у другого пользователя — своя
     await expect(
       startUpload.execute(
         { id: 'ivan-id', login: 'ivan', isAdmin: false },
-        { setId: SET_ID, runId: RUN_ID, folder: 'Ивана' },
+        { setId: SET_ID, runId: RUN_ID },
       ),
     ).resolves.toMatchObject({ status: 'queued' });
 
     // закончилась — можно следующую
     await uploads.finish(first.id, { status: 'done', error: null, finishedAt: new Date() });
-    await expect(start()).resolves.toMatchObject({ folder: 'Вторая', status: 'queued' });
+    await expect(start()).resolves.toMatchObject({ status: 'queued' });
   });
 
   it('Должен из двух одновременных запросов пропускать один', async () => {
     // оба запроса прошли раннюю проверку — решает запись выгрузки
     uploads.hasActive = async () => false;
-    const start = (folder: string) =>
-      startUpload.execute(MARIA, { setId: SET_ID, runId: RUN_ID, folder });
+    const start = () => startUpload.execute(MARIA, { setId: SET_ID, runId: RUN_ID });
 
-    const results = await Promise.allSettled([start('Первая'), start('Вторая')]);
+    const results = await Promise.allSettled([start(), start()]);
 
     expect(results.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
     expect(runner.enqueue).toHaveBeenCalledOnce();
@@ -143,7 +143,7 @@ describe('StartDiskUploadUseCase', () => {
       missingIds: [],
     });
 
-    const upload = await startUpload.execute(MARIA, { fileIds: ['a', 'b'], folder: 'Лента' });
+    const upload = await startUpload.execute(MARIA, { fileIds: ['a', 'b'] });
 
     expect(upload).toMatchObject({ total: 2, status: 'queued' });
     expect(await uploads.findById(upload.id)).toMatchObject({
@@ -161,9 +161,7 @@ describe('StartDiskUploadUseCase', () => {
       missingIds: ['b'],
     });
 
-    const error = await caught(
-      startUpload.execute(MARIA, { fileIds: ['a', 'b'], folder: 'Лента' }),
-    );
+    const error = await caught(startUpload.execute(MARIA, { fileIds: ['a', 'b'] }));
 
     expect(error?.getStatus()).toBe(HttpStatus.NOT_FOUND);
     expect(runner.enqueue).not.toHaveBeenCalled();
@@ -172,9 +170,7 @@ describe('StartDiskUploadUseCase', () => {
   it('Должен без токена объяснять, что Диск не подключён', async () => {
     disk.configured = false;
 
-    const error = await caught(
-      startUpload.execute(MARIA, { setId: SET_ID, runId: RUN_ID, folder: 'Обложки' }),
-    );
+    const error = await caught(startUpload.execute(MARIA, { setId: SET_ID, runId: RUN_ID }));
 
     expect(error?.getStatus()).toBe(HttpStatus.SERVICE_UNAVAILABLE);
     expect(error?.message).toBe('Яндекс Диск не подключён');
@@ -190,7 +186,6 @@ describe('StartDiskUploadUseCase', () => {
         setId: SET_ID,
         runId: RUN_ID,
         fileIds: ['a', 'b'],
-        folder: 'Обложки',
       }),
     );
 
@@ -204,9 +199,7 @@ describe('StartDiskUploadUseCase', () => {
       throw createDiskError('token-invalid', 'HTTP 401');
     };
 
-    const error = await caught(
-      startUpload.execute(MARIA, { setId: SET_ID, runId: RUN_ID, folder: 'Обложки' }),
-    );
+    const error = await caught(startUpload.execute(MARIA, { setId: SET_ID, runId: RUN_ID }));
 
     expect(error?.getStatus()).toBe(HttpStatus.SERVICE_UNAVAILABLE);
     expect(error?.message).toBe('Яндекс Диск не принял токен');
@@ -219,9 +212,7 @@ describe('StartDiskUploadUseCase', () => {
       throw createDiskError('storage-full', 'HTTP 507');
     };
 
-    const error = await caught(
-      startUpload.execute(MARIA, { setId: SET_ID, runId: RUN_ID, folder: 'Обложки' }),
-    );
+    const error = await caught(startUpload.execute(MARIA, { setId: SET_ID, runId: RUN_ID }));
 
     expect(error?.getStatus()).toBe(HttpStatus.INSUFFICIENT_STORAGE);
     expect(error?.message).toBe('На Яндекс Диске закончилось место');

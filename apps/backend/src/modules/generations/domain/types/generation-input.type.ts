@@ -20,6 +20,7 @@ export interface UploadedImageType {
  * по нему история показывает, что было на входе. Не началась генерация — удаляется сразу.
  */
 export interface StoredImageType {
+  sourceFolder?: string;
   key: string;
   /** Уникальное имя во входной папке ComfyUI. */
   fileName: string;

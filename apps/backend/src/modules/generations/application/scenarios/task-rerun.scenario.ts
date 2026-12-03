@@ -170,13 +170,13 @@ export class TaskRerunScenario {
         const resultName = toRerunResultName(previousName, [...takenNames]);
         takenNames.add(resultName);
 
+        const inputs = await Promise.all(item.sources.map((s) => this.inputOf(s, images)));
         return {
           item,
+          sources: inputs.map(({ source }) => source),
           resultName,
           recipe: recipe(taskIndex),
-          images: await Promise.all(
-            item.sources.map((itemSource) => this.imageOf(itemSource, images)),
-          ),
+          images: inputs.map(({ image }) => image),
         };
       }),
     );
@@ -191,10 +191,10 @@ export class TaskRerunScenario {
         startedAt: source.startedAt ?? source.createdAt,
       },
       // вход — тот же, что у исходных задач; промпт — общий, он во входе перезапуска
-      items: tasks.map(({ item, resultName }) => ({
+      items: tasks.map(({ item, sources, resultName }) => ({
         label: item.label,
         prompt: null,
-        sources: item.sources,
+        sources,
         resultName,
       })),
       run: (context) =>
@@ -212,16 +212,24 @@ export class TaskRerunScenario {
   }
 
   /** Фото — из набора, если оно ещё там; изображение формы — тот же файл исходной генерации. */
-  private async imageOf(
+  private async inputOf(
     source: GenerationSourceType,
     images: Omit<RerunInputType, 'rerun' | 'prompt'>,
-  ): Promise<CloudImageSourceType> {
-    if (source.kind === 'photo')
-      return this.cloud.photo(await this.inputs.requireSourcePhoto(source));
+  ): Promise<{ source: GenerationSourceType; image: CloudImageSourceType }> {
+    if (source.kind === 'photo') {
+      const photo = await this.inputs.requireSourcePhoto(source);
+      return {
+        source: { ...source, sourceFolder: source.sourceFolder ?? photo.sourceFolder },
+        image: this.cloud.photo(photo),
+      };
+    }
 
     const image = images[source.field];
     if (!image) throw new BadRequestException(GENERATIONS_MESSAGES.rerunInputGone);
 
-    return this.cloud.storedImage(image);
+    return {
+      source: { ...source, sourceFolder: source.sourceFolder ?? image.sourceFolder },
+      image: this.cloud.storedImage(image),
+    };
   }
 }

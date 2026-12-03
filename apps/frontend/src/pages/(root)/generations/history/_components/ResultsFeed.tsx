@@ -13,7 +13,7 @@ import { useShownCount } from '~/hooks/useShownCount';
 import { createRunArchiveTicket, getFileBlob } from '../../_api';
 import { ResultDetailsModal } from '../../_components/ResultDetailsModal';
 import { ITEM_STATUS_META } from '../../_constants';
-import { jobTitleOf, toResultPath, toSourcePath } from '../../_helpers/jobResults';
+import { toResultPath, toSourcePath } from '../../_helpers/jobResults';
 import { loadFileQuietly } from '../../_helpers/loadFileQuietly';
 import { toFeedTiles } from '../../_helpers/resultsFeed';
 import { type NumberedItemType, numberItems } from '../_helpers/historyItems';
@@ -148,7 +148,6 @@ export const ResultsFeed = ({ job, onDeleteResults, onRerun }: ResultsFeedProps)
           setId: job.results.setId,
           runId: job.results.runId,
           fileIds: selectedFileIds,
-          defaultFolder: jobTitleOf(job),
         }}
         onDelete={
           onDeleteResults

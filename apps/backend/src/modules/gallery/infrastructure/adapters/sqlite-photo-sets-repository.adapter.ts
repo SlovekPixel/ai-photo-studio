@@ -13,7 +13,11 @@ import type {
   PhotoSetsLimitsType,
   RenamePhotoSetResultType,
 } from '~/modules/gallery/application/ports/photo-sets-repository.port';
-import { toNameKey, toPhotoSetLabel } from '~/modules/gallery/domain/rules/photo-set-storage.rule';
+import {
+  toNameKey,
+  toPhotoSetLabel,
+  toPhotoSetPath,
+} from '~/modules/gallery/domain/rules/photo-set-storage.rule';
 import type {
   NewPhotoSetType,
   NewPhotoType,
@@ -51,7 +55,14 @@ const photoRowSchema = z.object({
 
 const photoSourceRowSchema = photoRowSchema
   .pick({ id: true, set_id: true, name: true, storage_key: true, mime_type: true })
-  .extend(photoSetRowSchema.pick({ section: true, wb_folder: true, category_name: true }).shape)
+  .extend(
+    photoSetRowSchema.pick({
+      section: true,
+      wb_folder: true,
+      category_name: true,
+      is_upscale_upload: true,
+    }).shape,
+  )
   .extend({ set_name: z.string() });
 
 const totalRowSchema = z.object({ total: z.number() });
@@ -173,7 +184,7 @@ export class SqlitePhotoSetsRepositoryAdapter implements IPhotoSetsRepositoryPor
     this.selectPhotoByIdStatement = database.prepare('SELECT * FROM photos WHERE id = :id');
     this.selectPhotoSourcesByIdsStatement = database.prepare(`
       SELECT p.id, p.set_id, p.name, p.storage_key, p.mime_type,
-        s.section, s.wb_folder, s.name AS set_name, c.name AS category_name
+        s.section, s.is_upscale_upload, s.wb_folder, s.name AS set_name, c.name AS category_name
       FROM photos p
       JOIN photo_sets s ON s.id = p.set_id
       JOIN gallery_categories c ON c.id = s.category_id
@@ -286,6 +297,12 @@ export class SqlitePhotoSetsRepositoryAdapter implements IPhotoSetsRepositoryPor
       .all({ ids: JSON.stringify(photoIds) })
       .map((row) => {
         const photo = photoSourceRowSchema.parse(row);
+        const set = {
+          section: photo.section,
+          wbFolder: photo.wb_folder || null,
+          categoryName: photo.category_name,
+          name: photo.set_name,
+        };
 
         return {
           id: photo.id,
@@ -294,12 +311,8 @@ export class SqlitePhotoSetsRepositoryAdapter implements IPhotoSetsRepositoryPor
           mimeType: photo.mime_type,
           setId: photo.set_id,
           section: photo.section,
-          setName: toPhotoSetLabel({
-            section: photo.section,
-            wbFolder: photo.wb_folder || null,
-            categoryName: photo.category_name,
-            name: photo.set_name,
-          }),
+          setName: toPhotoSetLabel(set),
+          sourceFolder: photo.is_upscale_upload ? undefined : toPhotoSetPath(set).join('/'),
         };
       });
   }

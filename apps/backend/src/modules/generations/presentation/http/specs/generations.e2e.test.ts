@@ -526,6 +526,7 @@ describe('Generations API (e2e)', () => {
               kind: 'photo',
               setId: photos.id,
               setName: 'Джинсы / Осень',
+              sourceFolder: 'Исходные фото товара/Джинсы/Осень',
               photoId: photoIds[index],
               name,
             },

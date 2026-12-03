@@ -1,4 +1,5 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { YANDEX_DISK_ROOT_FOLDER } from 'constants/yandex-disk';
 import type { AuthUserType } from 'types/auth';
 import type { DiskUploadType, StartDiskUploadType } from 'types/yandex-disk';
 import { YANDEX_DISK_MESSAGES } from '~/modules/yandex-disk/application/constants/yandex-disk-messages';
@@ -19,7 +20,7 @@ import {
 import { DiskUploadFilesService } from '~/modules/yandex-disk/application/services/disk-upload-files.service';
 import { DiskUploadRunnerService } from '~/modules/yandex-disk/application/services/disk-upload-runner.service';
 import { DiskError } from '~/modules/yandex-disk/domain/errors/disk.error';
-import { toDiskFolderPath, toFolderChain } from '~/modules/yandex-disk/domain/rules/disk-path.rule';
+import { commonFolder } from '~/modules/yandex-disk/domain/rules/disk-path.rule';
 
 /**
  * Выгрузка результатов на Яндекс Диск, в ai_photo_studio/<папка>: генерации — выбранных или всех — или
@@ -41,7 +42,7 @@ export class StartDiskUploadUseCase {
 
   async execute(
     owner: AuthUserType,
-    { setId, runId, fileIds, folder }: StartDiskUploadType,
+    { setId, runId, fileIds }: StartDiskUploadType,
   ): Promise<DiskUploadType> {
     if (!(await this.disk.isConfigured())) throw toDiskHttpError(createDiskError('token-missing'));
     // заранее — чтобы не создавать папки на Диске зря; окончательно решает запись выгрузки
@@ -54,8 +55,7 @@ export class StartDiskUploadUseCase {
     if (missingIds.length > 0) throw new NotFoundException(YANDEX_DISK_MESSAGES.resultNotFound);
 
     try {
-      for (const path of toFolderChain(toDiskFolderPath(folder)))
-        await this.disk.createFolder(path);
+      await this.disk.createFolder(YANDEX_DISK_ROOT_FOLDER);
     } catch (error) {
       throw error instanceof DiskError ? toDiskHttpError(error) : error;
     }
@@ -64,7 +64,9 @@ export class StartDiskUploadUseCase {
       ownerId: owner.id,
       ownerLogin: owner.login,
       ...target,
-      folder,
+      fileIds: files.map(({ id }) => id),
+      bySource: true,
+      folder: commonFolder(files.map(({ folder }) => folder)),
       total: files.length,
     });
     if (created === 'owner-busy') throw createOwnerBusyError();

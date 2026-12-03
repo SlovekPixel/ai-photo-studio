@@ -432,26 +432,13 @@ describe('История генераций', () => {
       await user.click(task(3).getByRole('checkbox', { name: 'Выбрать задачу 3' }));
       await user.click(button);
 
-      const folder = await screen.findByLabelText('Папка');
-      expect(folder).toHaveValue('тест гипотезы 1');
-      expect(screen.getByText('Фото: 1')).toBeInTheDocument();
-      await user.clear(folder);
-      await user.type(folder, 'Обложки/осень');
-      await user.click(screen.getByRole('button', { name: 'Выгрузить' }));
-      expect(
-        await screen.findByText('Без символов \\ / : * ? " < > | и без точки в конце'),
-      ).toBeInTheDocument();
-      expect(diskApi.startDiskUpload).not.toHaveBeenCalled();
-
-      await user.clear(folder);
-      await user.type(folder, ' Обложки осень ');
+      expect(await screen.findByText('Фото: 1')).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Выгрузить' }));
 
       expect(diskApi.startDiskUpload).toHaveBeenCalledWith({
         setId: SET_ID,
         runId: JOB_ID,
         fileIds: ['result-c.png'],
-        folder: 'Обложки осень',
       });
       // фото уходят в фоне — ход в уведомлении со ссылкой на папку
       expect(await screen.findByText('Выгрузка на Яндекс Диск')).toBeInTheDocument();

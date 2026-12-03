@@ -8,11 +8,9 @@ import { useMemo } from 'react';
 import type { ResultRunType } from 'types/gallery';
 import { DiskUploadButton } from '~/components/yandex-disk/DiskUploadButton';
 import { formatBytes } from '~/helpers/formatBytes';
-import { diskFolderOf } from '../_helpers/diskFolder';
 
 interface ViewSourcePickerProps {
   setId: string;
-  setName: string;
   photosCount: number;
   /** Генерации набора с результатами, новые первыми. */
   runs: ResultRunType[];
@@ -41,7 +39,6 @@ const RUN_SELECT_STYLE = { flex: 1, minWidth: 240 };
  */
 export const ViewSourcePicker = ({
   setId,
-  setName,
   photosCount,
   runs,
   runId,
@@ -110,7 +107,6 @@ export const ViewSourcePicker = ({
           setId={setId}
           runId={selectedRun.id}
           count={selectedRun.filesCount}
-          defaultFolder={diskFolderOf(selectedRun, setName)}
           tooltip={`Все результаты генерации: ${selectedRun.filesCount} шт.`}
         />
       ) : null}

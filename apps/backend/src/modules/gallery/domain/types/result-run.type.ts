@@ -1,3 +1,4 @@
+import type { GallerySectionName } from 'constants/gallery';
 import type { GenerationWorkflowName } from 'constants/generations';
 import type { ImageMimeType } from 'constants/images';
 import type { PhotoRecordType } from '~/modules/gallery/domain/types/photo-set.type';
@@ -36,6 +37,8 @@ export type NewResultRunType = Pick<
 >;
 
 export interface ResultFileRecordType {
+  /** Папка исходника в Библиотеке на момент генерации. */
+  sourceFolder?: string;
   id: string;
   runId: string;
   /** Путь внутри папки генерации: «IMG_01.jpg» или «IMG_01/IMG_02_00001_.png». */
@@ -48,7 +51,7 @@ export interface ResultFileRecordType {
 
 export type NewResultFileType = Pick<
   ResultFileRecordType,
-  'name' | 'storageKey' | 'mimeType' | 'size'
+  'name' | 'storageKey' | 'mimeType' | 'size' | 'sourceFolder'
 >;
 
 /**
@@ -59,6 +62,7 @@ export type NewRunInputType = NewResultFileType;
 
 /** Исходники набора для генерации: имена фото и ключи в хранилище. */
 export interface PhotoSetSourcesType {
+  sourceFolder?: string;
   id: string;
   name: string;
   photos: Pick<PhotoRecordType, 'id' | 'name' | 'storageKey' | 'mimeType'>[];
@@ -67,8 +71,8 @@ export interface PhotoSetSourcesType {
 export type GalleryPhotoSourceType = PhotoSetSourcesType['photos'][number] & {
   setId: string;
   setName: string;
+  sourceFolder?: string;
 };
-import type { GallerySectionName } from 'constants/gallery';
 
 export type PickedGalleryPhotoSourceType = GalleryPhotoSourceType & {
   section: GallerySectionName;

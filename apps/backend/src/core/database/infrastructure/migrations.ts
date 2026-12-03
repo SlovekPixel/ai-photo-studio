@@ -2,7 +2,9 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   CREATIVE_FUNNEL_RESULTS_CATEGORY_ID,
   CREATIVE_FUNNEL_RESULTS_SET_ID,
+  GALLERY_SECTION_TITLES,
   UPSCALE_UPLOAD_CATEGORY_ID,
+  WB_FOLDER_TITLES,
 } from 'constants/gallery';
 
 /**
@@ -308,6 +310,31 @@ const MIGRATIONS: readonly string[] = [
     '${CREATIVE_FUNNEL_RESULTS_SET_ID}', 'product', '${CREATIVE_FUNNEL_RESULTS_CATEGORY_ID}', '',
     'Результаты', 'результаты', 'system', 'system', 'creative-funnel', 'creative-funnel', unixepoch() * 1000
   );
+  `,
+  // В истории задач сохранена подпись исходного набора на момент запуска.
+  // В обложках фото набора идёт после референса, в адаптиве первым идёт фото набора 1.
+  `
+  ALTER TABLE result_files ADD COLUMN source_folder TEXT;
+  ALTER TABLE disk_uploads ADD COLUMN by_source INTEGER NOT NULL DEFAULT 0 CHECK (by_source IN (0, 1));
+  WITH origins AS (
+    SELECT i.result_file_id AS id, coalesce(json_extract(i.sources, '$[0].setName'),
+      json_extract(i.sources, '$[1].setName')) AS label
+    FROM generation_job_items i WHERE i.result_file_id IS NOT NULL
+  )
+  UPDATE result_files AS f SET source_folder = CASE
+    WHEN instr(o.label, ' / ') > 0 THEN
+      CASE WHEN instr(substr(o.label, instr(o.label, ' / ') + 3), ' / ') > 0
+        THEN '${GALLERY_SECTION_TITLES.wb}' ELSE '${GALLERY_SECTION_TITLES.product}' END
+      || '/' || replace(o.label, ' / ', '/')
+    ELSE
+      CASE s.section WHEN 'wb' THEN '${GALLERY_SECTION_TITLES.wb}' ELSE '${GALLERY_SECTION_TITLES.product}' END
+      || '/' || c.name || '/' ||
+      CASE s.wb_folder WHEN 'covers' THEN '${WB_FOLDER_TITLES.covers}/' WHEN 'funnels' THEN '${WB_FOLDER_TITLES.funnels}/' ELSE '' END || s.name
+    END
+  FROM result_files old JOIN result_runs r ON r.id = old.run_id
+    JOIN photo_sets s ON s.id = r.set_id JOIN gallery_categories c ON c.id = s.category_id
+    LEFT JOIN origins o ON o.id = old.id
+  WHERE f.id = old.id AND old.kind = 'result' AND s.is_upscale_upload = 0 AND r.workflow <> 'nbp-funnel';
   `,
 ];
 

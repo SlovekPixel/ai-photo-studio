@@ -51,8 +51,8 @@ export class NbpFunnelScenario implements IGenerationScenario<StoredInputsType['
     ];
     const resultNames = toNumberedResultNames(prompts.map(() => NBP_FUNNEL_FILE_PREFIX));
     const itemSources = [
-      toInputSource('firstImage'),
-      ...(secondImage ? [toInputSource('secondImage')] : []),
+      toInputSource('firstImage', firstImage.sourceFolder),
+      ...(secondImage ? [toInputSource('secondImage', secondImage.sourceFolder)] : []),
     ];
 
     const tasks: CloudTaskType[] = prompts.map((prompt, index) => {

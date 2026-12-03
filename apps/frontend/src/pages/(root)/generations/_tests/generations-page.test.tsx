@@ -990,11 +990,10 @@ describe('Генерация изображений', () => {
         const upload = within(
           (await screen.findByText('Фото: 2')).closest<HTMLElement>('.ant-modal')!,
         );
-        expect(upload.getByLabelText('Папка')).toHaveValue('Обложки (GPT)');
+        expect(upload.queryByRole('textbox')).not.toBeInTheDocument();
         await user.click(upload.getByRole('button', { name: 'Выгрузить' }));
         expect(diskApi.startDiskUpload).toHaveBeenCalledWith({
           fileIds: ['job-2-a', 'job-1-a'],
-          folder: 'Обложки (GPT)',
         });
 
         await user.click(toolbar().getByRole('button', { name: /Удалить/ }));

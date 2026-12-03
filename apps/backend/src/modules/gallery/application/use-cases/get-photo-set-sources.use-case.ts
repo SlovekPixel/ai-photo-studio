@@ -3,7 +3,10 @@ import {
   PHOTO_SETS_REPOSITORY_PORT,
   type IPhotoSetsRepositoryPort,
 } from '~/modules/gallery/application/ports/photo-sets-repository.port';
-import { toPhotoSetLabel } from '~/modules/gallery/domain/rules/photo-set-storage.rule';
+import {
+  toPhotoSetLabel,
+  toPhotoSetPath,
+} from '~/modules/gallery/domain/rules/photo-set-storage.rule';
 import type {
   PickedGalleryPhotoSourceType,
   PhotoSetSourcesType,
@@ -35,9 +38,17 @@ export class GetPhotoSetSourcesUseCase {
     };
   }
 
-  async findSet(setId: string): Promise<Pick<PhotoSetSourcesType, 'id' | 'name'> | null> {
+  async findSet(
+    setId: string,
+  ): Promise<Pick<PhotoSetSourcesType, 'id' | 'name' | 'sourceFolder'> | null> {
     const set = await this.photoSets.findById(setId);
-    return set ? { id: set.id, name: toPhotoSetLabel(set) } : null;
+    return set
+      ? {
+          id: set.id,
+          name: toPhotoSetLabel(set),
+          sourceFolder: set.isUpscaleUpload ? undefined : toPhotoSetPath(set).join('/'),
+        }
+      : null;
   }
 
   findPickedPhotos(photoIds: readonly string[]): Promise<PickedGalleryPhotoSourceType[]> {

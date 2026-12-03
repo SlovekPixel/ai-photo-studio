@@ -177,6 +177,7 @@ export const generationSourceSchema = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('photo'),
+      sourceFolder: z.string().optional(),
       setId: z.uuid(),
       setName: z.string().meta({ title: 'Набор — на момент запуска', example: 'Осень 2026' }),
       photoId: z.uuid(),
@@ -186,10 +187,16 @@ export const generationSourceSchema = z.discriminatedUnion('kind', [
       title: 'Фото набора',
       description: 'Файл — GET /photo-sets/{setId}/photos/{photoId}, пока набор не удалили',
     }),
-  z.object({ kind: z.literal('input'), field: generationInputFieldSchema }).meta({
-    title: 'Изображение из формы',
-    description: 'Файл — GET /generations/jobs/{id}/inputs/{field}',
-  }),
+  z
+    .object({
+      kind: z.literal('input'),
+      field: generationInputFieldSchema,
+      sourceFolder: z.string().optional(),
+    })
+    .meta({
+      title: 'Изображение из формы',
+      description: 'Файл — GET /generations/jobs/{id}/inputs/{field}',
+    }),
 ]);
 
 export const generationItemResultSchema = z.object({

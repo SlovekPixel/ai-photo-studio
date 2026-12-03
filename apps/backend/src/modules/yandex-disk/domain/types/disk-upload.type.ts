@@ -22,8 +22,10 @@ export interface DiskUploadRecordType {
   runId: string | null;
   /** Выбранные результаты; null — все результаты генерации. */
   fileIds: string[] | null;
-  /** Папка внутри ai_photo_studio/ — как её назвали на сайте. */
+  /** Ближайшая общая папка выгружаемых фото внутри ai_photo_studio. */
   folder: string;
+  /** Старые задания в очереди сохраняют выбранную вручную папку. */
+  bySource?: boolean;
   status: DiskUploadStatusName;
   total: number;
   uploaded: number;
@@ -38,7 +40,7 @@ export interface DiskUploadRecordType {
 
 export type NewDiskUploadType = Pick<
   DiskUploadRecordType,
-  'ownerId' | 'ownerLogin' | 'setId' | 'runId' | 'fileIds' | 'folder' | 'total'
+  'ownerId' | 'ownerLogin' | 'setId' | 'runId' | 'fileIds' | 'folder' | 'bySource' | 'total'
 >;
 
 /** Сколько фото выгружено — или не выгружено, с причиной. */

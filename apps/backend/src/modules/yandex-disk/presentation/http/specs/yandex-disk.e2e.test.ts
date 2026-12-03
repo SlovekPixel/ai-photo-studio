@@ -19,6 +19,7 @@ const ADMIN = { login: 'admin', password: 'admin' };
 const PASSWORD = 'secret-password';
 const MISSING_ID = '0b9d6a3e-6f3c-4a59-9a8f-2f8f7f0d1c11';
 /** Подкатегория «Джинсы» — её заводит миграция. */
+const SOURCE = 'Исходные фото товара/Джинсы/Осень';
 const JEANS_ID = '1f3a2685-4c07-4c1f-919f-84c3e03ac2e6';
 
 const png = (text: string) =>
@@ -97,9 +98,11 @@ describe('Yandex Disk API (e2e)', () => {
       ownerLogin: 'admin',
       startedAt: new Date(),
     });
-    await app.get(SaveResultFileUseCase).execute(runId, 'a.png', png('a'));
-    await app.get(SaveResultFileUseCase).execute(runId, 'Кадр 1/Кадр 1_00001_.png', png('кадр'));
-    await app.get(SaveResultFileUseCase).execute(runId, 'b.png', png('b'));
+    await app.get(SaveResultFileUseCase).execute(runId, 'a.png', png('a'), SOURCE);
+    await app
+      .get(SaveResultFileUseCase)
+      .execute(runId, 'Кадр 1/Кадр 1_00001_.png', png('кадр'), SOURCE);
+    await app.get(SaveResultFileUseCase).execute(runId, 'b.png', png('b'), SOURCE);
     files = (
       (await as('admin').get(`/api/photo-sets/${setId}/runs/${runId}`).expect(200))
         .body as ResultRunDetailsType
@@ -134,13 +137,12 @@ describe('Yandex Disk API (e2e)', () => {
       setId,
       runId,
       fileIds: [fileId('a.png'), fileId('Кадр 1/Кадр 1_00001_.png')],
-      folder: 'Обложки осень',
     });
 
     expect(started).toMatchObject({
-      folder: 'Обложки осень',
-      path: 'ai_photo_studio/Обложки осень',
-      url: 'https://disk.yandex.ru/client/disk/ai_photo_studio/%D0%9E%D0%B1%D0%BB%D0%BE%D0%B6%D0%BA%D0%B8%20%D0%BE%D1%81%D0%B5%D0%BD%D1%8C',
+      folder: SOURCE,
+      path: `ai_photo_studio/${SOURCE}`,
+      url: `https://disk.yandex.ru/client/disk/ai_photo_studio/${SOURCE.split('/').map(encodeURIComponent).join('/')}`,
       status: 'queued',
       total: 2,
       uploaded: 0,
@@ -154,23 +156,25 @@ describe('Yandex Disk API (e2e)', () => {
       error: null,
       finishedAt: expect.any(String),
     });
-    expect(disk.files.get('ai_photo_studio/Обложки осень/a.png')).toEqual(png('a'));
-    expect(disk.files.get('ai_photo_studio/Обложки осень/Кадр 1/Кадр 1_00001_.png')).toEqual(
-      png('кадр'),
+    expect(disk.files.get('ai_photo_studio/Исходные фото товара/Джинсы/Осень/a.png')).toEqual(
+      png('a'),
     );
-    expect(disk.files.has('ai_photo_studio/Обложки осень/b.png')).toBe(false);
+    expect(
+      disk.files.get('ai_photo_studio/Исходные фото товара/Джинсы/Осень/Кадр 1_00001_.png'),
+    ).toEqual(png('кадр'));
+    expect(disk.files.has('ai_photo_studio/Исходные фото товара/Джинсы/Осень/b.png')).toBe(false);
   });
 
   it('Должен добавлять в существующую папку, а повторы класть рядом с номером', async () => {
-    const { finished } = await uploadAndWait({ setId, runId, folder: 'Обложки осень' });
+    const { finished } = await uploadAndWait({ setId, runId });
 
     expect(finished).toMatchObject({ status: 'done', total: 3, uploaded: 3 });
-    expect([...disk.files.keys()].filter((path) => path.includes('Обложки осень')).sort()).toEqual([
-      'ai_photo_studio/Обложки осень/a (1).png',
-      'ai_photo_studio/Обложки осень/a.png',
-      'ai_photo_studio/Обложки осень/b.png',
-      'ai_photo_studio/Обложки осень/Кадр 1/Кадр 1_00001_ (1).png',
-      'ai_photo_studio/Обложки осень/Кадр 1/Кадр 1_00001_.png',
+    expect([...disk.files.keys()].filter((path) => path.includes(SOURCE)).sort()).toEqual([
+      'ai_photo_studio/Исходные фото товара/Джинсы/Осень/a (1).png',
+      'ai_photo_studio/Исходные фото товара/Джинсы/Осень/a.png',
+      'ai_photo_studio/Исходные фото товара/Джинсы/Осень/b.png',
+      'ai_photo_studio/Исходные фото товара/Джинсы/Осень/Кадр 1_00001_ (1).png',
+      'ai_photo_studio/Исходные фото товара/Джинсы/Осень/Кадр 1_00001_.png',
     ]);
   });
 
@@ -182,13 +186,10 @@ describe('Yandex Disk API (e2e)', () => {
     expect(admins.items).toEqual([]);
   });
 
-  it('Должен проверять название папки теми же текстами, что фронт', async () => {
-    const response = await as('maria')
-      .post('/api/yandex-disk/uploads')
-      .send({ setId, runId, folder: 'Обложки/осень' });
-
-    expect(response.status).toBe(400);
-    expect(JSON.stringify(response.body)).toContain('Без символов');
+  it('Игнорирует путь от старого клиента и определяет папку на сервере', async () => {
+    const { started, finished } = await uploadAndWait({ setId, runId, folder: '../другая' });
+    expect(started.folder).toBe(SOURCE);
+    expect(finished.uploaded).toBe(3);
   });
 
   it('Должен отвечать 404 на генерацию, которой нет в наборе', async () => {

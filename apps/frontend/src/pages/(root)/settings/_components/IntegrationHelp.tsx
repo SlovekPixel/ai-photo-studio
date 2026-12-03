@@ -18,16 +18,31 @@ export const IntegrationHelp = ({ name }: { name: IntegrationName }) =>
   ) : (
     <List>
       <li>
-        Под аккаунтом Яндекса компании создайте приложение на oauth.yandex.ru/client/new: платформа
-        «Веб-сервисы», Redirect URI — https://oauth.yandex.ru/verification_code.
+        Войдите в аккаунт владельца Диска и создайте приложение «Для доступа к API или отладки».
+        Укажите название и контактную почту.{' '}
+        <a href="https://oauth.yandex.ru/client/new/" target="_blank" rel="noreferrer">
+          Создать приложение
+        </a>
       </li>
       <li>
-        В доступах Яндекс Диска отметьте «Чтение всего Диска» и «Запись в любом месте на Диске».
+        В доступах выберите «Чтение всего Диска» (cloud_api:disk.read) и «Запись в любом месте на
+        Диске» (cloud_api:disk.write). Скопируйте ClientID созданного приложения.
       </li>
       <li>
-        Откройте https://oauth.yandex.ru/authorize?response_type=token&amp;client_id=&lt;ClientID
-        приложения&gt; и разрешите доступ — Яндекс покажет токен.
+        Подставьте свой ClientID в адрес{' '}
+        <code>https://oauth.yandex.ru/authorize?response_type=token&amp;client_id=CLIENT_ID</code>.
+        Откройте его под тем же аккаунтом и подтвердите доступ.
       </li>
-      <li>Токен действует около года; потом получите новый так же.</li>
+      <li>
+        Скопируйте значение access_token в «Настройки» и сохраните. Срок действия указан в
+        expires_in в секундах. Когда токен истечёт, получите новый.{' '}
+        <a
+          href="https://yandex.ru/dev/yandex-360/disk/rest/ru/concepts/quickstart"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Инструкция Яндекса
+        </a>
+      </li>
     </List>
   );

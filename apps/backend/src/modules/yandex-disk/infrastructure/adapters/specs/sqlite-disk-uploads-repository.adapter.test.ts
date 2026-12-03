@@ -50,6 +50,7 @@ describe('SqliteDiskUploadsRepositoryAdapter', () => {
     const created = await create();
 
     expect(created).toEqual({
+      bySource: false,
       ...UPLOAD,
       id: expect.any(String),
       status: 'queued',

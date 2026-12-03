@@ -1,7 +1,4 @@
-import { RESERVED_FILE_NAME_PATTERN } from 'constants/gallery';
 import {
-  DISK_FOLDER_NAME_MAX_LENGTH,
-  DISK_FOLDER_NAME_PATTERN,
   DISK_UPLOAD_MAX_PICKED_FILES,
   DISK_UPLOAD_STATUSES,
   YANDEX_DISK_ROOT_FOLDER,
@@ -10,25 +7,11 @@ import { z } from 'zod';
 
 export const yandexDiskStatusSchema = z.object({
   configured: z.boolean().meta({
-    title: 'Задан ли YANDEX_DISK_TOKEN',
-    description: 'false — выгрузка на Яндекс Диск недоступна, пока токен не добавят в .env бэкенда',
+    title: 'Задан ли токен Яндекс Диска',
+    description:
+      'false — выгрузка на Яндекс Диск недоступна, пока администратор не сохранит токен в настройках',
   }),
 });
-
-export const diskFolderNameSchema = z
-  .string()
-  .trim()
-  // macOS отдаёт ё и й разложенными на букву и знак — одно и то же название пишется одинаково
-  .normalize('NFC')
-  .min(1, 'Введите название папки')
-  .max(DISK_FOLDER_NAME_MAX_LENGTH, `Название — не длиннее ${DISK_FOLDER_NAME_MAX_LENGTH} символов`)
-  .regex(DISK_FOLDER_NAME_PATTERN, 'Без символов \\ / : * ? " < > | и без точки в конце')
-  .refine((name) => !RESERVED_FILE_NAME_PATTERN.test(name), 'Это имя зарезервировано системой')
-  .meta({
-    title: `Папка внутри ${YANDEX_DISK_ROOT_FOLDER}/`,
-    description: 'Нет — создаётся; есть — фото добавляются к тем, что в ней уже лежат',
-    example: 'Обложки поло',
-  });
 
 /**
  * Что выгрузить: результаты генерации (setId и runId) — выбранные или, без fileIds, все;
@@ -53,7 +36,6 @@ export const startDiskUploadSchema = z
       )
       .optional()
       .meta({ title: 'Только эти результаты', description: 'Без генерации — обязательно' }),
-    folder: diskFolderNameSchema,
   })
   .refine(
     ({ setId, runId, fileIds }) =>
@@ -82,7 +64,9 @@ export const diskUploadErrorSchema = z.object({
 
 export const diskUploadSchema = z.object({
   id: z.string().meta({ title: 'ID выгрузки' }),
-  folder: z.string().meta({ title: 'Папка, названная на сайте', example: 'Обложки поло' }),
+  folder: z
+    .string()
+    .meta({ title: 'Общая папка результатов внутри ai_photo_studio', example: 'Обложки поло' }),
   path: z.string().meta({
     title: 'Путь на Диске',
     example: `${YANDEX_DISK_ROOT_FOLDER}/Обложки поло`,

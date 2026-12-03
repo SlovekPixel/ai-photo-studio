@@ -16,6 +16,31 @@ const BEFORE_GALLERY_TREE = 8;
 const BEFORE_HIDDEN_UPSCALE_UPLOADS = 17;
 
 describe('Миграции', () => {
+  it('Восстанавливает папку каждого старого результата из снимка его исходников', () => {
+    const db = new DatabaseSync(':memory:');
+    runMigrations(db, 19);
+    db.exec(`
+      INSERT INTO photo_sets
+        (id, name, name_key, owner_id, owner_login, storage_prefix, storage_prefix_key, created_at, section, category_id)
+      SELECT 's', 'Новое имя', 'новое имя', 'u', 'u', 's', 's', 0, 'product', id FROM gallery_categories WHERE name = 'Джинсы';
+      INSERT INTO result_runs (id, set_id, folder, storage_prefix, workflow, owner_login, created_at)
+      VALUES ('r', 's', 'run', 's/results/run', 'gpt-funnel-adaptive', 'u', 0);
+      INSERT INTO generation_jobs (id, workflow, owner_id, owner_login, status, input, results_set_id, results_set_name, created_at)
+      VALUES ('r','gpt-funnel-adaptive','u','u','completed','{}','s','Старое имя',0);
+      INSERT INTO result_files (id, run_id, name, name_key, storage_key, mime_type, size, created_at)
+      VALUES ('f','r','a.png','a.png','k','image/png',1,0), ('g','r','b.png','b.png','k2','image/png',1,0);
+      INSERT INTO generation_job_items (job_id,idx,label,status,result_file_id,sources) VALUES
+        ('r',0,'a','done','f','[{"kind":"photo","setName":"Поло / Обложки / Лето"},{"kind":"photo","setName":"Джинсы / PK-1"}]'),
+        ('r',1,'b','done','g','[{"kind":"photo","setName":"Джинсы / Старое имя"},{"kind":"photo","setName":"Поло / PK-2"}]');
+    `);
+    runMigrations(db);
+    expect(db.prepare('SELECT source_folder FROM result_files ORDER BY id').all()).toEqual([
+      { source_folder: 'Исходный контент для WB/Поло/Обложки/Лето' },
+      { source_folder: 'Исходные фото товара/Джинсы/Старое имя' },
+    ]);
+    db.close();
+  });
+
   it('Должен заполнять автора у папок результатов, созданных до появления owner_id', () => {
     const db = new DatabaseSync(':memory:');
     runMigrations(db, BEFORE_RUN_OWNER_ID);

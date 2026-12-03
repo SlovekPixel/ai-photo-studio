@@ -52,7 +52,12 @@ describe('Results of several generations (e2e)', () => {
         res.on('end', () => callback(null, Buffer.concat(chunks)));
       });
 
-  const createRun = async (setId: string, name: string, files: Record<string, string>) => {
+  const createRun = async (
+    setId: string,
+    name: string,
+    sourceFolder: string,
+    files: Record<string, string>,
+  ) => {
     const runId = randomUUID();
     await app.get(CreateResultRunUseCase).execute({
       runId,
@@ -64,7 +69,7 @@ describe('Results of several generations (e2e)', () => {
       startedAt: new Date(),
     });
     for (const [path, text] of Object.entries(files))
-      await app.get(SaveResultFileUseCase).execute(runId, path, png(text));
+      await app.get(SaveResultFileUseCase).execute(runId, path, png(text), sourceFolder);
 
     const details = (await as().get(`/api/photo-sets/${setId}/runs/${runId}`).expect(200))
       .body as ResultRunDetailsType;
@@ -83,8 +88,13 @@ describe('Results of several generations (e2e)', () => {
         .send({ section: 'product', categoryId: JEANS_ID, wbFolder: null, name: 'Осень' })
         .expect(201)
     ).body as PhotoSetType;
-    await createRun(set.id, 'admin_19.11.2026_1', { 'a.png': 'первая a', 'b.png': 'первая b' });
-    await createRun(set.id, 'admin_19.11.2026_2', { 'a.png': 'вторая a' });
+    await createRun(set.id, 'admin_19.11.2026_1', 'Исходные фото товара/Джинсы/PK-001', {
+      'a.png': 'первая a',
+      'b.png': 'первая b',
+    });
+    await createRun(set.id, 'admin_19.11.2026_2', 'Исходный контент для WB/Поло/Обложки/Лето', {
+      'a.png': 'вторая a',
+    });
   });
 
   afterAll(async () => {
@@ -158,7 +168,6 @@ describe('Results of several generations (e2e)', () => {
         .post('/api/yandex-disk/uploads')
         .send({
           fileIds: [fileIds['admin_19.11.2026_1/a.png'], fileIds['admin_19.11.2026_2/a.png']],
-          folder: 'Лента',
         })
         .expect(201)
     ).body as DiskUploadType;
@@ -171,9 +180,13 @@ describe('Results of several generations (e2e)', () => {
       total: 2,
       uploaded: 2,
     });
+    expect(started.path).toBe('ai_photo_studio');
+    expect(disk.files.get('ai_photo_studio/Исходные фото товара/Джинсы/PK-001/a.png')).toEqual(
+      png('первая a'),
+    );
     expect(
-      [...disk.files.keys()].filter((path) => path.startsWith('ai_photo_studio/Лента/')).sort(),
-    ).toEqual(['ai_photo_studio/Лента/a (1).png', 'ai_photo_studio/Лента/a.png']);
+      disk.files.get('ai_photo_studio/Исходный контент для WB/Поло/Обложки/Лето/a.png'),
+    ).toEqual(png('вторая a'));
   });
 
   it('Должен требовать генерацию или выбранные результаты', async () => {

@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { buffer } from 'node:stream/consumers';
 import {
   Inject,
@@ -36,10 +37,8 @@ import { DiskFolders } from '~/modules/yandex-disk/application/services/disk-fol
 import { DiskUploadFilesService } from '~/modules/yandex-disk/application/services/disk-upload-files.service';
 import { DiskError } from '~/modules/yandex-disk/domain/errors/disk.error';
 import {
-  pickFreeName,
   splitResultPath,
   toDiskFolderPath,
-  toNameKey,
 } from '~/modules/yandex-disk/domain/rules/disk-path.rule';
 import type {
   DiskUploadErrorRecordType,
@@ -47,22 +46,6 @@ import type {
 } from '~/modules/yandex-disk/domain/types/disk-upload.type';
 import { runWithConcurrency } from '~/shared/utils/run-with-concurrency';
 import { describeError } from '~/shared/utils/network-error';
-
-/** Пауза, которую прерывает остановка сервера. */
-const sleep = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve, reject) => {
-    if (signal.aborted) return reject(signal.reason);
-
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer);
-        reject(signal.reason);
-      },
-      { once: true },
-    );
-  });
 
 /**
  * Выгружает результаты генераций на Яндекс Диск в фоне: не больше MAX_ACTIVE_UPLOADS выгрузок сразу,
@@ -169,7 +152,11 @@ export class DiskUploadRunnerService implements OnModuleInit, OnModuleDestroy {
         () => !stop.fatal && !signal.aborted,
         async (file) => {
           try {
-            await this.uploadFile(file, folderPath, folders);
+            const { dir, base } = splitResultPath(file.name);
+            const target = upload.bySource
+              ? toDiskFolderPath(file.folder)
+              : [folderPath, dir].filter(Boolean).join('/');
+            await this.uploadFile(file, target, base, folders);
             await this.uploads.addProgress(upload.id, { uploaded: 1 }, MAX_FAILURES_KEPT);
           } catch (error) {
             if (signal.aborted) return;
@@ -199,19 +186,15 @@ export class DiskUploadRunnerService implements OnModuleInit, OnModuleDestroy {
 
   private async uploadFile(
     file: ResultFileRecordType,
-    folderPath: string,
+    target: string,
+    base: string,
     folders: DiskFolders,
   ): Promise<void> {
-    // подпапки генерации (адаптив воронки) повторяются на Диске
-    const { dir, base } = splitResultPath(file.name);
-    const target = dir ? `${folderPath}/${dir}` : folderPath;
-    const taken = await folders.takenNames(target);
+    const reserveName = await folders.nameAllocator(target);
     const content = await this.read(file.storageKey);
 
     for (let attempt = 0; attempt < MAX_NAME_ATTEMPTS; attempt++) {
-      const name = pickFreeName(base, taken);
-      // имя занято сразу: соседнее фото этой же выгрузки его уже не возьмёт
-      taken.add(toNameKey(name));
+      const name = reserveName(base);
 
       const result = await this.withRetries(() =>
         this.disk.upload(`${target}/${name}`, content, this.controller.signal),
@@ -239,10 +222,11 @@ export class DiskUploadRunnerService implements OnModuleInit, OnModuleDestroy {
       try {
         return await action();
       } catch (error) {
-        const delay = RETRY_DELAYS_MS[attempt];
-        if (!(error instanceof DiskError) || !error.isRetryable || delay === undefined) throw error;
+        const waitMs = RETRY_DELAYS_MS[attempt];
+        if (!(error instanceof DiskError) || !error.isRetryable || waitMs === undefined)
+          throw error;
 
-        await sleep(delay, this.controller.signal);
+        await delay(waitMs, undefined, { signal: this.controller.signal });
       }
     }
   }

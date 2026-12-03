@@ -234,7 +234,12 @@ export class GenerationRunnerService implements OnModuleInit, OnModuleDestroy {
         if (error instanceof ComfyError && error.isFatal) run.fatal ??= generationError;
       },
       saveResult: async (index, name, data) => {
-        const fileId = await this.saveResultFile.execute(resultsRunId, name, data);
+        const sources = plan.items[index]!.sources;
+        const photo = sources.find((source) => source.kind === 'photo');
+        const sourceFolder = photo
+          ? photo.sourceFolder
+          : sources.find((source) => source.sourceFolder)?.sourceFolder;
+        const fileId = await this.saveResultFile.execute(resultsRunId, name, data, sourceFolder);
         await this.jobs.setItemResult(job.id, index, fileId);
       },
     };

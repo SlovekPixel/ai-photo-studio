@@ -17,7 +17,7 @@ import { SqliteDiskUploadsRepositoryAdapter } from '~/modules/yandex-disk/infras
 import { YandexDiskController } from '~/modules/yandex-disk/presentation/http/yandex-disk.controller';
 
 /**
- * Выгрузка результатов генераций на Яндекс Диск компании — в ai_photo_studio/<папка с сайта>.
+ * Выгрузка результатов генераций на Яндекс Диск компании — по исходным папкам внутри ai_photo_studio.
  * Токен задаёт администратор в «Настройках» (core/secrets), как и ключ Comfy: без него кнопка выгрузки
  * неактивна. Фото уходят в фоне из хранилища S3, ход и итог — в SQLite: сайт показывает их и после
  * перезагрузки страницы.
