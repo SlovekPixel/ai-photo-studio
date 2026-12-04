@@ -78,11 +78,16 @@ export const coversGenerationSchema = z.object({
 export const funnelAdaptiveGenerationSchema = z.object({
   model: generationModelSchema,
   firstSetId: photoSetIdSchema('Выберите первый набор').meta({
-    title: 'Набор 1: по именам его фото раскладываются результаты',
+    title: 'Набор 1',
+    description: 'Фото из раздела «Исходный контент для WB»',
   }),
   firstPhotoIds: photoIdsSchema,
   firstSourcePhotoIds: sourcePhotoIdsSchema,
-  secondSetId: photoSetIdSchema('Выберите второй набор').meta({ title: 'Набор 2' }),
+  secondSetId: photoSetIdSchema('Выберите второй набор').meta({
+    title: 'Набор 2',
+    description:
+      'Фото из раздела «Исходные фото товара». Артикул определяет папку на Яндекс Диске.',
+  }),
   secondPhotoIds: photoIdsSchema,
   secondSourcePhotoIds: sourcePhotoIdsSchema,
   prompt: promptSchema,

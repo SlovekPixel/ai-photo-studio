@@ -19,7 +19,7 @@ import {
 import { DiskUploadFilesService } from '~/modules/yandex-disk/application/services/disk-upload-files.service';
 import { DiskUploadRunnerService } from '~/modules/yandex-disk/application/services/disk-upload-runner.service';
 import { DiskError } from '~/modules/yandex-disk/domain/errors/disk.error';
-import { commonFolder } from '~/modules/yandex-disk/domain/rules/disk-path.rule';
+import { commonFolder, toDiskLayoutDate } from '~/modules/yandex-disk/domain/rules/disk-path.rule';
 
 /**
  * Выгрузка результатов на Яндекс Диск, в ai_photo_studio/<папка>: генерации — выбранных или всех — или
@@ -47,7 +47,8 @@ export class StartDiskUploadUseCase {
     // заранее — чтобы не создавать папки на Диске зря; окончательно решает запись выгрузки
     if (await this.uploads.hasActive(owner.id)) throw createOwnerBusyError();
 
-    const files = await this.uploadFiles.requireFiles({ setId, runId, fileIds });
+    const layoutDate = toDiskLayoutDate(new Date());
+    const files = await this.uploadFiles.requireFiles({ setId, runId, fileIds }, layoutDate);
 
     try {
       await this.disk.createFolder(YANDEX_DISK_ROOT_FOLDER);
@@ -62,6 +63,7 @@ export class StartDiskUploadUseCase {
       runId: runId ?? null,
       fileIds: files.map(({ id }) => id),
       bySource: true,
+      layoutDate,
       folder: commonFolder(files.map(({ folder }) => folder)),
       total: files.length,
     });

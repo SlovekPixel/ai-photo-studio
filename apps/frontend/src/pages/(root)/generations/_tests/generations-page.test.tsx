@@ -476,11 +476,26 @@ describe('Генерация изображений', () => {
       vi.mocked(generationsApi.startFunnelAdaptive).mockResolvedValue(
         job({ workflow: 'seedream-funnel-adaptive' }),
       );
+      const wbSet: PhotoSetType = {
+        ...AUTUMN,
+        id: 'wb-set',
+        section: 'wb',
+        wbFolder: 'funnels',
+        name: 'Шаблоны',
+        path: ['Исходный контент для WB', 'Джинсы', 'Воронки', 'Шаблоны'],
+      };
+      vi.mocked(generationsApi.getPhotoSets).mockResolvedValue({
+        items: [AUTUMN, wbSet],
+        categories: [],
+        usage: { usedBytes: 0, limitBytes: 1024 },
+        storageConfigured: true,
+      });
       const user = await renderPage('seedream-funnel-adaptive');
-      await chooseSet(user, 'Набор 1', 'Джинсы / Осень');
-      // тот же набор — и вторым: его название уже стоит в поле 1, вариант списка — последний на странице
-      await user.click(screen.getByLabelText('Набор 2'));
-      await user.click((await screen.findAllByTitle('Джинсы / Осень')).at(-1)!);
+      await user.click(screen.getByLabelText('Набор 1'));
+      expect(await screen.findByTitle('Джинсы / Воронки / Шаблоны')).toBeInTheDocument();
+      expect(screen.queryByTitle('Джинсы / Осень')).not.toBeInTheDocument();
+      await user.click(screen.getByTitle('Джинсы / Воронки / Шаблоны'));
+      await chooseSet(user, 'Набор 2', 'Джинсы / Осень');
       await user.type(screen.getByLabelText('Промпт'), 'Адаптив');
       await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
 
@@ -488,7 +503,7 @@ describe('Генерация изображений', () => {
         expect(generationsApi.startFunnelAdaptive).toHaveBeenCalledWith(
           'seedream-funnel-adaptive',
           expect.objectContaining({
-            firstSetId: AUTUMN.id,
+            firstSetId: wbSet.id,
             secondSetId: AUTUMN.id,
             prompt: 'Адаптив',
           }),

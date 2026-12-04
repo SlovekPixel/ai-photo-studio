@@ -40,11 +40,12 @@ export class GetPhotoSetSourcesUseCase {
 
   async findSet(
     setId: string,
-  ): Promise<Pick<PhotoSetSourcesType, 'id' | 'name' | 'sourceFolder'> | null> {
+  ): Promise<Pick<PhotoSetSourcesType, 'id' | 'name' | 'sourceFolder' | 'section'> | null> {
     const set = await this.photoSets.findById(setId);
     return set
       ? {
           id: set.id,
+          section: set.section,
           name: toPhotoSetLabel(set),
           sourceFolder: set.isUpscaleUpload ? undefined : toPhotoSetPath(set).join('/'),
         }

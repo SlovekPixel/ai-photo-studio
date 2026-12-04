@@ -98,6 +98,7 @@ describe('StartGenerationUseCase', () => {
     it('Должен называть, какой из двух наборов не найден', async () => {
       const kit = await createGenerationsKit();
       kit.addSet(SET_IDS.models, 'Модели', 'm.png');
+      kit.markAsWbSet(SET_IDS.models);
 
       const error = await catchError(
         kit.startGeneration.execute(MARIA, 'gpt-funnel-adaptive', {
@@ -134,6 +135,7 @@ describe('StartGenerationUseCase', () => {
       const kit = await createGenerationsKit();
       const names = Array.from({ length: 101 }, (_, index) => `${index}.png`);
       kit.addSet(SET_IDS.models, 'Модели', ...names);
+      kit.markAsWbSet(SET_IDS.models);
       kit.addSet(SET_IDS.refs, 'Референсы', ...names);
 
       const error = await catchError(
@@ -294,6 +296,7 @@ describe('StartGenerationUseCase', () => {
               kind: 'photo',
               setId: SET_IDS.photos,
               setName: 'Осень',
+              sourceFolder: 'Исходные фото товара/Поло/Осень',
               photoId: photoIdOf('Осень', name),
               name,
             },

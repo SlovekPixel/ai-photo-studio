@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type FakeS3Type, startFakeS3 } from '~/core/storage/specs/fake-s3-server';
 import { CreateResultRunUseCase } from '~/modules/gallery/application/use-cases/create-result-run.use-case';
 import { SaveResultFileUseCase } from '~/modules/gallery/application/use-cases/save-result-file.use-case';
+import { toDiskLayoutDate } from '~/modules/yandex-disk/domain/rules/disk-path.rule';
 import { DiskUploadRunnerService } from '~/modules/yandex-disk/application/services/disk-upload-runner.service';
 import {
   type FakeYandexDiskType,
@@ -170,8 +171,8 @@ describe('Results of several generations (e2e)', () => {
     expect(response.body).toEqual({
       count: 3,
       folders: [
-        'ai_photo_studio/Исходные фото товара/Джинсы/PK-001',
-        'ai_photo_studio/Исходный контент для WB/Поло/Обложки/Лето',
+        `ai_photo_studio/${toDiskLayoutDate(new Date())}/PK-001`,
+        `ai_photo_studio/${toDiskLayoutDate(new Date())}/Лето`,
       ],
     });
     expect((await as().get('/api/yandex-disk/uploads')).body.items).toEqual([]);
@@ -195,13 +196,13 @@ describe('Results of several generations (e2e)', () => {
       total: 2,
       uploaded: 2,
     });
-    expect(started.path).toBe('ai_photo_studio');
-    expect(disk.files.get('ai_photo_studio/Исходные фото товара/Джинсы/PK-001/a.png')).toEqual(
+    expect(started.path).toBe(`ai_photo_studio/${toDiskLayoutDate(new Date())}`);
+    expect(disk.files.get(`ai_photo_studio/${toDiskLayoutDate(new Date())}/PK-001/a.png`)).toEqual(
       png('первая a'),
     );
-    expect(
-      disk.files.get('ai_photo_studio/Исходный контент для WB/Поло/Обложки/Лето/a.png'),
-    ).toEqual(png('вторая a'));
+    expect(disk.files.get(`ai_photo_studio/${toDiskLayoutDate(new Date())}/Лето/a.png`)).toEqual(
+      png('вторая a'),
+    );
   });
 
   it('Должен требовать генерацию или выбранные результаты', async () => {

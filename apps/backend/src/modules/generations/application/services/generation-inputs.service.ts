@@ -1,5 +1,7 @@
 import { extname } from 'node:path';
 import { BadRequestException, HttpStatus, Injectable } from '@nestjs/common';
+import { GALLERY_SECTION_TITLES, type GallerySectionName } from 'constants/gallery';
+import { ADAPTIVE_SOURCE_SECTIONS } from 'constants/generations';
 import {
   type GalleryPhotoType,
   GetGalleryPhotoUseCase,
@@ -17,6 +19,7 @@ import { detectImageMimeType } from '~/shared/utils/detect-image-mime-type';
 interface PhotoSetMessagesType {
   notFound: string;
   empty: string;
+  requiredSection?: { section: GallerySectionName; label: string };
 }
 
 export const PHOTO_SET_MESSAGES: PhotoSetMessagesType = {
@@ -27,11 +30,13 @@ export const PHOTO_SET_MESSAGES: PhotoSetMessagesType = {
 export const FIRST_SET_MESSAGES: PhotoSetMessagesType = {
   notFound: GENERATIONS_MESSAGES.firstSetNotFound,
   empty: GENERATIONS_MESSAGES.firstSetEmpty,
+  requiredSection: { section: ADAPTIVE_SOURCE_SECTIONS.firstSet, label: 'Набор 1' },
 };
 
 export const SECOND_SET_MESSAGES: PhotoSetMessagesType = {
   notFound: GENERATIONS_MESSAGES.secondSetNotFound,
   empty: GENERATIONS_MESSAGES.secondSetEmpty,
+  requiredSection: { section: ADAPTIVE_SOURCE_SECTIONS.secondSet, label: 'Набор 2' },
 };
 
 /** Фото набора со «стволом» имени: по нему называются результаты NBP и папки адаптива. */
@@ -67,6 +72,19 @@ export class GenerationInputsService {
     sourcePhotoIds?: readonly string[],
     { validatePhotoSections = true }: GenerationPlanOptionsType = {},
   ): Promise<SourceSetType> {
+    const requiredSection = validatePhotoSections ? messages.requiredSection : undefined;
+    const requireAllowedSection = ({
+      section,
+      sourceFolder,
+    }: {
+      section: GallerySectionName;
+      sourceFolder?: string;
+    }) => {
+      if (requiredSection && (section !== requiredSection.section || !sourceFolder))
+        throw new BadRequestException(
+          `«${requiredSection.label}» принимает только фото из раздела «${GALLERY_SECTION_TITLES[requiredSection.section]}»`,
+        );
+    };
     if (sourcePhotoIds) {
       if (photoIds) throw new BadRequestException(GENERATIONS_MESSAGES.conflictingPhotoFilters);
 
@@ -78,7 +96,12 @@ export class GenerationInputsService {
       if (!set) throw new BadRequestException(messages.notFound);
       if (ids.length === 0 || photos.length !== ids.length)
         throw new BadRequestException(GENERATIONS_MESSAGES.mixedPhotosGone);
-      if (validatePhotoSections && photos.some(({ section }) => section !== photos[0]!.section))
+      requireAllowedSection(set);
+      if (requiredSection) photos.forEach(requireAllowedSection);
+      else if (
+        validatePhotoSections &&
+        photos.some(({ section }) => section !== photos[0]!.section)
+      )
         throw new BadRequestException(GENERATIONS_MESSAGES.conflictingPhotoSections);
 
       const byId = new Map(photos.map((photo) => [photo.id, photo]));
@@ -95,6 +118,7 @@ export class GenerationInputsService {
         picked ? GENERATIONS_MESSAGES.pickedPhotosGone : messages.empty,
       );
 
+    requireAllowedSection(set);
     return {
       id: set.id,
       name: set.name,

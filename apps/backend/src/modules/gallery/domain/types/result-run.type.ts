@@ -39,6 +39,8 @@ export type NewResultRunType = Pick<
 export interface ResultFileRecordType {
   /** Папка исходника в Библиотеке на момент генерации. */
   sourceFolder?: string;
+  /** Папка фото второго набора в адаптиве. */
+  adaptiveSourceFolder?: string;
   id: string;
   runId: string;
   /** Путь внутри папки генерации: «IMG_01.jpg» или «IMG_01/IMG_02_00001_.png». */
@@ -51,7 +53,7 @@ export interface ResultFileRecordType {
 
 export type NewResultFileType = Pick<
   ResultFileRecordType,
-  'name' | 'storageKey' | 'mimeType' | 'size' | 'sourceFolder'
+  'name' | 'storageKey' | 'mimeType' | 'size' | 'sourceFolder' | 'adaptiveSourceFolder'
 >;
 
 /**
@@ -62,6 +64,7 @@ export type NewRunInputType = NewResultFileType;
 
 /** Исходники набора для генерации: имена фото и ключи в хранилище. */
 export interface PhotoSetSourcesType {
+  section: GallerySectionName;
   sourceFolder?: string;
   id: string;
   name: string;

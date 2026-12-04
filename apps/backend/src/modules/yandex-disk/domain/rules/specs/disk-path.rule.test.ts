@@ -4,11 +4,17 @@ import {
   createNameAllocator,
   splitResultPath,
   toDiskFolderPath,
+  toDiskLayoutDate,
   toDiskFolderUrl,
   toNumberedName,
 } from '~/modules/yandex-disk/domain/rules/disk-path.rule';
 
 describe('disk-path.rule', () => {
+  it('Использует дату по Москве при переходе через полночь', () => {
+    expect(toDiskLayoutDate(new Date('2026-12-03T20:59:59Z'))).toBe('03-12-2026');
+    expect(toDiskLayoutDate(new Date('2026-12-03T21:00:00Z'))).toBe('04-12-2026');
+  });
+
   it('Должен класть выгрузку в ai_photo_studio и давать ссылку на папку в браузере', () => {
     const path = toDiskFolderPath('Обложки поло');
 

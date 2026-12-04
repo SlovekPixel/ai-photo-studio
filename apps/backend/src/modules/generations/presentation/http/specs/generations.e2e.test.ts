@@ -661,9 +661,25 @@ describe('Generations API (e2e)', () => {
       s3.objects.get(`${SET_FOLDER}/results/${coversDone.job.results.folder}/a.png`)?.body,
     ).toEqual(RESULT_BYTES);
 
+    const wb = (
+      await asAdmin()
+        .post('/api/photo-sets')
+        .send({
+          section: 'wb',
+          categoryId: JEANS_ID,
+          wbFolder: 'funnels',
+          name: 'Шаблоны',
+        })
+        .expect(201)
+    ).body as PhotoSetType;
+    await asAdmin()
+      .post(`/api/photo-sets/${wb.id}/photos`)
+      .attach('files', PNG_BYTES, 'a.png')
+      .attach('files', PNG_BYTES, 'b.jpg')
+      .expect(201);
     const adaptive = await asAdmin()
       .post('/api/generations/seedream-funnel-adaptive')
-      .send({ firstSetId: photos.id, secondSetId: photos.id, prompt: 'Адаптив Seedream' });
+      .send({ firstSetId: wb.id, secondSetId: photos.id, prompt: 'Адаптив Seedream' });
     expect(adaptive.status).toBe(201);
     const adaptiveDone = (await watch(adminToken, adminIp, adaptive.body.id)).events.at(-1)!;
     expect(adaptiveDone).toMatchObject({ job: { status: 'completed', counts: { done: 4 } } });

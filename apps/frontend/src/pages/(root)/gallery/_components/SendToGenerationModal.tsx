@@ -1,4 +1,5 @@
 import { Form, Modal, Radio, Select } from 'antd';
+import type { GallerySectionName } from 'constants/gallery';
 import {
   GENERATION_WORKFLOW_TITLES,
   GENERATION_WORKFLOWS,
@@ -16,6 +17,7 @@ import { applyGalleryPhotosToDraft } from '../../generations/_helpers/workflowDr
 interface SendToGenerationModalProps {
   open: boolean;
   photos: GalleryPhotoRefType[];
+  section: GallerySectionName;
   onClose: () => void;
 }
 
@@ -24,17 +26,26 @@ interface FormValuesType {
   slot: GenerationSlotName;
 }
 
-const fits = ({ maxPhotos }: GenerationSlotType, count: number) =>
-  maxPhotos === undefined || count <= maxPhotos;
+const fits = (slot: GenerationSlotType, count: number, section: GallerySectionName) =>
+  (!slot.section || slot.section === section) &&
+  (slot.maxPhotos === undefined || count <= slot.maxPhotos);
 
-const firstFittingSlot = (workflow: GenerationWorkflowName, count: number) =>
-  GENERATION_SLOTS[workflow].find((slot) => fits(slot, count))?.slot;
+const firstFittingSlot = (
+  workflow: GenerationWorkflowName,
+  count: number,
+  section: GallerySectionName,
+) => GENERATION_SLOTS[workflow].find((slot) => fits(slot, count, section))?.slot;
 
 /**
  * Куда отправить выбранные фото: сценарий и поле его формы. Открывается страница сценария
  * с уже подставленными фото — остаётся заполнить остальное.
  */
-export const SendToGenerationModal = ({ open, photos, onClose }: SendToGenerationModalProps) => {
+export const SendToGenerationModal = ({
+  open,
+  photos,
+  section,
+  onClose,
+}: SendToGenerationModalProps) => {
   const [form] = Form.useForm<FormValuesType>();
   const navigate = useNavigate();
   const workflow = Form.useWatch('workflow', form);
@@ -46,19 +57,23 @@ export const SendToGenerationModal = ({ open, photos, onClose }: SendToGeneratio
     value,
     label: GENERATION_WORKFLOW_TITLES[value],
     // столько фото не принимает ни одно поле сценария
-    disabled: firstFittingSlot(value, count) === undefined,
+    disabled: firstFittingSlot(value, count, section) === undefined,
   }));
   const initialWorkflow = workflowOptions.find(({ disabled }) => !disabled)?.value;
   const slots = workflow ? GENERATION_SLOTS[workflow] : [];
 
   // сменили сценарий — поле выбирается заново: у сценариев они разные
   const handleValuesChange = (changed: Partial<FormValuesType>) => {
-    if (changed.workflow) form.setFieldValue('slot', firstFittingSlot(changed.workflow, count));
+    if (changed.workflow)
+      form.setFieldValue('slot', firstFittingSlot(changed.workflow, count, section));
   };
 
   const handleFinish = ({ workflow: target, slot }: FormValuesType) => {
     const first = photos[0];
-    if (!first || !GENERATION_SLOTS[target].some((item) => item.slot === slot && fits(item, count)))
+    if (
+      !first ||
+      !GENERATION_SLOTS[target].some((item) => item.slot === slot && fits(item, count, section))
+    )
       return;
 
     applyGalleryPhotosToDraft({ workflow: target, slot, setId: first.setId, photos });
@@ -83,7 +98,7 @@ export const SendToGenerationModal = ({ open, photos, onClose }: SendToGeneratio
         requiredMark={false}
         initialValues={{
           workflow: initialWorkflow,
-          slot: initialWorkflow ? firstFittingSlot(initialWorkflow, count) : undefined,
+          slot: initialWorkflow ? firstFittingSlot(initialWorkflow, count, section) : undefined,
         }}
         onValuesChange={handleValuesChange}
         onFinish={handleFinish}
@@ -100,7 +115,7 @@ export const SendToGenerationModal = ({ open, photos, onClose }: SendToGeneratio
             options={slots.map((slot) => ({
               value: slot.slot,
               label: slot.maxPhotos ? `${slot.label} (до ${slot.maxPhotos})` : slot.label,
-              disabled: !fits(slot, count),
+              disabled: !fits(slot, count, section),
             }))}
           />
         </Form.Item>

@@ -83,6 +83,7 @@ describe('Сценарии генерации', () => {
     it('Адаптив воронки: результаты — в наборе 2, в подпапках по именам фото набора 1', async () => {
       const kit = await createGenerationsKit();
       kit.addSet(SET_IDS.models, 'Модели', 'm1.png', 'm2.png');
+      kit.markAsWbSet(SET_IDS.models);
       kit.addSet(SET_IDS.refs, 'Референсы', 'r1.png', 'r2.png', 'r3.png', 'r4.png', 'r5.png');
 
       const job = await kit.run(MARIA, 'nbp-funnel-adaptive', {
@@ -210,6 +211,7 @@ describe('Сценарии генерации', () => {
     it('Адаптив воронки GPT: результаты — в наборе 1, в подпапках по именам его фото', async () => {
       const kit = await createGenerationsKit();
       kit.addSet(SET_IDS.models, 'Модели', 'm1.png', 'm2.png');
+      kit.markAsWbSet(SET_IDS.models);
       kit.addSet(SET_IDS.refs, 'Референсы', 'r1.png', 'r2.png', 'r3.png');
       kit.cloud.getState.mockResolvedValue({ phase: 'done', result: cloudResult('11') });
 
@@ -261,6 +263,7 @@ describe('Сценарии генерации', () => {
     it('Адаптив воронки Seedream: каждое фото набора 1 с каждым фото набора 2', async () => {
       const kit = await createGenerationsKit();
       kit.addSet(SET_IDS.models, 'Модели', 'm1.png', 'm2.png');
+      kit.markAsWbSet(SET_IDS.models);
       kit.addSet(SET_IDS.refs, 'Референсы', 'r1.png');
       kit.cloud.getState.mockResolvedValue({ phase: 'done', result: cloudResult('4') });
 

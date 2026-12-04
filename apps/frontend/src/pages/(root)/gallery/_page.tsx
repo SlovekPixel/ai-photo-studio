@@ -89,7 +89,7 @@ type DialogType =
   | { kind: 'renameCategory'; category: CategoryType }
   | { kind: 'renameSet'; set: PhotoSetType }
   | { kind: 'upload'; folder: GalleryFolderType; location: PhotoSetLocationType }
-  | { kind: 'send'; photos: GalleryPhotoRefType[] };
+  | { kind: 'send'; photos: GalleryPhotoRefType[]; section: GallerySectionName };
 
 interface OpenOptionsType {
   runId?: string | null;
@@ -541,7 +541,10 @@ export const GalleryPage = ({ userId }: { userId: string }) => {
                 type="primary"
                 icon={<SendOutlined aria-hidden />}
                 disabled={overMixedLimit || picked.length === 0}
-                onClick={() => setDialog({ kind: 'send', photos: picked })}
+                onClick={() => {
+                  const active = activePicks[0];
+                  if (active) setDialog({ kind: 'send', photos: picked, section: active.section });
+                }}
               >
                 Отправить в генерацию
               </Button>
@@ -642,7 +645,12 @@ export const GalleryPage = ({ userId }: { userId: string }) => {
         />
       ) : null}
       {dialog?.kind === 'send' ? (
-        <SendToGenerationModal open photos={dialog.photos} onClose={closeDialog} />
+        <SendToGenerationModal
+          open
+          photos={dialog.photos}
+          section={dialog.section}
+          onClose={closeDialog}
+        />
       ) : null}
     </>
   );

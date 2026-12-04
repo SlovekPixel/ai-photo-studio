@@ -109,12 +109,19 @@ describe('DiskUploadRunnerService', () => {
   });
 
   it('Раскладывает 120 результатов смешанного набора по исходным папкам и читает каждую папку один раз', async () => {
-    const paths = ['Исходные фото товара/Джинсы/PK-001', 'Исходные фото товара/Водолазки/SNK-001'];
+    const date = '04-12-2026';
+    const articles = ['PK-001', 'SNK-001'];
+    const paths = articles.map((article) => `${date}/${article}`);
     const files = Array.from({ length: 120 }, (_, i) => ({
       ...resultFile(`исходник-${i}/фото.png`),
-      sourceFolder: paths[i % paths.length]!,
+      sourceFolder: 'Исходный контент для WB/Поло/Воронки/Шаблоны',
+      adaptiveSourceFolder: `Исходные фото товара/Джинсы/${articles[i % articles.length]}`,
     }));
-    pickFiles.execute.mockResolvedValue({ run: RUN, files, missingIds: [] });
+    pickFiles.execute.mockResolvedValue({
+      run: { ...RUN, workflow: 'gpt-funnel-adaptive' },
+      files,
+      missingIds: [],
+    });
     const listNames = vi.spyOn(disk, 'listNames');
     for (const path of paths)
       disk.files.set(`ai_photo_studio/${path}/фото.png`, Buffer.from('прежний'));
@@ -125,7 +132,8 @@ describe('DiskUploadRunnerService', () => {
       runId: RUN.id,
       fileIds: files.map((f) => f.id),
       bySource: true,
-      folder: 'Исходные фото товара',
+      layoutDate: date,
+      folder: date,
       total: files.length,
     });
     if (upload === 'owner-busy') throw new Error('Выгрузка не создана');
@@ -146,7 +154,7 @@ describe('DiskUploadRunnerService', () => {
   it.each([
     ['nbp-funnel', 'Креативная воронка'],
     ['seedvr2-upscale', 'Апскейл'],
-  ] as const)('Сохраняет локальные исходники %s в папку запуска', async (workflow, tool) => {
+  ] as const)('Сохраняет %s в папку инструмента и даты выгрузки', async (workflow, tool) => {
     const file = resultFile('a.png');
     pickFiles.execute.mockResolvedValue({
       run: { ...RUN, workflow },
@@ -154,8 +162,13 @@ describe('DiskUploadRunnerService', () => {
       missingIds: [],
     });
     const service = new DiskUploadFilesService(pickFiles, pickResultFiles);
-    const picked = await service.pick({ setId: RUN.setId, runId: RUN.id, fileIds: null });
-    expect(picked.files[0]?.folder).toBe(`${tool}/${RUN.name}`);
+    const picked = await service.pick({
+      setId: RUN.setId,
+      runId: RUN.id,
+      fileIds: null,
+      layoutDate: '04-12-2026',
+    });
+    expect(picked.files[0]?.folder).toBe(`${tool}/04-12-2026`);
   });
 
   it('Должен выгружать результаты с путями как в папке генерации', async () => {

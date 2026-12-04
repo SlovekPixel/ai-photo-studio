@@ -5,7 +5,7 @@ import {
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
-import { GENERATION_WORKFLOW_TITLES } from 'constants/generations';
+import { GENERATION_WORKFLOW_TITLES, isFunnelAdaptiveWorkflow } from 'constants/generations';
 import type { GenerationErrorType } from 'types/generations';
 import {
   FILE_STORAGE_PORT,
@@ -239,7 +239,16 @@ export class GenerationRunnerService implements OnModuleInit, OnModuleDestroy {
         const sourceFolder = photo
           ? photo.sourceFolder
           : sources.find((source) => source.sourceFolder)?.sourceFolder;
-        const fileId = await this.saveResultFile.execute(resultsRunId, name, data, sourceFolder);
+        const adaptiveSourceFolder = isFunnelAdaptiveWorkflow(job.workflow)
+          ? sources[1]?.sourceFolder
+          : undefined;
+        const fileId = await this.saveResultFile.execute(
+          resultsRunId,
+          name,
+          data,
+          sourceFolder,
+          adaptiveSourceFolder,
+        );
         await this.jobs.setItemResult(job.id, index, fileId);
       },
     };

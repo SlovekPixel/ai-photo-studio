@@ -76,7 +76,7 @@ describe('StartDiskUploadUseCase', () => {
     });
 
     expect(upload).toMatchObject({
-      path: 'ai_photo_studio/Исходные фото товара/Поло/PK-010',
+      path: expect.stringMatching(/^ai_photo_studio\/\d{2}-\d{2}-\d{4}\/PK-010$/),
       url: expect.stringMatching(/^https:\/\/disk\.yandex\.ru\/client\/disk\/ai_photo_studio\//),
       status: 'queued',
       total: 2,

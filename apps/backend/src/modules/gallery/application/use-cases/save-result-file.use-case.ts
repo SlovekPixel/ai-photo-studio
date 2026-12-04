@@ -37,7 +37,13 @@ export class SaveResultFileUseCase {
    * name — путь внутри папки генерации: «IMG_01.jpg» или «IMG_01/IMG_02_00001_.png».
    * Возвращает ID сохранённого результата — по нему история генераций показывает файл.
    */
-  async execute(runId: string, name: string, data: Buffer, sourceFolder?: string): Promise<string> {
+  async execute(
+    runId: string,
+    name: string,
+    data: Buffer,
+    sourceFolder?: string,
+    adaptiveSourceFolder?: string,
+  ): Promise<string> {
     const fileName = toResultFileName(name);
     if (!fileName)
       throw new ErrorWithDetails({ message: GALLERY_MESSAGES.resultBadName, details: name });
@@ -56,7 +62,14 @@ export class SaveResultFileUseCase {
     const storageKey = `${run.storagePrefix}/${fileName}`;
     const file = await this.resultRuns.addFile(
       runId,
-      { name: fileName, storageKey, mimeType, size: data.length, sourceFolder },
+      {
+        name: fileName,
+        storageKey,
+        mimeType,
+        size: data.length,
+        sourceFolder,
+        adaptiveSourceFolder,
+      },
       PHOTO_STORAGE_LIMIT_BYTES,
     );
 

@@ -1,6 +1,8 @@
 import { useRequest } from 'ahooks';
 import { Form, Input, Typography } from 'antd';
-import type { FunnelAdaptiveWorkflowName } from 'constants/generations';
+import { GALLERY_SECTION_TITLES } from 'constants/gallery';
+import { ADAPTIVE_SOURCE_SECTIONS, type FunnelAdaptiveWorkflowName } from 'constants/generations';
+import { useMemo } from 'react';
 import type { PhotoSetType } from 'types/gallery';
 import type { FunnelAdaptiveGenerationType, GenerationJobType } from 'types/generations';
 import { startFunnelAdaptive } from '../../_api';
@@ -29,6 +31,14 @@ export const FunnelAdaptiveForm = ({
   disabled,
   onStarted,
 }: FunnelAdaptiveFormProps) => {
+  const wbSets = useMemo(
+    () => photoSets.filter(({ section }) => section === ADAPTIVE_SOURCE_SECTIONS.firstSet),
+    [photoSets],
+  );
+  const productSets = useMemo(
+    () => photoSets.filter(({ section }) => section === ADAPTIVE_SOURCE_SECTIONS.secondSet),
+    [photoSets],
+  );
   const [form] = Form.useForm<FunnelAdaptiveGenerationType>();
   const { run, loading } = useRequest(
     (values: FunnelAdaptiveGenerationType) => startFunnelAdaptive(workflow, values),
@@ -59,7 +69,8 @@ export const FunnelAdaptiveForm = ({
         name="firstSetId"
         label="Набор 1"
         requiredMessage="Выберите первый набор"
-        sets={photoSets}
+        sets={wbSets}
+        sectionTitle={GALLERY_SECTION_TITLES[ADAPTIVE_SOURCE_SECTIONS.firstSet]}
         loading={photoSetsLoading}
         destination={workflow !== 'nbp-funnel-adaptive'}
       />
@@ -67,7 +78,8 @@ export const FunnelAdaptiveForm = ({
         name="secondSetId"
         label="Набор 2"
         requiredMessage="Выберите второй набор"
-        sets={photoSets}
+        sets={productSets}
+        sectionTitle={GALLERY_SECTION_TITLES[ADAPTIVE_SOURCE_SECTIONS.secondSet]}
         loading={photoSetsLoading}
         destination={workflow === 'nbp-funnel-adaptive'}
       />

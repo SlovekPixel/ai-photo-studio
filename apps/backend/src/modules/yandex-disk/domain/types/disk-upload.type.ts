@@ -26,6 +26,8 @@ export interface DiskUploadRecordType {
   folder: string;
   /** Старые задания в очереди сохраняют выбранную вручную папку. */
   bySource?: boolean;
+  /** Дата приёма выгрузки по Москве. У заданий со старой раскладкой даты нет. */
+  layoutDate?: string | null;
   status: DiskUploadStatusName;
   total: number;
   uploaded: number;
@@ -40,7 +42,15 @@ export interface DiskUploadRecordType {
 
 export type NewDiskUploadType = Pick<
   DiskUploadRecordType,
-  'ownerId' | 'ownerLogin' | 'setId' | 'runId' | 'fileIds' | 'folder' | 'bySource' | 'total'
+  | 'ownerId'
+  | 'ownerLogin'
+  | 'setId'
+  | 'runId'
+  | 'fileIds'
+  | 'folder'
+  | 'bySource'
+  | 'layoutDate'
+  | 'total'
 >;
 
 /** Сколько фото выгружено — или не выгружено, с причиной. */

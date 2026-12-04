@@ -37,6 +37,7 @@ const runRowSchema = z.object({
 
 const fileRowSchema = z.object({
   source_folder: z.string().nullable(),
+  adaptive_source_folder: z.string().nullable(),
   id: z.string(),
   run_id: z.string(),
   name: z.string(),
@@ -81,6 +82,7 @@ const toFile = (row: unknown): ResultFileRecordType => {
   return {
     id: file.id,
     sourceFolder: file.source_folder ?? undefined,
+    adaptiveSourceFolder: file.adaptive_source_folder ?? undefined,
     runId: file.run_id,
     name: file.name,
     storageKey: file.storage_key,
@@ -160,8 +162,8 @@ export class SqliteResultRunsRepositoryAdapter implements IResultRunsRepositoryP
     `);
     this.usedBytesStatement = database.prepare(SELECT_USED_BYTES);
     this.insertFileStatement = database.prepare(`
-      INSERT INTO result_files (id, run_id, kind, name, name_key, storage_key, mime_type, size, created_at, source_folder)
-      VALUES (:id, :runId, :kind, :name, :nameKey, :storageKey, :mimeType, :size, :createdAt, :sourceFolder)
+      INSERT INTO result_files (id, run_id, kind, name, name_key, storage_key, mime_type, size, created_at, source_folder, adaptive_source_folder)
+      VALUES (:id, :runId, :kind, :name, :nameKey, :storageKey, :mimeType, :size, :createdAt, :sourceFolder, :adaptiveSourceFolder)
       RETURNING *
     `);
     this.deleteFileStatement = database.prepare('DELETE FROM result_files WHERE id = :id');
@@ -233,6 +235,7 @@ export class SqliteResultRunsRepositoryAdapter implements IResultRunsRepositoryP
           runId,
           kind: 'result',
           sourceFolder: file.sourceFolder ?? null,
+          adaptiveSourceFolder: file.adaptiveSourceFolder ?? null,
           name: file.name,
           nameKey: toNameKey(file.name),
           storageKey: file.storageKey,
@@ -262,6 +265,7 @@ export class SqliteResultRunsRepositoryAdapter implements IResultRunsRepositoryP
           runId,
           kind: 'input',
           sourceFolder: null,
+          adaptiveSourceFolder: null,
           name: input.name,
           nameKey: toInputNameKey(input.storageKey),
           storageKey: input.storageKey,

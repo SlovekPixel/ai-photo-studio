@@ -1,4 +1,32 @@
+import type { GenerationWorkflowName } from 'constants/generations';
 import { YANDEX_DISK_ROOT_FOLDER } from 'constants/yandex-disk';
+
+const uploadDateFormatter = new Intl.DateTimeFormat('ru-RU', {
+  timeZone: 'Europe/Moscow',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+});
+
+export const toDiskLayoutDate = (date: Date): string =>
+  uploadDateFormatter.format(date).replaceAll('.', '-');
+
+export const toDatedDiskFolder = (
+  workflow: GenerationWorkflowName,
+  date: string,
+  sourceFolder?: string,
+): string => {
+  switch (workflow) {
+    case 'nbp-funnel':
+      return `Креативная воронка/${date}`;
+    case 'seedvr2-upscale':
+      return `Апскейл/${date}`;
+    default: {
+      const article = sourceFolder?.split('/').filter(Boolean).at(-1);
+      return `${date}/${article || 'Без артикула'}`;
+    }
+  }
+};
 
 /** Папки Диска в веб-интерфейсе: откроются у того, кто вошёл в аккаунт компании. */
 const YANDEX_DISK_WEB_URL = 'https://disk.yandex.ru/client/disk';

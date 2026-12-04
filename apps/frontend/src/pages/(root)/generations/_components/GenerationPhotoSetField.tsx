@@ -12,6 +12,7 @@ interface GenerationPhotoSetFieldProps {
   sets: PhotoSetType[];
   loading: boolean;
   destination: boolean;
+  sectionTitle?: string;
 }
 
 export const GenerationPhotoSetField = ({
@@ -21,6 +22,7 @@ export const GenerationPhotoSetField = ({
   sets,
   loading,
   destination,
+  sectionTitle,
 }: GenerationPhotoSetFieldProps) => {
   const fields = PICKED_PHOTOS_FIELDS[name];
   const mixedIds = Form.useWatch<string[] | undefined>(fields.mixed, { preserve: true });
@@ -34,12 +36,27 @@ export const GenerationPhotoSetField = ({
         name={name}
         hidden={hidePicker}
         label={mixed && destination && name === 'setId' ? 'Набор для результатов' : label}
-        rules={photoSetRules(
-          mixed && destination ? 'Выберите набор для результатов' : requiredMessage,
-        )}
+        rules={[
+          ...photoSetRules(
+            mixed && destination ? 'Выберите набор для результатов' : requiredMessage,
+          ),
+          ...(sectionTitle
+            ? [
+                {
+                  validator: async (_rule: unknown, value: string | undefined) => {
+                    if (value && !sets.some(({ id }) => id === value))
+                      throw new Error(`Выберите набор из раздела «${sectionTitle}»`);
+                  },
+                },
+              ]
+            : []),
+        ]}
         extra={
           hidePicker ? null : (
             <Flex vertical align="start">
+              {sectionTitle ? (
+                <Typography.Text type="secondary">{sectionTitle}</Typography.Text>
+              ) : null}
               {picked}
               {mixed && destination && name !== 'setId' ? (
                 <Typography.Text type="secondary">

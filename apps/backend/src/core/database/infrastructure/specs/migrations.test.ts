@@ -38,6 +38,9 @@ describe('Миграции', () => {
       { source_folder: 'Исходный контент для WB/Поло/Обложки/Лето' },
       { source_folder: 'Исходные фото товара/Джинсы/Старое имя' },
     ]);
+    expect(db.prepare('SELECT adaptive_source_folder FROM result_files ORDER BY id').all()).toEqual(
+      [{ adaptive_source_folder: 'Джинсы/PK-1' }, { adaptive_source_folder: 'Поло/PK-2' }],
+    );
     db.close();
   });
 

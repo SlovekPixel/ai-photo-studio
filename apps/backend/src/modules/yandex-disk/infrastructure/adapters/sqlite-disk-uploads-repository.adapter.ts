@@ -41,6 +41,7 @@ const uploadRowSchema = z.object({
   file_ids: jsonColumn(z.array(z.string()).nullable(), null).nullable(),
   folder: z.string(),
   by_source: z.number(),
+  layout_date: z.string().nullable(),
   status: z.enum(DISK_UPLOAD_STATUSES),
   total: z.number(),
   uploaded: z.number(),
@@ -63,6 +64,7 @@ const toUpload = (row: unknown): DiskUploadRecordType => {
     fileIds: upload.file_ids ?? null,
     folder: upload.folder,
     bySource: Boolean(upload.by_source),
+    ...(upload.layout_date ? { layoutDate: upload.layout_date } : {}),
     status: upload.status,
     total: upload.total,
     uploaded: upload.uploaded,
@@ -93,9 +95,9 @@ export class SqliteDiskUploadsRepositoryAdapter implements IDiskUploadsRepositor
   constructor(private readonly database: SqliteDatabase) {
     this.insertStatement = database.prepare(`
       INSERT INTO disk_uploads
-        (id, owner_id, owner_login, set_id, run_id, file_ids, folder, by_source, status, total, created_at)
+        (id, owner_id, owner_login, set_id, run_id, file_ids, folder, by_source, layout_date, status, total, created_at)
       VALUES
-        (:id, :ownerId, :ownerLogin, :setId, :runId, :fileIds, :folder, :bySource, 'queued', :total, :createdAt)
+        (:id, :ownerId, :ownerLogin, :setId, :runId, :fileIds, :folder, :bySource, :layoutDate, 'queued', :total, :createdAt)
     `);
     this.selectByIdStatement = database.prepare('SELECT * FROM disk_uploads WHERE id = :id');
     this.selectByOwnerStatement = database.prepare(`
@@ -145,6 +147,7 @@ export class SqliteDiskUploadsRepositoryAdapter implements IDiskUploadsRepositor
         fileIds: upload.fileIds && JSON.stringify(upload.fileIds),
         folder: upload.folder,
         bySource: upload.bySource ? 1 : 0,
+        layoutDate: upload.layoutDate ?? null,
         total: upload.total,
         createdAt: Date.now(),
       });

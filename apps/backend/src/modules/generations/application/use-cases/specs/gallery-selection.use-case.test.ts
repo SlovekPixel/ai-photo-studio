@@ -1,4 +1,5 @@
 import { HttpStatus, type HttpException } from '@nestjs/common';
+import type { FunnelAdaptiveGenerationType } from 'types/generations';
 import { describe, expect, it } from 'vitest';
 import { storedImagesOf } from '~/modules/generations/domain/rules/stored-input.rule';
 import {
@@ -23,6 +24,7 @@ const setup = async () => {
   const kit = await createGenerationsKit();
   kit.addSet(SET_IDS.photos, 'Осень', 'a.png', 'b.png', 'c.png');
   kit.addSet(SET_IDS.refs, 'Обложки', 'cover.png');
+  kit.markAsWbSet(SET_IDS.refs);
 
   return kit;
 };
@@ -50,13 +52,16 @@ describe('Отобранные в галерее фото', () => {
     const kit = await setup();
 
     const adaptive = await kit.run(MARIA, 'gpt-funnel-adaptive', {
-      firstSetId: SET_IDS.photos,
-      firstPhotoIds: [photoIdOf('Осень', 'b.png')],
+      firstSetId: SET_IDS.refs,
+      firstPhotoIds: [photoIdOf('Обложки', 'cover.png')],
       secondSetId: SET_IDS.photos,
       secondPhotoIds: [photoIdOf('Осень', 'a.png'), photoIdOf('Осень', 'c.png')],
       prompt: 'Адаптив',
     });
-    expect(adaptive.items.map(({ label }) => label)).toEqual(['b.png + a.png', 'b.png + c.png']);
+    expect(adaptive.items.map(({ label }) => label)).toEqual([
+      'cover.png + a.png',
+      'cover.png + c.png',
+    ]);
 
     const upscale = await kit.run(MARIA, 'seedvr2-upscale', {
       setId: SET_IDS.photos,
@@ -83,22 +88,16 @@ describe('Отобранные в галерее фото', () => {
 
   it('Должен использовать две подборки из разных папок в обоих режимах адаптива', async () => {
     const kit = await setup();
-    const wbFirst = 'wb-first';
-    const wbSecond = 'wb-second';
-    kit.addSet(wbFirst, 'Воронки', 'funnel.png');
-    kit.addSet(wbSecond, 'Слайды', 'slide.png');
-    kit.markAsWbSet(wbFirst);
-    kit.markAsWbSet(wbSecond);
-    const firstSourcePhotoIds = [photoIdOf('Обложки', 'cover.png'), photoIdOf('Осень', 'a.png')];
-    const secondSourcePhotoIds = [
-      photoIdOf('Воронки', 'funnel.png'),
-      photoIdOf('Слайды', 'slide.png'),
-    ];
+    const wb = 'wb-second';
+    const product = 'product-second';
+    kit.addSet(wb, 'Слайды', 'slide.png');
+    kit.markAsWbSet(wb);
+    kit.addSet(product, 'Лето', 'summer.png');
     const input = {
-      firstSetId: SET_IDS.photos,
-      firstSourcePhotoIds,
-      secondSetId: wbFirst,
-      secondSourcePhotoIds,
+      firstSetId: SET_IDS.refs,
+      firstSourcePhotoIds: [photoIdOf('Обложки', 'cover.png'), photoIdOf('Слайды', 'slide.png')],
+      secondSetId: SET_IDS.photos,
+      secondSourcePhotoIds: [photoIdOf('Осень', 'a.png'), photoIdOf('Лето', 'summer.png')],
       prompt: 'Адаптив',
     };
     const gpt = await kit.run(MARIA, 'gpt-funnel-adaptive', input);
@@ -106,16 +105,56 @@ describe('Отобранные в галерее фото', () => {
 
     for (const job of [gpt, nbp]) {
       expect(job.items.map(({ label }) => label)).toEqual([
-        'cover.png + funnel.png',
-        'cover.png + slide.png',
-        'a.png + funnel.png',
-        'a.png + slide.png',
+        'cover.png + a.png',
+        'cover.png + summer.png',
+        'slide.png + a.png',
+        'slide.png + summer.png',
       ]);
-      expect(job.items[0]!.sources).toMatchObject([{ setId: SET_IDS.refs }, { setId: wbFirst }]);
-      expect(job.items[3]!.sources).toMatchObject([{ setId: SET_IDS.photos }, { setId: wbSecond }]);
+      expect(job.items[0]!.sources).toMatchObject([
+        { setId: SET_IDS.refs },
+        { setId: SET_IDS.photos },
+      ]);
+      expect(job.items[3]!.sources).toMatchObject([{ setId: wb }, { setId: product }]);
     }
-    expect(gpt.resultsSet.id).toBe(SET_IDS.photos);
-    expect(nbp.resultsSet.id).toBe(wbFirst);
+    expect(gpt.resultsSet.id).toBe(SET_IDS.refs);
+    expect(nbp.resultsSet.id).toBe(SET_IDS.photos);
+    expect(
+      kit.saveResultFile.execute.mock.calls
+        .slice(0, 4)
+        .map((args) => args[4])
+        .sort(),
+    ).toEqual([
+      'Исходные фото товара/Поло/Лето',
+      'Исходные фото товара/Поло/Лето',
+      'Исходные фото товара/Поло/Осень',
+      'Исходные фото товара/Поло/Осень',
+    ]);
+  });
+
+  it('Отклоняет неверный раздел у папки и у отдельных фото адаптива', async () => {
+    const kit = await setup();
+    const cases: { input: FunnelAdaptiveGenerationType; message: string }[] = [
+      {
+        input: { firstSetId: SET_IDS.photos, secondSetId: SET_IDS.photos, prompt: 'Адаптив' },
+        message: '«Набор 1»',
+      },
+      {
+        input: {
+          firstSetId: SET_IDS.refs,
+          secondSetId: SET_IDS.photos,
+          secondSourcePhotoIds: [photoIdOf('Обложки', 'cover.png'), photoIdOf('Осень', 'a.png')],
+          prompt: 'Адаптив',
+        },
+        message: '«Набор 2»',
+      },
+    ];
+    for (const { input, message } of cases) {
+      const error = await catchError(
+        kit.startGeneration.execute(MARIA, 'gpt-funnel-adaptive', input),
+      );
+      expect(error.getStatus()).toBe(HttpStatus.BAD_REQUEST);
+      expect(error.message).toContain(message);
+    }
   });
 
   it('Должен отклонять новый запуск с фото из двух разделов в одной подборке', async () => {

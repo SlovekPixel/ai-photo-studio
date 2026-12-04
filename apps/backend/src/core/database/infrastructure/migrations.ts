@@ -336,6 +336,30 @@ const MIGRATIONS: readonly string[] = [
     LEFT JOIN origins o ON o.id = old.id
   WHERE f.id = old.id AND old.kind = 'result' AND s.is_upscale_upload = 0 AND r.workflow <> 'nbp-funnel';
   `,
+  // Старые адаптивы хранят происхождение второго фото в истории каждой задачи.
+  `
+  ALTER TABLE result_files ADD COLUMN adaptive_source_folder TEXT;
+  ALTER TABLE disk_uploads ADD COLUMN layout_date TEXT;
+  WITH adaptive_files AS (
+    SELECT f.id,
+      coalesce(
+        nullif(json_extract(i.sources, '$[1].sourceFolder'), ''),
+        nullif(replace(json_extract(i.sources, '$[1].setName'), ' / ', '/'), ''),
+        second_set.name,
+        nbp_set.name
+      ) AS folder
+    FROM result_files f
+    JOIN result_runs r ON r.id = f.run_id
+    LEFT JOIN generation_job_items i ON i.result_file_id = f.id
+    LEFT JOIN generation_jobs j ON j.id = r.id
+    LEFT JOIN photo_sets second_set ON second_set.id = json_extract(j.input, '$.secondSetId')
+    LEFT JOIN photo_sets nbp_set ON nbp_set.id = r.set_id AND r.workflow = 'nbp-funnel-adaptive'
+    WHERE f.kind = 'result'
+      AND r.workflow IN ('nbp-funnel-adaptive', 'gpt-funnel-adaptive', 'seedream-funnel-adaptive')
+  )
+  UPDATE result_files AS f SET adaptive_source_folder = a.folder
+  FROM adaptive_files a WHERE a.id = f.id;
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

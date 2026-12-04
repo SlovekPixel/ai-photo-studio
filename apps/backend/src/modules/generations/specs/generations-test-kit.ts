@@ -160,7 +160,6 @@ export const createGenerationsKit = async (overrides: Partial<ConfigSchemaType> 
 
   /** Наборы галереи: фото лежат в хранилище под upload/<набор>/<имя>. */
   const sets = new Map<string, PhotoSetSourcesType>();
-  const wbSets = new Set<string>();
   const addSet = (id: string, name: string, ...photoNames: string[]) => {
     const photos = photoNames.map((photoName) => ({
       id: photoIdOf(name, photoName),
@@ -169,24 +168,35 @@ export const createGenerationsKit = async (overrides: Partial<ConfigSchemaType> 
       mimeType: 'image/png' as const,
     }));
     for (const { storageKey } of photos) void storage.put(storageKey, PNG_BYTES, 'image/png');
-    sets.set(id, { id, name, photos });
+    sets.set(id, {
+      id,
+      name,
+      photos,
+      section: 'product',
+      sourceFolder: `Исходные фото товара/Поло/${name}`,
+    });
   };
   photoSetSources.execute.mockImplementation(async (id) => sets.get(id) ?? null);
   photoSetSources.findSet.mockImplementation(async (id) => sets.get(id) ?? null);
   photoSetSources.findPickedPhotos.mockImplementation(async (photoIds) => {
     const picked = new Set(photoIds);
-    return [...sets.values()].flatMap(({ id, name, photos }) =>
+    return [...sets.values()].flatMap(({ id, name, photos, section, sourceFolder }) =>
       photos
         .filter((photo) => picked.has(photo.id))
         .map((photo) => ({
           ...photo,
           setId: id,
           setName: name,
-          section: wbSets.has(id) ? 'wb' : 'product',
+          section,
+          sourceFolder,
         })),
     );
   });
-  const markAsWbSet = (id: string) => wbSets.add(id);
+  const markAsWbSet = (id: string) => {
+    const set = sets.get(id)!;
+    set.section = 'wb';
+    set.sourceFolder = `Исходный контент для WB/Поло/Воронки/${set.name}`;
+  };
   // фото галереи по ID — для изображений формы, взятых из галереи
   galleryPhoto.execute.mockImplementation(async (photoId) => {
     for (const set of sets.values()) {

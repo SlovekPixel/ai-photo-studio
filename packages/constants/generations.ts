@@ -26,6 +26,11 @@ export const FUNNEL_ADAPTIVE_WORKFLOWS = [
 
 export type FunnelAdaptiveWorkflowName = (typeof FUNNEL_ADAPTIVE_WORKFLOWS)[number];
 
+export const ADAPTIVE_SOURCE_SECTIONS = { firstSet: 'wb', secondSet: 'product' } as const;
+
+export const isFunnelAdaptiveWorkflow = (workflow: GenerationWorkflowName): boolean =>
+  FUNNEL_ADAPTIVE_WORKFLOWS.some((adaptive) => adaptive === workflow);
+
 /**
  * Сценарии с промптом: задачу их генерации можно перезапустить с другим промптом —
  * тем же сценарием, на тех же изображениях. У апскейла промпта нет.

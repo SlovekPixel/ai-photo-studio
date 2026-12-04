@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type FakeS3Type, startFakeS3 } from '~/core/storage/specs/fake-s3-server';
 import { CreateResultRunUseCase } from '~/modules/gallery/application/use-cases/create-result-run.use-case';
 import { SaveResultFileUseCase } from '~/modules/gallery/application/use-cases/save-result-file.use-case';
+import { toDiskLayoutDate } from '~/modules/yandex-disk/domain/rules/disk-path.rule';
 import { DiskUploadRunnerService } from '~/modules/yandex-disk/application/services/disk-upload-runner.service';
 import {
   FAKE_DISK_TOKEN,
@@ -20,6 +21,8 @@ const PASSWORD = 'secret-password';
 const MISSING_ID = '0b9d6a3e-6f3c-4a59-9a8f-2f8f7f0d1c11';
 /** Подкатегория «Джинсы» — её заводит миграция. */
 const SOURCE = 'Исходные фото товара/Джинсы/Осень';
+const REFERENCE = 'Исходный контент для WB/Поло/Воронки/Лето';
+const datedFolder = () => `${toDiskLayoutDate(new Date())}/Осень`;
 const JEANS_ID = '1f3a2685-4c07-4c1f-919f-84c3e03ac2e6';
 
 const png = (text: string) =>
@@ -98,11 +101,11 @@ describe('Yandex Disk API (e2e)', () => {
       ownerLogin: 'admin',
       startedAt: new Date(),
     });
-    await app.get(SaveResultFileUseCase).execute(runId, 'a.png', png('a'), SOURCE);
+    await app.get(SaveResultFileUseCase).execute(runId, 'a.png', png('a'), REFERENCE, SOURCE);
     await app
       .get(SaveResultFileUseCase)
-      .execute(runId, 'Кадр 1/Кадр 1_00001_.png', png('кадр'), SOURCE);
-    await app.get(SaveResultFileUseCase).execute(runId, 'b.png', png('b'), SOURCE);
+      .execute(runId, 'Кадр 1/Кадр 1_00001_.png', png('кадр'), REFERENCE, SOURCE);
+    await app.get(SaveResultFileUseCase).execute(runId, 'b.png', png('b'), REFERENCE, SOURCE);
     files = (
       (await as('admin').get(`/api/photo-sets/${setId}/runs/${runId}`).expect(200))
         .body as ResultRunDetailsType
@@ -132,7 +135,7 @@ describe('Yandex Disk API (e2e)', () => {
     expect(response.body).toEqual({ configured: true });
   });
 
-  it('Должен выгружать выбранные результаты в ai_photo_studio/<папка>', async () => {
+  it('Выгружает адаптив в папку даты и артикула из второго набора', async () => {
     const { started, finished } = await uploadAndWait({
       setId,
       runId,
@@ -140,9 +143,9 @@ describe('Yandex Disk API (e2e)', () => {
     });
 
     expect(started).toMatchObject({
-      folder: SOURCE,
-      path: `ai_photo_studio/${SOURCE}`,
-      url: `https://disk.yandex.ru/client/disk/ai_photo_studio/${SOURCE.split('/').map(encodeURIComponent).join('/')}`,
+      folder: datedFolder(),
+      path: `ai_photo_studio/${datedFolder()}`,
+      url: `https://disk.yandex.ru/client/disk/ai_photo_studio/${datedFolder().split('/').map(encodeURIComponent).join('/')}`,
       status: 'queued',
       total: 2,
       uploaded: 0,
@@ -156,25 +159,23 @@ describe('Yandex Disk API (e2e)', () => {
       error: null,
       finishedAt: expect.any(String),
     });
-    expect(disk.files.get('ai_photo_studio/Исходные фото товара/Джинсы/Осень/a.png')).toEqual(
-      png('a'),
+    expect(disk.files.get(`ai_photo_studio/${datedFolder()}/a.png`)).toEqual(png('a'));
+    expect(disk.files.get(`ai_photo_studio/${datedFolder()}/Кадр 1_00001_.png`)).toEqual(
+      png('кадр'),
     );
-    expect(
-      disk.files.get('ai_photo_studio/Исходные фото товара/Джинсы/Осень/Кадр 1_00001_.png'),
-    ).toEqual(png('кадр'));
-    expect(disk.files.has('ai_photo_studio/Исходные фото товара/Джинсы/Осень/b.png')).toBe(false);
+    expect(disk.files.has(`ai_photo_studio/${datedFolder()}/b.png`)).toBe(false);
   });
 
   it('Должен добавлять в существующую папку, а повторы класть рядом с номером', async () => {
     const { finished } = await uploadAndWait({ setId, runId });
 
     expect(finished).toMatchObject({ status: 'done', total: 3, uploaded: 3 });
-    expect([...disk.files.keys()].filter((path) => path.includes(SOURCE)).sort()).toEqual([
-      'ai_photo_studio/Исходные фото товара/Джинсы/Осень/a (1).png',
-      'ai_photo_studio/Исходные фото товара/Джинсы/Осень/a.png',
-      'ai_photo_studio/Исходные фото товара/Джинсы/Осень/b.png',
-      'ai_photo_studio/Исходные фото товара/Джинсы/Осень/Кадр 1_00001_ (1).png',
-      'ai_photo_studio/Исходные фото товара/Джинсы/Осень/Кадр 1_00001_.png',
+    expect([...disk.files.keys()].filter((path) => path.includes(datedFolder())).sort()).toEqual([
+      `ai_photo_studio/${datedFolder()}/a (1).png`,
+      `ai_photo_studio/${datedFolder()}/a.png`,
+      `ai_photo_studio/${datedFolder()}/b.png`,
+      `ai_photo_studio/${datedFolder()}/Кадр 1_00001_ (1).png`,
+      `ai_photo_studio/${datedFolder()}/Кадр 1_00001_.png`,
     ]);
   });
 
@@ -188,7 +189,7 @@ describe('Yandex Disk API (e2e)', () => {
 
   it('Игнорирует путь от старого клиента и определяет папку на сервере', async () => {
     const { started, finished } = await uploadAndWait({ setId, runId, folder: '../другая' });
-    expect(started.folder).toBe(SOURCE);
+    expect(started.folder).toBe(datedFolder());
     expect(finished.uploaded).toBe(3);
   });
 

@@ -75,6 +75,7 @@ const setup = async <W extends GenerationWorkflowName>(
   const kit = await createGenerationsKit();
   kit.addSet(SET_IDS.photos, 'Осень', 'a.png', 'b.png');
   kit.addSet(SET_IDS.models, 'Модели', 'm1.png', 'm2.png');
+  kit.markAsWbSet(SET_IDS.models);
   kit.addSet(SET_IDS.refs, 'Референсы', 'r1.png', 'r2.png', 'r3.png', 'r4.png', 'r5.png');
   const source = await kit.run(MARIA, workflow, request);
   const startRerun = new StartTaskRerunUseCase(kit.store, kit.startGeneration);

@@ -642,6 +642,9 @@ describe('Библиотека', () => {
       const secondArticle = photoSet('PK-020');
       const secondFunnel = photoSet('Осень', { ...funnel, id: 'wb-autumn', name: 'Осень' });
       const sets = [article, secondArticle, funnel, secondFunnel];
+      vi.mocked(generationsApi.getPhotoSets)
+        .mockResolvedValueOnce(listOf(sets))
+        .mockResolvedValueOnce(listOf(sets));
       const files = ['product-1.jpg', 'product-2.jpg', 'wb-1.jpg', 'wb-2.jpg'].map(photo);
       vi.mocked(galleryApi.getPhotoSets).mockResolvedValue(listOf(sets));
       vi.mocked(galleryApi.getPhotoSet).mockImplementation(async (id) => {
@@ -656,7 +659,10 @@ describe('Библиотека', () => {
         await user.click(summary().getByRole('button', { name: 'Отправить в генерацию' }));
         await user.click(screen.getByLabelText('Сценарий'));
         await user.click(await screen.findByTitle('Адаптив воронки (GPT)'));
-        await user.click(await screen.findByRole('radio', { name: slot }));
+        expect(await screen.findByRole('radio', { name: slot })).toBeChecked();
+        expect(
+          screen.getByRole('radio', { name: slot === 'Набор 1' ? 'Набор 2' : 'Набор 1' }),
+        ).toBeDisabled();
         await user.click(screen.getByRole('button', { name: 'Перейти' }));
         await screen.findByRole('heading', { name: 'Адаптив воронки' });
       };
@@ -664,7 +670,7 @@ describe('Библиотека', () => {
       await user.click(await checkbox('product-1.jpg'));
       await act(() => router.navigate(`/gallery?set=${secondArticle.id}`));
       await user.click(await checkbox('product-2.jpg'));
-      await send('Набор 1');
+      await send('Набор 2');
       await user.type(screen.getByLabelText('Промпт'), 'Текст адаптива');
 
       await act(() => router.navigate(`/gallery?set=${funnel.id}`));
@@ -681,21 +687,21 @@ describe('Библиотека', () => {
       await user.click(wbPhoto);
       await act(() => router.navigate(`/gallery?set=${secondFunnel.id}`));
       await user.click(await checkbox('wb-2.jpg'));
-      await send('Набор 2');
+      await send('Набор 1');
 
       expect(await screen.findAllByText('Фото из разных папок: 2')).toHaveLength(2);
       expect(screen.getByLabelText('Промпт')).toHaveValue('Текст адаптива');
       expect(getWorkflowDraft('gpt-funnel-adaptive')).toMatchObject({
-        firstSourcePhotoIds: [files[0]!.id, files[1]!.id],
-        secondSourcePhotoIds: [files[2]!.id, files[3]!.id],
+        firstSourcePhotoIds: [files[2]!.id, files[3]!.id],
+        secondSourcePhotoIds: [files[0]!.id, files[1]!.id],
       });
       await user.click(screen.getByRole('button', { name: /Сгенерировать/ }));
       await waitFor(() =>
         expect(generationsApi.startFunnelAdaptive).toHaveBeenCalledWith(
           'gpt-funnel-adaptive',
           expect.objectContaining({
-            firstSourcePhotoIds: [files[0]!.id, files[1]!.id],
-            secondSourcePhotoIds: [files[2]!.id, files[3]!.id],
+            firstSourcePhotoIds: [files[2]!.id, files[3]!.id],
+            secondSourcePhotoIds: [files[0]!.id, files[1]!.id],
             prompt: 'Текст адаптива',
           }),
         ),
