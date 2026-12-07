@@ -18,6 +18,7 @@ import {
   extractExecutionError,
   outputFileSchema,
 } from '~/modules/generations/domain/rules/comfy-failure.rule';
+import { buildInputImageName } from '~/modules/generations/domain/rules/image-file.rule';
 import type {
   ComfyImageUploadType,
   ComfyOutputFileType,
@@ -70,9 +71,14 @@ export class HttpComfyCloudAdapter implements IComfyCloudPort {
 
   async uploadImage(image: ComfyImageUploadType, signal?: AbortSignal): Promise<string> {
     const form = new FormData();
-    form.append('image', new Blob([image.data], { type: image.mimeType }), image.fileName);
+    // В разных артикулах бывают файлы с одинаковым именем. В Cloud имя должно быть уникальным.
+    form.append(
+      'image',
+      new Blob([image.data], { type: image.mimeType }),
+      buildInputImageName(image.mimeType),
+    );
     form.append('type', 'input');
-    form.append('overwrite', 'true');
+    form.append('overwrite', 'false');
 
     const response = await this.request(
       '/api/upload/image',
@@ -293,7 +299,7 @@ export class HttpComfyCloudAdapter implements IComfyCloudPort {
 
     return requestJson(
       `${this.baseUrl}${path}`,
-      { ...init, headers: { ...init.headers, 'X-API-Key': key } },
+      { ...init, redirect: 'error', headers: { ...init.headers, 'X-API-Key': key } },
       this.options(timeoutMs, signal),
     );
   }

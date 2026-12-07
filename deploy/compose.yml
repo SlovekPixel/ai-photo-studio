@@ -1,0 +1,118 @@
+name: ai-photo-studio-production
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
+services:
+  backend:
+    image: ai-photo-studio-backend:local
+    build:
+      context: ..
+      target: backend
+    env_file: ${STUDIO_STATE_DIR:?run install.sh}/backend.env
+    environment:
+      BACKEND_HOST: 0.0.0.0
+      BACKEND_PORT: '5500'
+      TRUST_PROXY: '1'
+      DATABASE_PATH: /data/ai-photo-studio.sqlite
+    volumes:
+      - ${STUDIO_STATE_DIR}/data:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:5500/api/auth/logout', {method:'POST'}).then(r => {if(r.status !== 204) process.exitCode = 1}).catch(() => {process.exitCode = 1})",
+        ]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    restart: unless-stopped
+    logging: *logging
+    stop_grace_period: 30s
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+
+  web:
+    image: ai-photo-studio-web:local
+    build:
+      context: ..
+      target: web
+    volumes:
+      - ${STUDIO_STATE_DIR}/vhosts:/etc/nginx/studio:ro
+      - ${STUDIO_STATE_DIR}/acme:/var/www/letsencrypt:ro
+      - ${STUDIO_STATE_DIR}/certs:/etc/letsencrypt:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      default: {}
+      proxy:
+        aliases: [ai-photo-studio-web]
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8081/healthz']
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    restart: unless-stopped
+    logging: *logging
+    security_opt: ['no-new-privileges:true']
+
+  redis:
+    image: redis:8-alpine
+    command: ['redis-server', '/usr/local/etc/redis/redis.conf']
+    user: redis
+    volumes:
+      - redis-data:/data
+      - ${STUDIO_STATE_DIR}/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          "REDISCLI_AUTH=$$(sed -n 's/^requirepass //p' /usr/local/etc/redis/redis.conf) redis-cli ping | grep -qx PONG",
+        ]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    restart: unless-stopped
+    logging: *logging
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+
+  backup:
+    image: ai-photo-studio-backend:local
+    pull_policy: never
+    command: ['sh', '/app/ops/backup-loop.sh']
+    environment:
+      DATABASE_PATH: /data/ai-photo-studio.sqlite
+    volumes:
+      - ${STUDIO_STATE_DIR}/data:/data
+    depends_on:
+      backend:
+        condition: service_healthy
+    network_mode: none
+    restart: unless-stopped
+    logging: *logging
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+
+networks:
+  proxy:
+    name: ${COMPOSE_PROJECT_NAME:-ai-photo-studio}-proxy
+
+volumes:
+  redis-data:

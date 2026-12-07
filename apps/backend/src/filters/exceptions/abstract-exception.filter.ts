@@ -2,6 +2,7 @@ import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import type { ErrorResponseType } from 'types/errors';
 import { setLogComment } from '~/core/logger/presentation/http/helpers/request-log';
+import { getSafeRequestPath } from '~/shared/http/get-safe-request-path';
 
 export type HandledExceptionType = Pick<ErrorResponseType, 'statusCode' | 'message' | 'details'>;
 
@@ -13,13 +14,18 @@ export abstract class AbstractExceptionFilter<T> implements ExceptionFilter<T> {
     const http = host.switchToHttp();
     const request = http.getRequest<Request>();
     const response = http.getResponse<Response>();
-    const { statusCode, message, details } = this.handle(exception);
+    const { statusCode, message: errorMessage, details } = this.handle(exception);
+    const path = getSafeRequestPath(request);
+    // В сообщении Nest для неизвестного маршрута тоже присутствует исходный URL.
+    const message =
+      errorMessage === `Cannot ${request.method} ${request.originalUrl}`
+        ? `Cannot ${request.method} ${path}`
+        : errorMessage;
 
     const body: ErrorResponseType = {
       statusCode,
       timestamp: new Date().toISOString(),
-      // originalUrl, а не url: роутер Express отрезает от url префикс /api
-      path: request.originalUrl,
+      path,
       message,
       ...(details && { details }),
     };

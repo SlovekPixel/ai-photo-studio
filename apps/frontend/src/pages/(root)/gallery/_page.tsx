@@ -568,7 +568,7 @@ export const GalleryPage = ({ userId }: { userId: string }) => {
           type="warning"
           showIcon
           title="Хранилище S3 не настроено"
-          description="Наборы видны, но фото не загрузить и не открыть. Задайте STORAGE_S3_BUCKET, STORAGE_S3_ACCESS_KEY_ID и STORAGE_S3_SECRET_ACCESS_KEY в .env и перезапустите бэкенд"
+          description="Наборы видны, но фото не загрузить и не открыть. Попросите администратора подключить бакет в разделе «Настройки»"
           style={{ marginBottom: 24 }}
         />
       )}

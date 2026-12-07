@@ -34,6 +34,7 @@ describe('HttpComfyCloudAdapter', () => {
     const fetchMock = routeFetch({
       'POST /api/prompt': async (request) => {
         expect(request.headers.get('X-API-Key')).toBe('cloud-key');
+        expect(request.redirect).toBe('error');
         expect(await request.json()).toEqual({
           prompt: WORKFLOW,
           extra_data: { api_key_comfy_org: 'cloud-key' },
@@ -45,6 +46,30 @@ describe('HttpComfyCloudAdapter', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(createAdapter().submit(WORKFLOW)).resolves.toBe('p-1');
+  });
+
+  it('Должен загружать одноимённые фото в разные файлы Comfy Cloud', async () => {
+    vi.stubGlobal(
+      'fetch',
+      routeFetch({
+        'POST /api/upload/image': async (request) => {
+          const form = await request.formData();
+          const image = form.get('image');
+          expect(image).toBeInstanceOf(File);
+          expect(form.get('overwrite')).toBe('false');
+          return json(200, { name: (image as File).name });
+        },
+      }),
+    );
+    const adapter = createAdapter();
+    const image = { fileName: 'IMG_01.png', mimeType: 'image/png' as const };
+
+    const names = await Promise.all([
+      adapter.uploadImage({ ...image, data: Buffer.from('first image') }),
+      adapter.uploadImage({ ...image, data: Buffer.from('second image') }),
+    ]);
+    expect(new Set(names).size).toBe(2);
+    expect(names).toEqual([expect.stringMatching(/\.png$/), expect.stringMatching(/\.png$/)]);
   });
 
   it.each([

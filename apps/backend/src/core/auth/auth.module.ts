@@ -1,10 +1,14 @@
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { AccountsModule } from '~/core/accounts/accounts.module';
+import { ADMIN_CREDENTIALS_PORT } from '~/core/auth/application/ports/admin-credentials.port';
 import { AUTH_PROVIDER_PORT } from '~/core/auth/application/ports/auth-provider.port';
 import { IP_FAILURES_STORE_PORT } from '~/core/auth/application/ports/ip-failures-store.port';
 import { SESSION_STORE_PORT } from '~/core/auth/application/ports/session-store.port';
 import { TOKEN_PORT } from '~/core/auth/application/ports/token.port';
+import { AdminPasswordService } from '~/core/auth/application/services/admin-password.service';
+import { SqliteAdminCredentialsAdapter } from '~/core/auth/infrastructure/adapters/sqlite-admin-credentials.adapter';
+import { DatabaseModule } from '~/core/database/database.module';
 import { AuthTokensService } from '~/core/auth/application/services/auth-tokens.service';
 import { IpBlockService } from '~/core/auth/application/services/ip-block.service';
 import { SessionService } from '~/core/auth/application/services/session.service';
@@ -26,6 +30,7 @@ import { RedisModule } from '~/core/redis/redis.module';
   imports: [
     ConfigModule,
     AccountsModule,
+    DatabaseModule,
     // сессии — в Redis
     RedisModule,
     // секреты и сроки JwtTokenAdapter передаёт сам: у access и refresh они разные
@@ -33,6 +38,8 @@ import { RedisModule } from '~/core/redis/redis.module';
   ],
   controllers: [AuthController],
   providers: [
+    { provide: ADMIN_CREDENTIALS_PORT, useClass: SqliteAdminCredentialsAdapter },
+    AdminPasswordService,
     SessionService,
     AuthTokensService,
     IpBlockService,
@@ -48,6 +55,7 @@ import { RedisModule } from '~/core/redis/redis.module';
     { provide: IP_FAILURES_STORE_PORT, useClass: InMemoryIpFailuresStoreAdapter },
   ],
   exports: [
+    AdminPasswordService,
     // нужны глобальным IpBlockGuard и AccessAuthGuard в AppModule
     AuthenticateUseCase,
     IpBlockService,

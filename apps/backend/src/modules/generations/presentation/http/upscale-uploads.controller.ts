@@ -1,4 +1,12 @@
-import { Controller, HttpStatus, Param, Post, UploadedFiles } from '@nestjs/common';
+import { StorageMutationInterceptor } from '~/core/storage/presentation/http/storage-mutation.interceptor';
+import {
+  Controller,
+  HttpStatus,
+  Param,
+  Post,
+  UploadedFiles,
+  UseInterceptors,
+} from '@nestjs/common';
 import { ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { ZodResponse } from 'nestjs-zod';
 import type { AuthUserType } from 'types/auth';
@@ -15,6 +23,7 @@ import { PhotosUploadResultDto } from '~/modules/gallery/presentation/http/dto/p
 import { toIncomingPhotos } from '~/modules/gallery/presentation/http/helpers/incoming-photos';
 
 @ApiTags('Generations')
+@UseInterceptors(StorageMutationInterceptor)
 @Controller('generations/seedvr2-upscale/uploads')
 export class UpscaleUploadsController {
   constructor(

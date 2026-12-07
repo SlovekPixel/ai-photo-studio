@@ -1,5 +1,5 @@
 // Снимок базы SQLite: VACUUM INTO даёт согласованную копию, не останавливая бэкенд (WAL — читатели ему не мешают).
-// Запускает ai-photo-studio-backup.timer раз в сутки от пользователя сервиса; хранятся последние BACKUP_KEEP снимков.
+// Запускается контейнером backup раз в сутки и при обновлении; хранит последние BACKUP_KEEP снимков.
 // В базе — пользователи, опись наборов и история генераций: без неё файлы в бакете S3 остаются без описи.
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -15,14 +15,14 @@ const keep = Number(process.env.BACKUP_KEEP ?? 14);
 if (!Number.isInteger(keep) || keep < 1)
   throw new Error(`BACKUP_KEEP: нужно целое ≥ 1, а не «${keep}»`);
 
-// таймер включается при установке, а база появляется с первым запуском бэкенда
+// База появляется с первым запуском бэкенда.
 if (!existsSync(databasePath)) {
   console.log(`Базы ещё нет (${databasePath}) — снимать нечего`);
   process.exit(0);
 }
 
-// 2026-11-03T04:05:06.789Z → 2026-11-03_04-05-06: имена сортируются по времени
-const stamp = new Date().toISOString().slice(0, 19).replace('T', '_').replaceAll(':', '-');
+// Миллисекунды различают плановый снимок и снимок при обновлении.
+const stamp = new Date().toISOString().slice(0, 23).replace('T', '_').replaceAll(':', '-');
 const target = join(backupDir, `${SNAPSHOT_PREFIX}${stamp}${SNAPSHOT_SUFFIX}`);
 
 mkdirSync(backupDir, { recursive: true, mode: 0o700 });

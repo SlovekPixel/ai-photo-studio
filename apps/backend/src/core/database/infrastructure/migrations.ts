@@ -360,6 +360,17 @@ const MIGRATIONS: readonly string[] = [
   UPDATE result_files AS f SET adaptive_source_folder = a.folder
   FROM adaptive_files a WHERE a.id = f.id;
   `,
+  `
+  CREATE TABLE admin_credentials (
+    login TEXT PRIMARY KEY NOT NULL,
+    password_hash TEXT NOT NULL,
+    revision TEXT NOT NULL
+  );
+  CREATE TABLE s3_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    encrypted TEXT NOT NULL
+  );
+  `,
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

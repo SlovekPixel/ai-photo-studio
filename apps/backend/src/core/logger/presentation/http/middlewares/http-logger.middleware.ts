@@ -3,6 +3,7 @@ import type { NextFunction, Request, Response } from 'express';
 import type { LogMetaType } from '~/core/logger/domain/types/log-meta.type';
 import { getLogComment } from '~/core/logger/presentation/http/helpers/request-log';
 import { getClientIp } from '~/shared/http/get-client-ip';
+import { getSafeRequestPath } from '~/shared/http/get-safe-request-path';
 
 /**
  * Журнал HTTP-запросов: ошибки и заметные действия — те, что обработчик подписал setLogComment
@@ -23,7 +24,7 @@ export class HttpLoggerMiddleware implements NestMiddleware {
       if (statusCode < 400 && !getLogComment(response)) return;
 
       const durationMs = Math.round(performance.now() - startedAt);
-      const path = request.originalUrl;
+      const path = getSafeRequestPath(request);
 
       const meta: LogMetaType = {
         method: request.method,

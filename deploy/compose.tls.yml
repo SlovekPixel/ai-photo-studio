@@ -1,0 +1,21 @@
+services:
+  web:
+    ports:
+      - '80:80'
+      - '443:443'
+
+  certbot:
+    image: certbot/certbot:v5.4.0
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        trap 'exit 0' TERM INT
+        while :; do
+          certbot renew --quiet --webroot -w /var/www/letsencrypt --deploy-hook 'touch /etc/letsencrypt/.studio-reload'
+          sleep 43200 & wait $$!
+        done
+    volumes:
+      - ${STUDIO_STATE_DIR}/acme:/var/www/letsencrypt
+      - ${STUDIO_STATE_DIR}/certs:/etc/letsencrypt
+    restart: unless-stopped

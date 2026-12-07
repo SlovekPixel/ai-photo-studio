@@ -2,6 +2,17 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { IntegrationsListType, IntegrationType } from 'types/settings';
 import type { CreatedInviteType } from 'types/users';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ScryptPasswordHasherAdapter } from '~/core/accounts/infrastructure/adapters/scrypt-password-hasher.adapter';
+import {
+  VALIDATED_CONFIG_PORT,
+  type IValidatedConfigPort,
+} from '~/core/config/application/ports/validated-config.port';
+import {
+  SECRET_CIPHER_PORT,
+  type ISecretCipherPort,
+} from '~/core/secrets/application/ports/secret-cipher.port';
+import { StorageActivityService } from '~/core/storage/application/services/storage-activity.service';
+import { ManagedS3StorageAdapter } from '~/core/storage/infrastructure/adapters/managed-s3-storage.adapter';
 import { SqliteDatabase } from '~/core/database/infrastructure/sqlite-database';
 import { type FakeS3Type, startFakeS3 } from '~/core/storage/specs/fake-s3-server';
 import { startFakeComfy } from '~/modules/generations/specs/fake-comfy-server';
@@ -79,6 +90,9 @@ describe('Settings API (e2e)', () => {
   it('Должен пускать в «Настройки» только администратора', async () => {
     const responses = await Promise.all([
       as('maria').get('/api/settings/integrations'),
+      as('maria').get('/api/settings/storage'),
+      as('maria').put('/api/settings/storage').send({}),
+      as('maria').put('/api/settings/password').send({}),
       as('maria').put('/api/settings/integrations/comfyui').send({ value: COMFY_KEY }),
       as('maria').delete('/api/settings/integrations/comfyui'),
     ]);
@@ -185,5 +199,126 @@ describe('Settings API (e2e)', () => {
     });
     // токен Яндекс Диска не тронут
     expect((await integrations())[1]).toMatchObject({ configured: true });
+  });
+
+  it('Применяет настройки S3 без рестарта только после проверки перенесённых фото', async () => {
+    const target = await startFakeS3();
+    try {
+      const storage = app.get(ManagedS3StorageAdapter);
+      const db = app.get(SqliteDatabase);
+      const set = await as('admin')
+        .post('/api/photo-sets')
+        .send({
+          section: 'product',
+          categoryId: '1f3a2685-4c07-4c1f-919f-84c3e03ac2e6',
+          wbFolder: null,
+          name: 'Для смены S3',
+        })
+        .expect(201);
+      const png = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR42mNgAAIAAAUAAen63NgAAAAASUVORK5CYII=',
+        'base64',
+      );
+      await as('admin')
+        .post(`/api/photo-sets/${set.body.id}/photos`)
+        .attach('files', png, 'a.png')
+        .expect(201);
+      const row = db.prepare('SELECT storage_key FROM photos WHERE set_id = ?').get(set.body.id)!;
+      const key = String(row.storage_key);
+      const config = {
+        endpoint: target.url,
+        region: target.env.STORAGE_S3_REGION,
+        bucket: target.env.STORAGE_S3_BUCKET,
+        accessKeyId: target.env.STORAGE_S3_ACCESS_KEY_ID,
+        secretAccessKey: 'runtime-secret',
+      };
+      await as('admin').put('/api/settings/storage').send(config).expect(409);
+      expect(db.prepare('SELECT encrypted FROM s3_settings').get()).toBeUndefined();
+      expect((await as('admin').get('/api/settings/storage')).body.endpoint).toBe(s3.url);
+
+      target.objects.set(key, s3.objects.get(key)!);
+      await as('admin')
+        .put('/api/settings/storage')
+        .send({ ...config, accessKeyId: 'wrong' })
+        .expect(502);
+      expect((await storage.describe()).endpoint).toBe(s3.url);
+      const changed = await as('admin').put('/api/settings/storage').send(config).expect(200);
+      expect(changed.body).toEqual({
+        endpoint: target.url,
+        bucket: config.bucket,
+        region: config.region,
+        configured: true,
+      });
+      const stored = String(db.prepare('SELECT encrypted FROM s3_settings').get()?.encrypted);
+      expect(stored).toMatch(/^v1:/);
+      expect(stored).not.toContain(config.secretAccessKey);
+      expect([...target.objects.keys()]).toEqual([key]);
+      await storage.put('new/photo.png', png, 'image/png');
+      expect(target.objects.get('new/photo.png')?.body).toEqual(png);
+      expect(s3.objects.has('new/photo.png')).toBe(false);
+
+      const restarted = new ManagedS3StorageAdapter(
+        app.get<IValidatedConfigPort>(VALIDATED_CONFIG_PORT),
+        app.get<ISecretCipherPort>(SECRET_CIPHER_PORT),
+        db,
+        app.get(StorageActivityService),
+      );
+      try {
+        expect(await restarted.describe()).toEqual(changed.body);
+      } finally {
+        restarted.onModuleDestroy();
+      }
+    } finally {
+      await target.close();
+    }
+  });
+
+  it('Сохраняет только хэш пароля и завершает все сессии администратора', async () => {
+    const another = await createClient(app).post('/api/auth/login').send(ADMIN).expect(200);
+    const newPassword = 'BrandNewPassword1!';
+    const update = (currentPassword: string, password: string, confirmPassword = password) =>
+      as('admin').put('/api/settings/password').send({
+        currentPassword,
+        newPassword: password,
+        confirmPassword,
+      });
+
+    await update(ADMIN.password, 'short1').expect(400);
+    await update(ADMIN.password, 'NoDigitsInThisPassword').expect(400);
+    await update(ADMIN.password, 'BrandNewПароль1!').expect(400);
+    await update(ADMIN.password, 'BrandNewPassword1! ').expect(400);
+    await update(ADMIN.password, 'BrandNewPassword1!\n').expect(400);
+    await update(ADMIN.password, newPassword, 'DifferentPassword2').expect(400);
+    await update('wrong-password', newPassword).expect(400);
+    await update(ADMIN.password, newPassword).expect(204);
+
+    const row = app
+      .get(SqliteDatabase)
+      .prepare('SELECT password_hash FROM admin_credentials WHERE login = ?')
+      .get(ADMIN.login)!;
+    expect(String(row.password_hash)).toMatch(/^scrypt\$/);
+    expect(String(row.password_hash)).not.toContain(newPassword);
+    expect(
+      await new ScryptPasswordHasherAdapter().verify(newPassword, String(row.password_hash)),
+    ).toBe(true);
+    await as('admin').get('/api/auth/me').expect(401);
+    await createClient(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${another.body.accessToken}`)
+      .expect(401);
+    await createClient(app)
+      .post('/api/auth/refresh')
+      .set('Cookie', another.headers['set-cookie'])
+      .expect(401);
+    await as('maria').get('/api/auth/me').expect(200);
+    await createClient(app).post('/api/auth/login').send(ADMIN).expect(401);
+    const login = await createClient(app)
+      .post('/api/auth/login')
+      .send({ ...ADMIN, password: newPassword })
+      .expect(200);
+    await createClient(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${login.body.accessToken}`)
+      .expect(200);
   });
 });

@@ -1,3 +1,4 @@
+import { StorageMutationInterceptor } from '~/core/storage/presentation/http/storage-mutation.interceptor';
 import {
   Body,
   Controller,
@@ -13,6 +14,7 @@ import {
   Res,
   Sse,
   StreamableFile,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { GENERATION_WORKFLOW_TITLES } from 'constants/generations';
@@ -63,6 +65,7 @@ const EVENTS_HEARTBEAT_MS = 15_000;
  * с другим промптом. Смотрят все вошедшие — останавливают, удаляют и перезапускают автор и администратор.
  */
 @ApiTags('Generations')
+@UseInterceptors(StorageMutationInterceptor)
 @Controller('generations/jobs')
 export class GenerationJobsController implements IGenerationJobsControllerPort {
   constructor(

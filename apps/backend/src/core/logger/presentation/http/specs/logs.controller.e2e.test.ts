@@ -124,6 +124,22 @@ describe('Logs API (e2e)', () => {
     expect(items.every(({ comment }) => comment === 'Вход: admin')).toBe(true);
   });
 
+  it('Должен исключать параметры URL из ответа об ошибке и журнала', async () => {
+    const client = createClient(app);
+    const response = await client.get('/api/missing?ticket=test-value').expect(404);
+    const { items } = (await getLogs({ ip: client.ip })).body;
+
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body).toMatchObject({
+      path: '/api/missing',
+      message: 'Cannot GET /api/missing',
+    });
+    expect(items).toContainEqual(
+      expect.objectContaining({ path: '/api/missing', comment: 'Cannot GET /api/missing' }),
+    );
+    expect(JSON.stringify(items)).not.toContain('test-value');
+  });
+
   it('Должен фильтровать по периоду «с» и «до»', async () => {
     const future = new Date(Date.now() + HOUR).toISOString();
     const past = new Date(Date.now() - HOUR).toISOString();

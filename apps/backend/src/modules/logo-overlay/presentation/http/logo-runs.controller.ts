@@ -1,3 +1,4 @@
+import { StorageMutationInterceptor } from '~/core/storage/presentation/http/storage-mutation.interceptor';
 import {
   BadRequestException,
   Body,
@@ -12,6 +13,7 @@ import {
   Res,
   StreamableFile,
   UploadedFiles,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
@@ -80,6 +82,7 @@ import { toDownloadResponse, toFileResponse } from '~/shared/http/file-response'
  * чужого запуска для пользователя нет (404).
  */
 @ApiTags('Logo overlay')
+@UseInterceptors(StorageMutationInterceptor)
 @Controller('logo-runs')
 export class LogoRunsController implements ILogoRunsControllerPort {
   constructor(

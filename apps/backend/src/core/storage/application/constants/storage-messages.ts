@@ -1,14 +1,10 @@
 export const STORAGE_MESSAGES = {
   notConfigured: 'Хранилище S3 не настроено',
-  notConfiguredDetails:
-    'Задайте STORAGE_S3_BUCKET, STORAGE_S3_ACCESS_KEY_ID и STORAGE_S3_SECRET_ACCESS_KEY в .env ' +
-    'и перезапустите бэкенд. Бакет и S3-ключи сервисного пользователя создаются в панели Selectel',
+  notConfiguredDetails: 'Попросите администратора подключить бакет в разделе «Настройки»',
   accessDenied: 'S3 не принял ключи доступа',
-  accessDeniedDetails:
-    'Проверьте STORAGE_S3_ACCESS_KEY_ID, STORAGE_S3_SECRET_ACCESS_KEY и роль сервисного пользователя в проекте с бакетом',
+  accessDeniedDetails: 'Проверьте ключи доступа S3 и разрешения на бакет',
   bucketNotFound: 'Бакет S3 не найден',
-  bucketNotFoundDetails:
-    'Проверьте STORAGE_S3_BUCKET и пул в STORAGE_S3_ENDPOINT и STORAGE_S3_REGION',
+  bucketNotFoundDetails: 'Проверьте имя бакета, адрес S3 API и регион',
   unavailable: 'Хранилище S3 недоступно',
   invalidKey: 'Недопустимый путь в хранилище',
   writeFailed: 'Не удалось сохранить файл в хранилище',

@@ -1,5 +1,6 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
+import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import {
   VALIDATED_CONFIG_PORT,
@@ -26,6 +27,10 @@ export const configureApp = (app: NestExpressApplication) => {
   app.use(helmet());
 
   app.setGlobalPrefix(API_PREFIX);
+  app.use(`/${API_PREFIX}`, (_request: Request, response: Response, next: NextFunction) => {
+    response.setHeader('Cache-Control', 'no-store');
+    next();
+  });
   app.use(cookieParser());
   app.useBodyParser('json', { limit: JSON_BODY_LIMIT });
 };

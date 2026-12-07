@@ -39,3 +39,64 @@ export const saveIntegrationKeySchema = z.object({
       description: 'Проверяется в самом сервисе: не принят — не сохраняется, прежний остаётся',
     }),
 });
+
+export const ADMIN_PASSWORD_HINT =
+  'От 15 до 128 символов без пробелов. Разрешены латинские буквы, цифры и спецсимволы. Нужны хотя бы одна буква и одна цифра.';
+
+const newAdminPasswordSchema = z
+  .string()
+  .min(15, ADMIN_PASSWORD_HINT)
+  .max(128, ADMIN_PASSWORD_HINT)
+  // Печатные ASCII-символы без пробела и управляющих символов.
+  .refine((value) => !/[^!-~]/.test(value), {
+    message: 'Используйте только латинские буквы, цифры и спецсимволы без пробелов',
+  })
+  .regex(/[A-Za-z]/, ADMIN_PASSWORD_HINT)
+  .regex(/[0-9]/, ADMIN_PASSWORD_HINT);
+
+export const changeAdminPasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Введите текущий пароль').max(128),
+    newPassword: newAdminPasswordSchema,
+    confirmPassword: z.string().min(1, 'Повторите новый пароль').max(128),
+  })
+  .refine(({ newPassword, confirmPassword }) => newPassword === confirmPassword, {
+    message: 'Пароли не совпадают',
+    path: ['confirmPassword'],
+  });
+
+const s3EndpointSchema = z
+  .string()
+  .trim()
+  .max(2048)
+  .pipe(
+    z
+      .url({ protocol: /^https?$/ })
+      .refine((value) => {
+        const url = new URL(value);
+        return !url.username && !url.password && !url.search && !url.hash;
+      }, 'Укажите URL S3 API без логина, пароля и параметров')
+      .transform((value) => new URL(value).href.replace(/\/+$/, '')),
+  );
+
+export const saveS3SettingsSchema = z.object({
+  endpoint: s3EndpointSchema,
+  region: z
+    .string()
+    .trim()
+    .min(1, 'Введите регион')
+    .max(64)
+    .regex(/^[A-Za-z0-9-]+$/, 'Некорректный регион'),
+  bucket: z
+    .string()
+    .trim()
+    .min(1, 'Введите имя бакета')
+    .max(255)
+    .regex(/^[A-Za-z0-9._-]+$/, 'Введите имя бакета без пути'),
+  accessKeyId: z.string().trim().min(1, 'Введите Access Key ID').max(256),
+  secretAccessKey: z.string().trim().min(1, 'Введите Secret Access Key').max(2048),
+});
+
+export const s3SettingsSchema = saveS3SettingsSchema
+  .pick({ endpoint: true, region: true, bucket: true })
+  .extend({ configured: z.boolean() });

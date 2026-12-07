@@ -2,6 +2,7 @@ import { text } from 'node:stream/consumers';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { ConfigSchemaType } from '~/core/config/domain/schemas/config.schema';
 import type { IFileStoragePort } from '~/core/storage/application/ports/file-storage.port';
+import { readS3Environment } from '~/core/storage/application/services/read-s3-environment';
 import { S3FileStorageAdapter } from '~/core/storage/infrastructure/adapters/s3-file-storage.adapter';
 import { type FakeS3Type, startFakeS3 } from '~/core/storage/specs/fake-s3-server';
 import { createConfigStub } from '~/shared/test-utils/create-config-stub';
@@ -12,7 +13,9 @@ describe('S3FileStorageAdapter', () => {
 
   // через порт: тест проверяет контракт, на который опирается галерея
   const createStorage = (overrides: Partial<ConfigSchemaType> = {}): IFileStoragePort => {
-    const adapter = new S3FileStorageAdapter(createConfigStub({ ...fake.env, ...overrides }));
+    const adapter = new S3FileStorageAdapter(
+      readS3Environment(createConfigStub({ ...fake.env, ...overrides })),
+    );
     adapters.push(adapter);
 
     return adapter;

@@ -341,6 +341,7 @@ describe('Gallery API (e2e)', () => {
     expect(file.status).toBe(200);
     expect(file.headers['content-type']).toBe('image/png');
     expect(file.headers['cache-control']).toBe('private, max-age=86400, immutable');
+    expect(file.headers.vary?.split(/,\s*/)).toContain('Authorization');
     expect(file.body).toEqual(PNG);
 
     for (const who of ['ivan', 'maria'] as const) {

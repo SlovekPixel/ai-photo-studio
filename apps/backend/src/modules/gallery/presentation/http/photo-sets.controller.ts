@@ -1,3 +1,4 @@
+import { StorageMutationInterceptor } from '~/core/storage/presentation/http/storage-mutation.interceptor';
 import {
   Body,
   Controller,
@@ -12,6 +13,7 @@ import {
   Res,
   StreamableFile,
   UploadedFiles,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
@@ -86,6 +88,7 @@ import { toDownloadResponse, toFileResponse } from '~/shared/http/file-response'
  * догружают, переименовывают и удаляют — автор набора и администратор.
  */
 @ApiTags('Gallery')
+@UseInterceptors(StorageMutationInterceptor)
 @Controller('photo-sets')
 export class PhotoSetsController implements IPhotoSetsControllerPort {
   constructor(

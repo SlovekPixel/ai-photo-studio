@@ -40,7 +40,9 @@ export class LoginUseCase {
     const { user } = check;
 
     await this.ipBlock.reset(client.ip);
-    const session = await this.sessionService.create(user);
+    const session = check.adminPasswordRevision
+      ? await this.sessionService.create(user, check.adminPasswordRevision)
+      : await this.sessionService.create(user);
 
     // Пока считался хэш пароля, администратор мог заблокировать или удалить пользователя:
     // его отзыв сессий прошёл раньше, чем появилась эта. Перепроверяем уже после создания.

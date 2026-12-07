@@ -24,6 +24,7 @@ export const toFileResponse = (response: Response, { file, content }: StoredFile
   response.once('close', () => content.destroy());
   // только для успешного ответа: ошибку браузер кэшировать не должен
   response.setHeader('Cache-Control', FILE_CACHE_CONTROL);
+  response.vary('Authorization');
 
   return new StreamableFile(content, {
     type: file.mimeType,

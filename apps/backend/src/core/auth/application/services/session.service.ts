@@ -1,3 +1,4 @@
+import { AdminPasswordService } from '~/core/auth/application/services/admin-password.service';
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { AuthUserType } from 'types/auth';
@@ -35,6 +36,7 @@ export class SessionService {
     private readonly store: ISessionStorePort,
     @Inject(VALIDATED_CONFIG_PORT)
     config: IValidatedConfigPort,
+    private readonly admin: AdminPasswordService,
   ) {
     this.timeouts = {
       idleTimeoutMs: config.get('SESSION_IDLE_TIMEOUT'),
@@ -43,11 +45,12 @@ export class SessionService {
     this.maxSessionsPerUser = config.get('SESSION_MAX_PER_USER');
   }
 
-  async create(user: AuthUserType): Promise<SessionType> {
+  async create(user: AuthUserType, adminPasswordRevision?: string): Promise<SessionType> {
     const now = Date.now();
     const session: SessionType = {
       id: randomUUID(),
       user,
+      ...(adminPasswordRevision ? { adminPasswordRevision } : {}),
       refreshTokenId: randomUUID(),
       createdAt: now,
       lastActivityAt: now,
@@ -121,7 +124,11 @@ export class SessionService {
     const session = await this.store.findById(id);
     if (!session) return null;
 
-    if (isSessionExpired(session, now, this.timeouts)) {
+    if (
+      isSessionExpired(session, now, this.timeouts) ||
+      (session.user.isAdmin &&
+        !this.admin.isCurrent(session.user.login, session.adminPasswordRevision))
+    ) {
       await this.store.delete(id);
       return null;
     }

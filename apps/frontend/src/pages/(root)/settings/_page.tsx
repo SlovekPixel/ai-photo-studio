@@ -5,6 +5,8 @@ import type { IntegrationType } from 'types/settings';
 import { YANDEX_DISK_STATUS_CACHE_KEY } from '~/hooks/useYandexDiskStatus';
 import { GENERATIONS_STATUS_CACHE_KEY } from '../generations/_hooks/useGenerationsStatus';
 import { deleteIntegrationKey, getIntegrations, saveIntegrationKey } from './_api';
+import { AdminPasswordCard } from './_components/AdminPasswordCard';
+import { S3SettingsCard } from './_components/S3SettingsCard';
 import { IntegrationKeyCard } from './_components/IntegrationKeyCard';
 
 /** Ключ сменился — генерация и кнопка выгрузки на этой вкладке перепроверят готовность. */
@@ -44,22 +46,26 @@ export const SettingsPage = () => {
   return (
     <>
       <Typography.Title level={2}>Настройки</Typography.Title>
-      {data ? (
-        <Flex vertical gap="large">
-          {data.items.map((integration) => (
-            <IntegrationKeyCard
-              key={integration.name}
-              integration={integration}
-              onSave={(value) => handleSave(integration.name, value)}
-              onDelete={() => handleDelete(integration.name)}
-            />
-          ))}
-        </Flex>
-      ) : (
-        <Flex justify="center">
-          <Spin />
-        </Flex>
-      )}
+      <Flex vertical gap="large">
+        <AdminPasswordCard />
+        <S3SettingsCard />
+        {data ? (
+          <Flex vertical gap="large">
+            {data.items.map((integration) => (
+              <IntegrationKeyCard
+                key={integration.name}
+                integration={integration}
+                onSave={(value) => handleSave(integration.name, value)}
+                onDelete={() => handleDelete(integration.name)}
+              />
+            ))}
+          </Flex>
+        ) : (
+          <Flex justify="center">
+            <Spin />
+          </Flex>
+        )}
+      </Flex>
     </>
   );
 };

@@ -9,10 +9,10 @@ export const MIN_PRODUCTION_ADMIN_PASSWORD_LENGTH = 12;
 const LOOPBACK_HOSTNAMES: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 /** https или адрес этой же машины: ключи и файлы не идут открытым текстом по сети. */
-const isSafeTransport = (url: string): boolean => {
+export const isSafeTransport = (url: string): boolean => {
   const { protocol, hostname } = new URL(url);
 
-  return protocol === 'https:' || LOOPBACK_HOSTNAMES.has(hostname);
+  return protocol === 'https:' || (protocol === 'http:' && LOOPBACK_HOSTNAMES.has(hostname));
 };
 
 /**

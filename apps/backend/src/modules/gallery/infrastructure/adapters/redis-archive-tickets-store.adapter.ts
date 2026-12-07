@@ -5,7 +5,7 @@ import type { IArchiveTicketsStorePort } from '~/modules/gallery/application/por
 import type { ArchiveTicketType } from '~/modules/gallery/domain/types/archive-ticket.type';
 import { hashSecret } from '~/shared/utils/hash-secret';
 
-// ссылка с пропуском попадает в журнал nginx и историю загрузок — в Redis лежит только хэш
+// В Redis храним хэш пропуска, чтобы запись нельзя было использовать для скачивания.
 const ticketKey = (ticket: string) => `archive-ticket:${hashSecret(ticket)}`;
 
 const runTicketSchema = z.object({

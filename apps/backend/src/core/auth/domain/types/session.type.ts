@@ -4,6 +4,8 @@ import type { AuthUserType } from 'types/auth';
 export interface SessionType {
   id: string;
   user: AuthUserType;
+  /** У администратора меняется со сменой пароля. */
+  adminPasswordRevision?: string;
   /** jti действующего refresh-токена. Каждый refresh выдаёт новый, старый перестаёт работать. */
   refreshTokenId: string;
   /** jti предыдущего refresh-токена: ещё недолго принимается после ротации (параллельные вкладки). */

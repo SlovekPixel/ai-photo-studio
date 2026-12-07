@@ -8,6 +8,9 @@ import * as settingsApi from '../_api';
 
 vi.mock('../_api', () => ({
   getIntegrations: vi.fn(),
+  getS3Settings: vi.fn(),
+  saveS3Settings: vi.fn(),
+  changeAdminPassword: vi.fn(),
   saveIntegrationKey: vi.fn(),
   deleteIntegrationKey: vi.fn(),
 }));
@@ -51,10 +54,67 @@ const renderSettings = async () => {
 describe('Настройки', () => {
   beforeEach(() => {
     localStorage.clear();
+    vi.mocked(settingsApi.getS3Settings).mockReset().mockResolvedValue({
+      configured: false,
+      endpoint: 'https://s3.example.com',
+      region: 'eu-west-1',
+      bucket: '',
+    });
+    vi.mocked(settingsApi.saveS3Settings).mockReset();
+    vi.mocked(settingsApi.changeAdminPassword).mockReset();
     vi.mocked(settingsApi.getIntegrations).mockReset().mockResolvedValue(NOTHING_SET);
     vi.mocked(settingsApi.saveIntegrationKey).mockReset();
     vi.mocked(settingsApi.deleteIntegrationKey).mockReset();
     useAuthStore.getState().setSession(createSession());
+  });
+
+  it('Проверяет подтверждение нового пароля и завершает сессию после смены', async () => {
+    vi.mocked(settingsApi.changeAdminPassword).mockResolvedValue(undefined);
+    const { user } = await renderSettings();
+    const password = within(screen.getByRole('region', { name: 'Пароль администратора' }));
+    await user.type(password.getByLabelText('Текущий пароль'), 'old-password');
+    await user.type(password.getByLabelText('Новый пароль', { exact: true }), 'BrandNewPassword1');
+    await user.type(password.getByLabelText('Повторите новый пароль'), 'DifferentPassword2');
+    await user.click(password.getByRole('button', { name: 'Сменить пароль' }));
+    expect(await password.findByText('Пароли не совпадают')).toBeInTheDocument();
+    expect(settingsApi.changeAdminPassword).not.toHaveBeenCalled();
+    await user.clear(password.getByLabelText('Повторите новый пароль'));
+    await user.type(password.getByLabelText('Повторите новый пароль'), 'BrandNewPassword1');
+    await user.click(password.getByRole('button', { name: 'Сменить пароль' }));
+    await waitFor(() => expect(useAuthStore.getState().status).toBe('anonymous'));
+    expect(settingsApi.changeAdminPassword).toHaveBeenCalledWith({
+      currentPassword: 'old-password',
+      newPassword: 'BrandNewPassword1',
+      confirmPassword: 'BrandNewPassword1',
+    });
+  });
+
+  it('Подключает S3 из настроек и очищает поля ключей', async () => {
+    const remote = {
+      endpoint: 'https://objects.example.com',
+      region: 'eu-west-1',
+      bucket: 'photos',
+    };
+    vi.mocked(settingsApi.saveS3Settings).mockResolvedValue({ ...remote, configured: true });
+    const { user } = await renderSettings();
+    const storage = within(screen.getByRole('region', { name: 'Хранилище S3' }));
+    const endpoint = await storage.findByLabelText('URL S3 API');
+    await user.clear(endpoint);
+    await user.type(endpoint, remote.endpoint);
+    await user.type(storage.getByLabelText('Имя бакета'), remote.bucket);
+    await user.type(storage.getByLabelText('Access Key ID'), 'access-id');
+    await user.type(storage.getByLabelText('Secret Access Key'), 'super-secret');
+    await user.click(storage.getByRole('button', { name: 'Проверить и сохранить' }));
+    expect(await storage.findByText('Хранилище S3 подключено')).toBeInTheDocument();
+    expect(settingsApi.saveS3Settings).toHaveBeenCalledWith({
+      ...remote,
+      accessKeyId: 'access-id',
+      secretAccessKey: 'super-secret',
+    });
+    await user.click(storage.getByRole('button', { name: 'Отредактировать' }));
+    expect(storage.getByLabelText('URL S3 API')).toHaveValue(remote.endpoint);
+    expect(storage.getByLabelText('Secret Access Key')).toHaveValue('');
+    expect(storage.getByLabelText('Access Key ID')).toHaveValue('');
   });
 
   it('Должен быть пунктом бургер-меню администратора', async () => {

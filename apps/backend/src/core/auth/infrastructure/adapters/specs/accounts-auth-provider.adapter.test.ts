@@ -3,6 +3,8 @@ import { mock, mockReset } from 'vitest-mock-extended';
 import type { IAccountsRepositoryPort } from '~/core/accounts/application/ports/accounts-repository.port';
 import type { AccountType } from '~/core/accounts/domain/types/account.type';
 import { ScryptPasswordHasherAdapter } from '~/core/accounts/infrastructure/adapters/scrypt-password-hasher.adapter';
+import { AdminPasswordService } from '~/core/auth/application/services/admin-password.service';
+import type { IAdminCredentialsPort } from '~/core/auth/application/ports/admin-credentials.port';
 import { AccountsAuthProviderAdapter } from '~/core/auth/infrastructure/adapters/accounts-auth-provider.adapter';
 import { createConfigStub } from '~/shared/test-utils/create-config-stub';
 import { createLegacyPasswordHash } from '~/shared/test-utils/create-legacy-password-hash';
@@ -11,7 +13,11 @@ const hasher = new ScryptPasswordHasherAdapter();
 
 describe('AccountsAuthProviderAdapter', () => {
   const accounts = mock<IAccountsRepositoryPort>();
-  const adapter = new AccountsAuthProviderAdapter(createConfigStub(), accounts, hasher);
+  const adapter = new AccountsAuthProviderAdapter(
+    new AdminPasswordService(createConfigStub(), hasher, mock<IAdminCredentialsPort>()),
+    accounts,
+    hasher,
+  );
   let maria: AccountType;
 
   beforeAll(async () => {
@@ -52,7 +58,11 @@ describe('AccountsAuthProviderAdapter', () => {
 
     it('Должен брать учётку администратора из конфига', async () => {
       const custom = new AccountsAuthProviderAdapter(
-        createConfigStub({ ADMIN_LOGIN: 'owner', ADMIN_PASSWORD: 's3cret' }),
+        new AdminPasswordService(
+          createConfigStub({ ADMIN_LOGIN: 'owner', ADMIN_PASSWORD: 's3cret' }),
+          hasher,
+          mock<IAdminCredentialsPort>(),
+        ),
         accounts,
         hasher,
       );

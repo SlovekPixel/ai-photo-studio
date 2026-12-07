@@ -1,4 +1,14 @@
-import { Body, Controller, Get, HttpStatus, Post, Res, UploadedFiles } from '@nestjs/common';
+import { StorageMutationInterceptor } from '~/core/storage/presentation/http/storage-mutation.interceptor';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpStatus,
+  Post,
+  Res,
+  UploadedFiles,
+  UseInterceptors,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { GENERATION_WORKFLOW_TITLES } from 'constants/generations';
 import type { Response } from 'express';
@@ -44,6 +54,7 @@ const logStart = (response: Response, job: GenerationJobType): GenerationJobType
  * Генерация встаёт в очередь: выполняются по одной, у пользователя — одна за раз.
  */
 @ApiTags('Generations')
+@UseInterceptors(StorageMutationInterceptor)
 @Controller('generations')
 export class GenerationsController implements IGenerationsControllerPort {
   constructor(

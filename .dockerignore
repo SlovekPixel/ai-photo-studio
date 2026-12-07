@@ -1,0 +1,13 @@
+.git
+.agents
+.codex
+.aws
+**/node_modules
+**/dist
+**/coverage
+**/.turbo
+**/.swc
+**/.env*
+**/*.sqlite*
+**/*.log
+.deploy

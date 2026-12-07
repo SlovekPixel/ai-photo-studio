@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
+import { buffer } from 'node:stream/consumers';
 import {
   CopyObjectCommand,
   DeleteObjectCommand,
@@ -8,11 +10,8 @@ import {
   S3Client,
   S3ServiceException,
 } from '@aws-sdk/client-s3';
-import { HttpStatus, Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
-import {
-  VALIDATED_CONFIG_PORT,
-  type IValidatedConfigPort,
-} from '~/core/config/application/ports/validated-config.port';
+import { ConflictException, HttpStatus, type OnModuleDestroy } from '@nestjs/common';
+import type { SaveS3SettingsType } from 'types/settings';
 import { STORAGE_MESSAGES } from '~/core/storage/application/constants/storage-messages';
 import { createStorageNotConfiguredError } from '~/core/storage/application/errors/storage-errors';
 import type { IFileStoragePort } from '~/core/storage/application/ports/file-storage.port';
@@ -78,27 +77,19 @@ const toStorageError = (
 };
 
 /**
- * Бакет S3 Selectel. Path-style (s3.<пул>.storage.selcloud.ru/<бакет>) работает для любого бакета,
- * виртуальные хосты Selectel включает отдельно. Без бакета и ключей клиент не создаётся.
+ * Клиент одного S3-совместимого бакета. Использует path-style URL.
  */
-@Injectable()
 export class S3FileStorageAdapter implements IFileStoragePort, OnModuleDestroy {
   private readonly bucket: string;
   private readonly client: S3Client | null;
 
-  constructor(
-    @Inject(VALIDATED_CONFIG_PORT)
-    config: IValidatedConfigPort,
-  ) {
-    this.bucket = config.get('STORAGE_S3_BUCKET');
-    const accessKeyId = config.get('STORAGE_S3_ACCESS_KEY_ID');
-    const secretAccessKey = config.get('STORAGE_S3_SECRET_ACCESS_KEY');
-
+  constructor({ endpoint, region, bucket, accessKeyId, secretAccessKey }: SaveS3SettingsType) {
+    this.bucket = bucket;
     this.client =
       this.bucket && accessKeyId && secretAccessKey
         ? new S3Client({
-            endpoint: config.get('STORAGE_S3_ENDPOINT'),
-            region: config.get('STORAGE_S3_REGION'),
+            endpoint,
+            region,
             credentials: { accessKeyId, secretAccessKey },
             forcePathStyle: true,
             // SDK с версии 3.729 сам добавляет CRC32 к каждому запросу и ждёт его в ответах.
@@ -117,7 +108,12 @@ export class S3FileStorageAdapter implements IFileStoragePort, OnModuleDestroy {
     return this.client !== null;
   }
 
-  async put(key: string, data: Buffer, contentType: string): Promise<void> {
+  async put(
+    key: string,
+    data: Buffer,
+    contentType: string,
+    abortSignal?: AbortSignal,
+  ): Promise<void> {
     const objectKey = this.checkKey(key);
 
     await this.call(
@@ -130,19 +126,20 @@ export class S3FileStorageAdapter implements IFileStoragePort, OnModuleDestroy {
             ContentType: contentType,
             ContentLength: data.length,
           }),
+          { abortSignal },
         ),
       STORAGE_MESSAGES.writeFailed,
       key,
     );
   }
 
-  async read(key: string): Promise<Readable | null> {
+  async read(key: string, abortSignal?: AbortSignal): Promise<Readable | null> {
     const client = this.requireClient();
     const command = new GetObjectCommand({ Bucket: this.bucket, Key: this.checkKey(key) });
     let body: unknown;
 
     try {
-      ({ Body: body } = await client.send(command));
+      ({ Body: body } = await client.send(command, { abortSignal }));
     } catch (error) {
       if (error instanceof S3ServiceException && error.name === 'NoSuchKey') return null;
 
@@ -207,6 +204,57 @@ export class S3FileStorageAdapter implements IFileStoragePort, OnModuleDestroy {
     } while (continuationToken);
 
     await this.deleteMany(keys);
+  }
+
+  /** Проверяет доступ и ищет в новом бакете все объекты из описи приложения. */
+  async verify(expected: Map<string, number>): Promise<void> {
+    const signal = AbortSignal.timeout(40_000);
+    let continuationToken: string | undefined;
+    do {
+      const page = await this.call(
+        (client) =>
+          client.send(
+            new ListObjectsV2Command({
+              Bucket: this.bucket,
+              ContinuationToken: continuationToken,
+              MaxKeys: expected.size ? 1000 : 1,
+            }),
+            { abortSignal: signal },
+          ),
+        STORAGE_MESSAGES.readFailed,
+        this.bucket,
+      );
+      for (const { Key, Size } of page.Contents ?? [])
+        if (Key && expected.get(Key) === Size) expected.delete(Key);
+      continuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (expected.size > 0 && continuationToken);
+
+    if (expected.size > 0)
+      throw new ConflictException(
+        `В новом бакете отсутствуют файлы или не совпадают их размеры. Проверьте перенос объектов: ${expected.size}`,
+      );
+
+    const key = `.ai-photo-studio/check/${randomUUID()}`;
+    const content = Buffer.from('ai-photo-studio');
+    const cleanup = () =>
+      this.call(
+        (client) =>
+          client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }), {
+            abortSignal: AbortSignal.timeout(5_000),
+          }),
+        STORAGE_MESSAGES.deleteFailed,
+        key,
+      );
+    try {
+      await this.put(key, content, 'application/octet-stream', signal);
+      const stored = await this.read(key, signal);
+      if (!stored || !(await buffer(stored)).equals(content))
+        throw new ErrorWithDetails({ message: 'Не удалось прочитать проверочный объект из S3' });
+    } catch (error) {
+      await cleanup().catch(() => undefined);
+      throw error;
+    }
+    await cleanup();
   }
 
   onModuleDestroy(): void {

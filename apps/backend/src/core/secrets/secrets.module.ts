@@ -20,6 +20,6 @@ import { SqliteSecretsRepositoryAdapter } from '~/core/secrets/infrastructure/ad
     { provide: SECRETS_REPOSITORY_PORT, useClass: SqliteSecretsRepositoryAdapter },
     { provide: SECRET_CIPHER_PORT, useClass: AesGcmSecretCipherAdapter },
   ],
-  exports: [INTEGRATION_SECRETS_PORT],
+  exports: [INTEGRATION_SECRETS_PORT, SECRET_CIPHER_PORT],
 })
 export class SecretsModule {}

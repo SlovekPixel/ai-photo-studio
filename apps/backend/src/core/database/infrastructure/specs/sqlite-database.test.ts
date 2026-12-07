@@ -31,6 +31,7 @@ describe('SqliteDatabase', () => {
     expect(
       database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all(),
     ).toEqual([
+      { name: 'admin_credentials' },
       { name: 'disk_uploads' },
       { name: 'gallery_categories' },
       { name: 'generation_job_items' },
@@ -43,6 +44,7 @@ describe('SqliteDatabase', () => {
       { name: 'photos' },
       { name: 'result_files' },
       { name: 'result_runs' },
+      { name: 's3_settings' },
       { name: 'sqlite_sequence' },
       { name: 'users' },
     ]);

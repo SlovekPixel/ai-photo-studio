@@ -3,7 +3,7 @@ import type { CredentialsCheckType } from '~/core/auth/domain/types/credentials-
 
 export const AUTH_PROVIDER_PORT = Symbol('IAuthProviderPort');
 
-/** Источник пользователей. Сейчас — администратор из env и учётные записи из БД. */
+/** Источник учётных записей администратора и пользователей. */
 export interface IAuthProviderPort {
   checkCredentials(credentials: LoginType): Promise<CredentialsCheckType>;
   /** Запоминает время успешного входа. */

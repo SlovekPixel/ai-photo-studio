@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mock } from 'vitest-mock-extended';
+import type { AdminPasswordService } from '~/core/auth/application/services/admin-password.service';
+
+const activeAdmin = mock<AdminPasswordService>({ isCurrent: () => true });
 import {
   REFRESH_REUSE_GRACE_MS,
   SessionService,
@@ -37,6 +41,7 @@ describe('SessionService', () => {
     service = new SessionService(
       store,
       createConfigStub({ SESSION_IDLE_TIMEOUT: IDLE_TIMEOUT, SESSION_MAX_LIFETIME: MAX_LIFETIME }),
+      activeAdmin,
     );
   });
 
@@ -98,7 +103,11 @@ describe('SessionService', () => {
     });
 
     it('Должен вытеснять самые старые сессии пользователя сверх лимита', async () => {
-      const limited = new SessionService(store, createConfigStub({ SESSION_MAX_PER_USER: 2 }));
+      const limited = new SessionService(
+        store,
+        createConfigStub({ SESSION_MAX_PER_USER: 2 }),
+        activeAdmin,
+      );
       const maria = { id: 'maria-id', login: 'maria', isAdmin: false };
       const first = await limited.create(maria);
       const second = await limited.create(maria);

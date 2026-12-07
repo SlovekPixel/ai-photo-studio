@@ -13,6 +13,7 @@ const userSessionsKey = (userId: string) => `user-sessions:${userId}`;
 const storedSessionSchema = z.object({
   id: z.string(),
   user: authUserSchema,
+  adminPasswordRevision: z.string().optional(),
   refreshTokenId: z.string(),
   previousRefreshTokenId: z.string().optional(),
   refreshRotatedAt: z.number().optional(),
