@@ -74,10 +74,6 @@ const S3SettingsForm = ({
         type={settings.configured ? 'success' : 'warning'}
         title={settings.configured ? 'Хранилище S3 подключено' : 'Хранилище S3 не настроено'}
       />
-      <Typography.Text>
-        URL S3 API — адрес сервиса хранения, который выдал провайдер. Имя бакета, регион и ключи
-        доступа указываются отдельно. Поддерживаются S3-совместимые сервисы с доступом по HTTPS.
-      </Typography.Text>
       {showForm ? (
         <>
           <Typography.Text type="secondary">

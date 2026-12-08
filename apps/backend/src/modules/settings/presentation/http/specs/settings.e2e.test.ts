@@ -201,6 +201,50 @@ describe('Settings API (e2e)', () => {
     expect((await integrations())[1]).toMatchObject({ configured: true });
   });
 
+  it('Открывает форму S3 на чистой установке и сохраняет первый бакет', async () => {
+    const freshApp = await createTestAppWithEnv({
+      ...s3.env,
+      STORAGE_S3_BUCKET: '',
+      STORAGE_S3_ACCESS_KEY_ID: '',
+      STORAGE_S3_SECRET_ACCESS_KEY: '',
+    });
+    try {
+      const client = createClient(freshApp);
+      const login = await client.post('/api/auth/login').send(ADMIN).expect(200);
+      const auth = `Bearer ${login.body.accessToken}`;
+      const settings = '/api/settings/storage';
+      const config = {
+        endpoint: s3.url,
+        region: s3.env.STORAGE_S3_REGION,
+        bucket: s3.env.STORAGE_S3_BUCKET,
+        accessKeyId: s3.env.STORAGE_S3_ACCESS_KEY_ID,
+        secretAccessKey: s3.env.STORAGE_S3_SECRET_ACCESS_KEY,
+      };
+
+      const initial = await client.get(settings).set('Authorization', auth).expect(200);
+      expect(initial.body).toEqual({
+        endpoint: config.endpoint,
+        region: config.region,
+        bucket: '',
+        configured: false,
+      });
+      await client
+        .put(settings)
+        .set('Authorization', auth)
+        .send({ ...config, bucket: '' })
+        .expect(400);
+      const saved = await client.put(settings).set('Authorization', auth).send(config).expect(200);
+      expect(saved.body).toEqual({
+        endpoint: config.endpoint,
+        region: config.region,
+        bucket: config.bucket,
+        configured: true,
+      });
+    } finally {
+      await freshApp.close();
+    }
+  });
+
   it('Применяет настройки S3 без рестарта только после проверки перенесённых фото', async () => {
     const target = await startFakeS3();
     try {

@@ -112,7 +112,7 @@ services:
 
 networks:
   proxy:
-    name: ${COMPOSE_PROJECT_NAME:-ai-photo-studio}-proxy
+    name: ${COMPOSE_PROJECT_NAME:-ai-photo-studio-production}-proxy
 
 volumes:
   redis-data:

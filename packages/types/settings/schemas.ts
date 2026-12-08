@@ -99,4 +99,8 @@ export const saveS3SettingsSchema = z.object({
 
 export const s3SettingsSchema = saveS3SettingsSchema
   .pick({ endpoint: true, region: true, bucket: true })
-  .extend({ configured: z.boolean() });
+  .extend({
+    // У новой установки бакет появится только после первого успешного сохранения.
+    bucket: z.literal('').or(saveS3SettingsSchema.shape.bucket),
+    configured: z.boolean(),
+  });
