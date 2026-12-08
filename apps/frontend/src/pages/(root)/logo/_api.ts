@@ -7,7 +7,7 @@ import type {
   LogoRunType,
   LogoStorageResultType,
 } from 'types/logo-overlay';
-import { api, PREFIX_URL } from '~/apiInstance';
+import { api, type ApiContext, PREFIX_URL } from '~/apiInstance';
 
 // часть фото бэкенд не только принимает, но и обрабатывает — дольше стандартных 10 секунд ky
 const UPLOAD_TIMEOUT_MS = 10 * 60_000;
@@ -83,5 +83,16 @@ export const toLogoFilePath = (runId: string, fileId: string): string =>
   `logo-runs/${runId}/files/${fileId}`;
 
 /** Фото с логотипом: <img> не умеет слать access-токен, поэтому fetch. */
-export const getLogoFileBlob = async (path: string, signal: AbortSignal) =>
-  api.get(path, { signal, timeout: PHOTO_TIMEOUT_MS }).blob();
+export const getLogoFileBlob = async (
+  path: string,
+  signal: AbortSignal,
+  context: ApiContext = {},
+) =>
+  api
+    .get(path, {
+      signal,
+      timeout: PHOTO_TIMEOUT_MS,
+      context,
+      priority: context.photoPreload ? 'low' : undefined,
+    })
+    .blob();

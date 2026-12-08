@@ -13,6 +13,8 @@ export type ApiContext = {
   skipErrorToast?: boolean;
   /** Не обновлять access-токен на 401 — для самих запросов авторизации. */
   skipAuthRefresh?: boolean;
+  /** Оригинал фото запрашивается в фоне после показа миниатюры. */
+  photoPreload?: boolean;
 };
 
 const isErrorResponse = (body: unknown): body is ErrorResponseType =>

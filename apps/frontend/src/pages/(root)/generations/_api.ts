@@ -98,7 +98,14 @@ export const deleteGenerationResult = async (id: string, fileId: string) =>
  * поэтому fetch; ответ кэширует сам браузер.
  */
 export const getFileBlob = async (path: string, signal: AbortSignal, context: ApiContext = {}) =>
-  api.get(path, { signal, timeout: FILE_TIMEOUT_MS, context }).blob();
+  api
+    .get(path, {
+      signal,
+      timeout: FILE_TIMEOUT_MS,
+      context,
+      priority: context.photoPreload ? 'low' : undefined,
+    })
+    .blob();
 
 export type CoversFormValuesType = Omit<CoversGenerationType, 'baseImagePhotoId'> & {
   baseImage: FormImageType;

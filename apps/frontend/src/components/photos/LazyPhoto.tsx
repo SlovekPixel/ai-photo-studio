@@ -4,10 +4,11 @@ import { Checkbox, Image, Spin, theme, Typography } from 'antd';
 import { type CSSProperties, type ReactNode, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { useBlobUrl } from '~/hooks/useBlobUrl';
+import { type LoadFileType, loadOriginalPhoto } from './photoPreload';
 import { PRELOAD_MARGIN } from './preloadMargin';
+import { usePhotoPreload } from './usePhotoPreload';
 
-/** Файл фото по пути API: fetch с access-токеном — <img> его слать не умеет. */
-export type LoadFileType = (path: string, signal: AbortSignal) => Promise<Blob>;
+export type { LoadFileType } from './photoPreload';
 
 export interface LazyPhotoSelectionType {
   selected: boolean;
@@ -35,7 +36,7 @@ interface LazyPhotoProps {
   onOpen?: () => void;
   /** Маленькая плитка ленты: заглушка без полей. */
   compact?: boolean;
-  /** Для плитки нужна миниатюра. Оригинал загружается при открытии просмотра. */
+  /** Для плитки нужна миниатюра. Оригинал можно догрузить в фоне после её показа. */
   thumbnail?: boolean;
 }
 
@@ -105,9 +106,12 @@ export const LazyPhoto = ({
   const [visible] = useInViewport(frameRef, { rootMargin: PRELOAD_MARGIN });
   const [viewing, setViewing] = useState(false);
   const shownPath = visible && path ? (thumbnail ? `${path}?preview=1` : path) : null;
-  const { url, failed } = useBlobUrl(shownPath, (signal) => loadFile(shownPath!, signal));
+  const { url, failed } = useBlobUrl(shownPath, (signal) =>
+    thumbnail ? loadFile(shownPath!, signal) : loadOriginalPhoto(shownPath!, signal, loadFile),
+  );
+  usePhotoPreload(frameRef, visible && thumbnail && url ? path : null, loadFile);
   const original = useBlobUrl(thumbnail && viewing ? path : null, (signal) =>
-    loadFile(path!, signal),
+    loadOriginalPhoto(path!, signal, loadFile),
   );
   const selecting = selection?.active ?? false;
   const preview = thumbnail

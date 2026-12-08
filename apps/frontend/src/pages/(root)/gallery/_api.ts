@@ -86,7 +86,14 @@ export const deleteGeneration = async (id: string) => {
  * поэтому fetch; ответ кэширует сам браузер.
  */
 export const getFileBlob = async (path: string, signal: AbortSignal, context: ApiContext = {}) =>
-  api.get(path, { signal, timeout: PHOTO_TIMEOUT_MS, context }).blob();
+  api
+    .get(path, {
+      signal,
+      timeout: PHOTO_TIMEOUT_MS,
+      context,
+      priority: context.photoPreload ? 'low' : undefined,
+    })
+    .blob();
 
 export const getResultRun = async (setId: string, runId: string) =>
   api.get(`photo-sets/${setId}/runs/${runId}`).json<ResultRunDetailsType>();
