@@ -220,7 +220,7 @@ describe('Библиотека', () => {
     // имя blob'а — последний кусок пути: по нему тест видит, какой файл показан
     vi.mocked(galleryApi.getFileBlob)
       .mockReset()
-      .mockImplementation(async (path) => new File(['x'], path.split('/').at(-1)!));
+      .mockImplementation(async (path) => new File(['x'], path.split('?')[0]!.split('/').at(-1)!));
     localStorage.clear();
     useStorageUsageStore.setState({ usage: null });
     useAuthStore.getState().setSession(createSession());
@@ -512,20 +512,29 @@ describe('Библиотека', () => {
   });
 
   describe('Фото артикула', () => {
-    it('Должен показывать все фото сразу сеткой', async () => {
+    it('Загружает миниатюры сетки и просит оригинал при открытии фото', async () => {
       vi.mocked(galleryApi.getPhotoSet).mockResolvedValue(
         details(article, [photo('1.jpg'), photo('2.jpg'), photo('3.jpg')]),
       );
-      await renderGallery(`/gallery?set=${article.id}`);
+      const { user } = await renderGallery(`/gallery?set=${article.id}`);
 
       for (const name of ['1.jpg', '2.jpg', '3.jpg'])
         expect(await folderView().findByRole('img', { name })).toHaveAttribute(
           'src',
           `blob:${name}-id`,
         );
+      const originalPath = `photo-sets/${article.id}/photos/2.jpg-id`;
       expect(galleryApi.getFileBlob).toHaveBeenCalledWith(
-        `photo-sets/${article.id}/photos/2.jpg-id`,
+        `${originalPath}?preview=1`,
         expect.any(AbortSignal),
+      );
+      expect(galleryApi.getFileBlob).not.toHaveBeenCalledWith(
+        originalPath,
+        expect.any(AbortSignal),
+      );
+      await user.click(folderView().getByRole('img', { name: '2.jpg' }));
+      await waitFor(() =>
+        expect(galleryApi.getFileBlob).toHaveBeenCalledWith(originalPath, expect.any(AbortSignal)),
       );
     });
 
@@ -833,7 +842,7 @@ describe('Библиотека', () => {
         'blob:a.png-id',
       );
       expect(galleryApi.getFileBlob).toHaveBeenCalledWith(
-        `photo-sets/${article.id}/runs/${run.id}/files/a.png-id`,
+        `photo-sets/${article.id}/runs/${run.id}/files/a.png-id?preview=1`,
         expect.any(AbortSignal),
       );
       expect(folderView().getByRole('combobox', { name: 'Генерация' })).toBeInTheDocument();

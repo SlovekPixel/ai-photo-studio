@@ -4,6 +4,15 @@ import { ConflictException, Injectable, ServiceUnavailableException } from '@nes
 export class StorageActivityService {
   private mutations = 0;
   private switching = false;
+  private revision = 0;
+
+  get storageRevision(): number {
+    return this.revision;
+  }
+
+  connectionChanged(): void {
+    this.revision++;
+  }
 
   /** Учитывает всю операцию, в том числе изменения описи в SQLite. */
   beginMutation(): () => void {

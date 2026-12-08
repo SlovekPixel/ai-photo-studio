@@ -1,7 +1,7 @@
 import EyeOutlined from '@ant-design/icons/es/icons/EyeOutlined';
 import { useInViewport } from 'ahooks';
 import { Checkbox, Image, Spin, theme, Typography } from 'antd';
-import { type CSSProperties, type ReactNode, useRef } from 'react';
+import { type CSSProperties, type ReactNode, useRef, useState } from 'react';
 import styled from 'styled-components';
 import { useBlobUrl } from '~/hooks/useBlobUrl';
 import { PRELOAD_MARGIN } from './preloadMargin';
@@ -35,6 +35,8 @@ interface LazyPhotoProps {
   onOpen?: () => void;
   /** Маленькая плитка ленты: заглушка без полей. */
   compact?: boolean;
+  /** Для плитки нужна миниатюра. Оригинал загружается при открытии просмотра. */
+  thumbnail?: boolean;
 }
 
 // Фото растянуто ровно по рамке и вписано в неё целиком. Высота рамки вычисляется из пропорций и maxHeight,
@@ -96,13 +98,21 @@ export const LazyPhoto = ({
   maxHeight,
   onOpen,
   compact = false,
+  thumbnail = false,
 }: LazyPhotoProps) => {
   const { token } = theme.useToken();
   const frameRef = useRef<HTMLDivElement>(null);
   const [visible] = useInViewport(frameRef, { rootMargin: PRELOAD_MARGIN });
-  const shownPath = visible ? path : null;
+  const [viewing, setViewing] = useState(false);
+  const shownPath = visible && path ? (thumbnail ? `${path}?preview=1` : path) : null;
   const { url, failed } = useBlobUrl(shownPath, (signal) => loadFile(shownPath!, signal));
+  const original = useBlobUrl(thumbnail && viewing ? path : null, (signal) =>
+    loadFile(path!, signal),
+  );
   const selecting = selection?.active ?? false;
+  const preview = thumbnail
+    ? { ...PREVIEW, onOpenChange: setViewing, src: original.url ?? url ?? undefined }
+    : PREVIEW;
 
   const renderContent = () => {
     if (!path) return <PlaceholderBox $compact={compact}>{placeholder}</PlaceholderBox>;
@@ -112,7 +122,7 @@ export const LazyPhoto = ({
           src={url}
           alt={alt}
           styles={IMAGE_STYLES}
-          preview={selecting || onOpen ? false : PREVIEW}
+          preview={selecting || onOpen ? false : preview}
         />
       );
     if (failed) return <Typography.Text type="secondary">{failedText}</Typography.Text>;

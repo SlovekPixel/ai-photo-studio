@@ -59,6 +59,7 @@ export const PhotoGrid = <T extends SelectablePhotoType>({
               path={pathOf(photo)}
               alt={photo.name}
               loadFile={loadFile}
+              thumbnail
               selection={{
                 selected: selection.isSelected(photo),
                 active: selection.active,

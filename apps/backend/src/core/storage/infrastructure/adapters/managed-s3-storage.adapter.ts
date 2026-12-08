@@ -97,6 +97,7 @@ export class ManagedS3StorageAdapter implements IFileStoragePort, OnModuleDestro
         )
         .run(this.cipher.encrypt(JSON.stringify(config), SETTINGS_CONTEXT));
       this.active = candidate;
+      this.activity.connectionChanged();
       candidate = undefined;
       this.retire(current);
       return this.describe();

@@ -132,6 +132,7 @@ export const ResultsStrip = ({ jobs, tiles, loading, selection, onOpen }: Result
                   placeholder={<TilePlaceholder tile={tile} />}
                   failedText="—"
                   compact
+                  thumbnail
                   onOpen={() => onOpen(tile)}
                   selection={
                     isTileSelectable(tile)

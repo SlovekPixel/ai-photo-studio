@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { CREATIVE_FUNNEL_RESULTS_SET_ID, PHOTO_UPLOAD_BATCH_MAX_FILES } from 'constants/gallery';
+import sharp from 'sharp';
 import type {
   CategoryType,
   PhotoDeletionResultType,
@@ -14,7 +15,11 @@ import type {
   StorageUsageType,
 } from 'types/gallery';
 import type { CreatedInviteType } from 'types/users';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  FILE_STORAGE_PORT,
+  type IFileStoragePort,
+} from '~/core/storage/application/ports/file-storage.port';
 import { type FakeS3Type, startFakeS3 } from '~/core/storage/specs/fake-s3-server';
 import { CreateResultRunUseCase } from '~/modules/gallery/application/use-cases/create-result-run.use-case';
 import { DeleteResultFileUseCase } from '~/modules/gallery/application/use-cases/delete-result-file.use-case';
@@ -350,6 +355,39 @@ describe('Gallery API (e2e)', () => {
         .attach('files', PNG, 'c.png');
       expect(denied.status).toBe(403);
       expect((await as(who).delete(`/api/photo-sets/${set.id}`)).status).toBe(403);
+    }
+  });
+
+  it('Отдаёт уменьшенное превью, повторно использует его и сохраняет оригинал', async () => {
+    const set = await createSet('Превью');
+    const original = await sharp({
+      create: { width: 1800, height: 2400, channels: 3, background: '#d8bd8a' },
+    })
+      .png()
+      .toBuffer();
+    const uploaded = await as('admin')
+      .post(`/api/photo-sets/${set.id}/photos`)
+      .attach('files', original, 'large.png')
+      .expect(201);
+    const details = uploaded.body as PhotosUploadResultType;
+    const path = `/api/photo-sets/${set.id}/photos/${details.uploaded[0]!.id}`;
+    const read = vi.spyOn(app.get<IFileStoragePort>(FILE_STORAGE_PORT), 'read');
+
+    try {
+      await createClient(app).get(`${path}?preview=1`).expect(401);
+      const preview = await download(as('maria').get(`${path}?preview=1`)).expect(200);
+      expect(preview.headers['content-type']).toBe('image/webp');
+      expect(preview.headers.vary?.split(/,\s*/)).toContain('Authorization');
+      expect(preview.body.length).toBeLessThan(original.length);
+      expect(await sharp(preview.body).metadata()).toMatchObject({ width: 360, height: 480 });
+      expect((await download(as('ivan').get(`${path}?preview=1`)).expect(200)).body).toEqual(
+        preview.body,
+      );
+      expect(read).toHaveBeenCalledTimes(1);
+      expect((await download(as('maria').get(path)).expect(200)).body).toEqual(original);
+      expect(read).toHaveBeenCalledTimes(2);
+    } finally {
+      read.mockRestore();
     }
   });
 

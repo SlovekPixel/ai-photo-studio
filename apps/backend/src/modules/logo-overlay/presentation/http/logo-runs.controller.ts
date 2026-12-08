@@ -189,8 +189,12 @@ export class LogoRunsController implements ILogoRunsControllerPort {
     @Param() { id, fileId }: LogoFileParamDto,
     @CurrentUser() user: AuthUserType,
     @Res({ passthrough: true }) response: Response,
+    @Query('preview') preview?: string,
   ): Promise<StreamableFile> {
-    return toFileResponse(response, await this.getFileUseCase.execute(id, fileId, user));
+    return toFileResponse(
+      response,
+      await this.getFileUseCase.execute(id, fileId, user, preview === '1'),
+    );
   }
 
   // удаление — действие, а не ресурс: список ID — в теле, а у DELETE тела не бывает

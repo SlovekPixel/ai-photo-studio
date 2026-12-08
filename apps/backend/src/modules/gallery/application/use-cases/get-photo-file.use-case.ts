@@ -1,8 +1,5 @@
 import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import {
-  FILE_STORAGE_PORT,
-  type IFileStoragePort,
-} from '~/core/storage/application/ports/file-storage.port';
+import { PhotoFileService } from '~/core/storage/application/services/photo-file.service';
 import { GALLERY_MESSAGES } from '~/modules/gallery/application/constants/gallery-messages';
 import {
   PHOTO_SETS_REPOSITORY_PORT,
@@ -18,20 +15,19 @@ export class GetPhotoFileUseCase {
   constructor(
     @Inject(PHOTO_SETS_REPOSITORY_PORT)
     private readonly photoSets: IPhotoSetsRepositoryPort,
-    @Inject(FILE_STORAGE_PORT)
-    private readonly storage: IFileStoragePort,
+    private readonly files: PhotoFileService,
   ) {}
 
-  async execute(setId: string, photoId: string): Promise<StoredFileType> {
+  async execute(setId: string, photoId: string, preview = false): Promise<StoredFileType> {
     const photo = await this.photoSets.findPhoto(setId, photoId);
     if (!photo) throw new NotFoundException(GALLERY_MESSAGES.photoNotFound);
 
-    const content = await this.storage.read(photo.storageKey);
-    if (!content) {
+    const stored = await this.files.read(photo, preview);
+    if (!stored) {
       this.logger.warn(`Фото есть в описи, но не в хранилище: ${photo.storageKey}`);
       throw new NotFoundException(GALLERY_MESSAGES.photoFileMissing);
     }
 
-    return { file: photo, content };
+    return stored;
   }
 }

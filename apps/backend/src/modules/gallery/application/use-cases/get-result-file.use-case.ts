@@ -1,8 +1,5 @@
 import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import {
-  FILE_STORAGE_PORT,
-  type IFileStoragePort,
-} from '~/core/storage/application/ports/file-storage.port';
+import { PhotoFileService } from '~/core/storage/application/services/photo-file.service';
 import { GALLERY_MESSAGES } from '~/modules/gallery/application/constants/gallery-messages';
 import {
   type IResultRunsRepositoryPort,
@@ -18,11 +15,15 @@ export class GetResultFileUseCase {
   constructor(
     @Inject(RESULT_RUNS_REPOSITORY_PORT)
     private readonly resultRuns: IResultRunsRepositoryPort,
-    @Inject(FILE_STORAGE_PORT)
-    private readonly storage: IFileStoragePort,
+    private readonly files: PhotoFileService,
   ) {}
 
-  async execute(setId: string, runId: string, fileId: string): Promise<StoredFileType> {
+  async execute(
+    setId: string,
+    runId: string,
+    fileId: string,
+    preview = false,
+  ): Promise<StoredFileType> {
     const [run, file] = await Promise.all([
       this.resultRuns.findById(runId),
       this.resultRuns.findFile(runId, fileId),
@@ -30,12 +31,12 @@ export class GetResultFileUseCase {
     if (!run || run.setId !== setId || !file)
       throw new NotFoundException(GALLERY_MESSAGES.resultFileNotFound);
 
-    const content = await this.storage.read(file.storageKey);
-    if (!content) {
+    const stored = await this.files.read(file, preview);
+    if (!stored) {
       this.logger.warn(`Результат есть в описи, но не в хранилище: ${file.storageKey}`);
       throw new NotFoundException(GALLERY_MESSAGES.photoFileMissing);
     }
 
-    return { file, content };
+    return stored;
   }
 }

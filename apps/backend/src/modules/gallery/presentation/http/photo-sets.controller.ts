@@ -181,8 +181,12 @@ export class PhotoSetsController implements IPhotoSetsControllerPort {
   async getPhotoFile(
     @Param() { id, photoId }: PhotoParamDto,
     @Res({ passthrough: true }) response: Response,
+    @Query('preview') preview?: string,
   ): Promise<StreamableFile> {
-    return toFileResponse(response, await this.getPhotoFileUseCase.execute(id, photoId));
+    return toFileResponse(
+      response,
+      await this.getPhotoFileUseCase.execute(id, photoId, preview === '1'),
+    );
   }
 
   // удаление — действие, а не ресурс: список ID — в теле, а у DELETE тела не бывает
@@ -222,8 +226,12 @@ export class PhotoSetsController implements IPhotoSetsControllerPort {
   async getResultFile(
     @Param() { id, runId, fileId }: ResultFileParamDto,
     @Res({ passthrough: true }) response: Response,
+    @Query('preview') preview?: string,
   ): Promise<StreamableFile> {
-    return toFileResponse(response, await this.getResultFileUseCase.execute(id, runId, fileId));
+    return toFileResponse(
+      response,
+      await this.getResultFileUseCase.execute(id, runId, fileId, preview === '1'),
+    );
   }
 
   @Post(':id/runs/:runId/archive-ticket')

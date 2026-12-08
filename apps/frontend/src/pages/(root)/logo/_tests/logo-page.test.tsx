@@ -130,7 +130,7 @@ describe('Добавление логотипа', () => {
       .mockResolvedValue({ ticket: 'ticket', expiresAt: '2026-11-22T10:01:00.000Z' });
     vi.mocked(logoApi.getLogoFileBlob)
       .mockReset()
-      .mockImplementation(async (path) => new File(['x'], path.split('/').at(-1)!));
+      .mockImplementation(async (path) => new File(['x'], path.split('?')[0]!.split('/').at(-1)!));
     vi.mocked(startDownload).mockReset();
     vi.mocked(logoApi.finishLogoRun).mockReset().mockResolvedValue(undefined);
   });
