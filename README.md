@@ -14,9 +14,11 @@ corepack yarn dev
 
 ## Развёртывание на Ubuntu
 
+Указывается собственный домен и емайл
+
 ```bash
 sudo bash deploy/scripts/install.sh --domain studio.example.com --email admin@example.com
 sudo bash deploy/scripts/deploy.sh   # последующие обновления
 ```
 
-На сервере нужен Docker с Compose v2. Установщик собирает и запускает контейнеры, настраивает HTTPS и создаёт секреты. Варианты с публичным IP и общим прокси описаны в [инструкции развёртывания](deploy/README.md).
+На сервере нужны Git и Docker с плагином Compose. Установщик собирает и запускает контейнеры, настраивает HTTPS и создаёт секреты. Подготовка Ubuntu, первый вход и проверка установки описаны в [инструкции для деплоя](deploy/README.md).
